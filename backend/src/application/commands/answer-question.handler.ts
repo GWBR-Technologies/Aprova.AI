@@ -1,3 +1,4 @@
+import { InvalidCommand } from '../errors.ts';
 import type { UnitOfWork } from '../ports/unit-of-work.port.ts';
 import { acceptCommand } from './accept-command.ts';
 
@@ -11,13 +12,17 @@ export function makeAnswerQuestionHandler(deps: Deps) {
     deps.uow.run((tx) => {
       const now = deps.now();
       return acceptCommand(tx, userId, cmd, 'AnswerQuestion', now, async () => {
+        const { questionId, selectedOption, answerKeyVersion } = cmd.payload;
+        const options = await tx.examPapers.answerableOptions(questionId, answerKeyVersion);
+        if (!options?.includes(selectedOption)) throw new InvalidCommand('questão, alternativa ou versão do gabarito inexistente');
         // Um comando registra uma resposta, então o commandId serve de identificador dela.
         // answeredAt vem do issuedAt: o aluno pode ter respondido offline, antes do envio.
         await tx.questionAnswers.insert({
           id: cmd.commandId,
           userId,
-          commandId: cmd.commandId,
-          payload: cmd.payload,
+          questionId,
+          selectedOption,
+          answerKeyVersion,
           answeredAt: new Date(cmd.issuedAt),
         });
         await tx.outbox.add({

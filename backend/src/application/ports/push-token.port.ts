@@ -5,4 +5,5 @@ export interface PushTokenRepository {
   listByUser(userId: string): Promise<string[]>;
   /** Remove os tokens que ainda pertencem a `userId`; os que mudaram de dono ficam. */
   remove(userId: string, tokens: string[]): Promise<void>;
+  removeAllOf(userId: string): Promise<void>;
 }

@@ -114,7 +114,9 @@ export function essayQuotaRepository(db: Executor): EssayQuotaRepository {
 export function aiUsageRepository(db: Executor): AiUsageRepository {
   return {
     async record(usage) {
-      await db.insert(aiUsage).values(usage);
+      // A conta pode ter sido excluída durante a chamada à IA: o custo é gravado sem vínculo.
+      const linked = db.select({ id: essays.id }).from(essays).where(eq(essays.id, usage.essayId));
+      await db.insert(aiUsage).values({ ...usage, essayId: sql`(${linked})` });
     },
 
     async countForEssay(essayId, step) {

@@ -2,6 +2,7 @@ import type { OutboxMessage } from '../../application/messages.ts';
 import type { Logger } from '../../application/ports/logger.port.ts';
 import type { QueuePort } from '../../application/ports/queue.port.ts';
 import type { UnitOfWork } from '../../application/ports/unit-of-work.port.ts';
+import { purgeExpired } from './retention.ts';
 import { ROUTES } from './routes.ts';
 
 /**
@@ -49,7 +50,6 @@ const MAX_BACKOFF_MS = 30_000;
 const RECONCILE_EVERY_MS = 5 * 60_000;
 const STALLED_AFTER_MS = 15 * 60_000;
 const CLEANUP_EVERY_MS = 60 * 60_000;
-const RETENTION_MS = 7 * 24 * 60 * 60_000;
 
 /** Laço do processo relay: publica o outbox, reconcilia jobs perdidos e limpa linhas antigas. */
 export function startRelay(deps: RelayDeps & { logger: Logger }) {
@@ -70,8 +70,8 @@ export function startRelay(deps: RelayDeps & { logger: Logger }) {
         lastReconcile = nowMs;
       }
       if (nowMs - lastCleanup >= CLEANUP_EVERY_MS) {
-        const removed = await deps.uow.run((tx) => tx.outbox.deletePublishedBefore(new Date(nowMs - RETENTION_MS)));
-        deps.logger.info({ removed }, 'Limpeza do outbox concluída');
+        const removed = await purgeExpired(deps);
+        deps.logger.info({ removed }, 'Limpeza periódica concluída');
         lastCleanup = nowMs;
       }
       const published = await relayOnce(deps);

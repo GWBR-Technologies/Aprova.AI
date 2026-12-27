@@ -1,4 +1,5 @@
 import { rubricFor } from '../../domain/essay/rubric.ts';
+import { requireActiveAccount } from '../account/require-active-account.ts';
 import { EssayPagesMissing, InvalidCommand } from '../errors.ts';
 import { type EssayImagePort, essayPages } from '../ports/essay-image.port.ts';
 import type { UnitOfWork } from '../ports/unit-of-work.port.ts';
@@ -38,6 +39,7 @@ export function makeSubmitEssayHandler(deps: Deps) {
 
     // Um reenvio responde antes de olhar o armazenamento: as imagens podem já ter sido apagadas.
     const previous = await deps.uow.run(async (tx) => {
+      await requireActiveAccount(tx, userId);
       const accepted = await tx.commandLog.find(userId, cmd, 'SubmitEssay');
       if (!accepted) await assertCanSubmitEssay(tx, userId, now, deps.rules);
       return accepted;

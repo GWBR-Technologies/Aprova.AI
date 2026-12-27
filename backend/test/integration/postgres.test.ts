@@ -7,9 +7,9 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { makeSubmitEssayHandler } from '../../src/application/commands/submit-essay.handler.ts';
-import { makeAnswerQuestionHandler } from '../../src/application/commands/answer-question.handler.ts';
 import { makeRecordConsentHandler } from '../../src/application/commands/record-consent.handler.ts';
 import { makeRegisterPushTokenHandler } from '../../src/application/commands/register-push-token.handler.ts';
+import { makeUpdateStudyProfileHandler } from '../../src/application/commands/update-study-profile.handler.ts';
 import { CommandIdConflict, EssayQuotaExceeded, EssaySubmissionLimitReached } from '../../src/application/errors.ts';
 import { makeGetEssayListHandler } from '../../src/application/queries/get-essay-list.handler.ts';
 import { createDatabase, type Database } from '../../src/infrastructure/persistence/database.ts';
@@ -125,8 +125,11 @@ describe.skipIf(!url)('integração com PostgreSQL', () => {
   });
 
   it('ai_usage conta cada passo em separado', async () => {
+    await premium();
+    const cmd = essayCommand();
+    await submitHandler()(userId, cmd);
     const uow = drizzleUnitOfWork(db);
-    const essayId = randomUUID();
+    const { essayId } = cmd.payload;
     const usage = { essayId, attempt: 1, model: 'falso', promptVersion: 'v', inputTokens: 1, cachedInputTokens: 0, outputTokens: 1, costUsd: 0 };
     await uow.run(async (tx) => {
       await tx.aiUsage.record({ ...usage, step: 'transcription' });
@@ -163,11 +166,11 @@ describe.skipIf(!url)('integração com PostgreSQL', () => {
   });
 
   it('mesmo commandId com payload diferente responde conflito', async () => {
-    const answer = makeAnswerQuestionHandler({ uow: drizzleUnitOfWork(db), now: () => now, newId: randomUUID });
+    const update = makeUpdateStudyProfileHandler({ uow: drizzleUnitOfWork(db), now: () => now, newId: randomUUID });
     const commandId = randomUUID();
-    await answer(userId, { commandId, issuedAt: now.toISOString(), payload: { a: 1 } });
+    await update(userId, { commandId, issuedAt: now.toISOString(), payload: { dailyStudyMinutes: 30 } });
 
-    await expect(answer(userId, { commandId, issuedAt: now.toISOString(), payload: { a: 2 } })).rejects.toBeInstanceOf(CommandIdConflict);
+    await expect(update(userId, { commandId, issuedAt: now.toISOString(), payload: { dailyStudyMinutes: 60 } })).rejects.toBeInstanceOf(CommandIdConflict);
   });
 
   it('a devolução da cota nunca deixa o contador negativo', async () => {
@@ -259,7 +262,9 @@ describe.skipIf(!url)('integração com PostgreSQL', () => {
     it('uma falha do banco não leva o token nem o texto da redação para o erro', async () => {
       const token = `ExponentPushToken[${randomUUID()}]`;
       // Usuário inexistente: a chave estrangeira recusa a gravação.
-      const failure = await registerHandler()(randomUUID(), registerCommand(token)).catch((err: unknown) => err);
+      const failure = await drizzleUnitOfWork(db)
+        .run((tx) => tx.pushTokens.register(randomUUID(), token, now))
+        .catch((err: unknown) => err);
 
       expect(failure).toMatchObject({ code: '23503', message: expect.stringContaining('Falha no banco') });
       expect(inspect(failure, { depth: 10, showHidden: true })).not.toContain(token);

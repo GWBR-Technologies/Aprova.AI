@@ -13,6 +13,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
+import type { ContentDraft } from '../../application/ports/content-admin.port.ts';
 import type { ContentStatus } from '../../application/ports/essay-theme.port.ts';
 import { read, users, write } from './schema-base.ts';
 
@@ -29,7 +30,7 @@ export const contentDrafts = write.table(
     id: uuid('id').primaryKey().defaultRandom(),
     slug: text('slug').notNull().unique(), // identifica a prova ou o tema entre cargas
     contentVersion: integer('content_version').notNull(), // informada no arquivo
-    content: jsonb('content').$type<Record<string, unknown>>().notNull(),
+    content: jsonb('content').$type<ContentDraft>().notNull(),
     contentHash: text('content_hash').notNull(), // SHA-256 do JSON canônico
     importedBy: text('imported_by').notNull(),
     importedAt: timestamptz('imported_at').notNull(),

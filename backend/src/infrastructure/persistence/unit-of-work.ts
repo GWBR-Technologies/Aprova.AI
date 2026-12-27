@@ -1,6 +1,7 @@
 import { DrizzleQueryError } from 'drizzle-orm';
 
 import type { Tx, UnitOfWork } from '../../application/ports/unit-of-work.port.ts';
+import { accountDeletionRepository, accountRepository } from './account.repository.ts';
 import { refreshTokenRepository, userRepository } from './auth.repository.ts';
 import { commandLogRepository } from './command-log.repository.ts';
 import { contentReadModelWriter } from './content-read-models.repository.ts';
@@ -9,6 +10,7 @@ import type { Database, Executor } from './database.ts';
 import { entitlementRepository } from './entitlement.repository.ts';
 import { essayThemeCatalog } from './essay-theme.repository.ts';
 import { aiUsageRepository, essayQuotaRepository, essayRepository } from './essay.repository.ts';
+import { examPaperCatalog } from './exam-paper.repository.ts';
 import { outboxRepository } from './outbox.repository.ts';
 import { processedEventsRepository } from './processed-events.repository.ts';
 import { pushTokenRepository } from './push-token.repository.ts';
@@ -32,12 +34,15 @@ function bind(db: Executor): Tx {
     mockExams: mockExamRepository(db),
     studyProfiles: studyProfileRepository(db),
     studySchedules: studyScheduleRepository(db),
+    accounts: accountRepository(db),
+    accountDeletions: accountDeletionRepository(db),
     users: userRepository(db),
     refreshTokens: refreshTokenRepository(db),
     pushTokens: pushTokenRepository(db),
     readModels: readModelWriter(db),
     studyReadModels: studyReadModelWriter(db),
     essayThemes: essayThemeCatalog(db),
+    examPapers: examPaperCatalog(db),
     contentReadModels: contentReadModelWriter(db),
   };
 }
@@ -46,7 +51,7 @@ function bind(db: Executor): Tx {
  * A mensagem do Drizzle inclui os parâmetros da consulta, entre eles o texto da redação e o token de
  * push, e iria inteira para o log. Aqui sobram só o motivo e o código do Postgres e o SQL sem valores.
  */
-function withoutQueryParams(err: unknown): unknown {
+export function withoutQueryParams(err: unknown): unknown {
   if (!(err instanceof DrizzleQueryError)) return err;
   const { cause } = err;
   const code = cause && 'code' in cause && typeof cause.code === 'string' ? cause.code : undefined;

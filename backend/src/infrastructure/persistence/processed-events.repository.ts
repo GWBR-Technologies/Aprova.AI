@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, lt } from 'drizzle-orm';
 
 import type { ProcessedEventsRepository } from '../../application/ports/processed-events.port.ts';
 import type { Executor } from './database.ts';
@@ -21,6 +21,11 @@ export function processedEventsRepository(db: Executor): ProcessedEventsReposito
         .from(processedEvents)
         .where(and(eq(processedEvents.consumer, consumer), eq(processedEvents.eventId, eventId)));
       return rows.length > 0;
+    },
+
+    async deleteProcessedBefore(before) {
+      const { rowCount } = await db.delete(processedEvents).where(lt(processedEvents.processedAt, before));
+      return rowCount ?? 0;
     },
   };
 }

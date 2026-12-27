@@ -22,5 +22,9 @@ export function pushTokenRepository(db: Executor): PushTokenRepository {
       if (tokens.length === 0) return;
       await db.delete(pushTokens).where(and(eq(pushTokens.userId, userId), inArray(pushTokens.token, tokens)));
     },
+
+    async removeAllOf(userId) {
+      await db.delete(pushTokens).where(eq(pushTokens.userId, userId));
+    },
   };
 }

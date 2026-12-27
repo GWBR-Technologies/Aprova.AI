@@ -2,19 +2,21 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import { CommandIdConflict } from '../../src/application/errors.ts';
 import type { OutboxMessage } from '../../src/application/messages.ts';
+import type { AccountDeletionRecord, PendingRevocation } from '../../src/application/ports/account.port.ts';
 import type { StoredRefreshToken } from '../../src/application/ports/auth.port.ts';
 import type { ConsentReader, ConsentRecord } from '../../src/application/ports/consent.port.ts';
 import type { AiUsageRecord, EssayRecord } from '../../src/application/ports/essay-store.port.ts';
 import type { EssayViewRow, MockExamViewRow, ReadStore } from '../../src/application/ports/read-models.port.ts';
-import type { MockExamRecord } from '../../src/application/ports/study-records.port.ts';
+import type { MockExamRecord, QuestionAnswerRecord } from '../../src/application/ports/study-records.port.ts';
 import type { Tx, UnitOfWork } from '../../src/application/ports/unit-of-work.port.ts';
 import { quotaPeriod, startOfNextPeriod } from '../../src/domain/essay/quota-period.ts';
-import { canonicalJson } from '../../src/infrastructure/persistence/canonical-json.ts';
+import { canonicalJson, sha256 } from '../../src/infrastructure/persistence/canonical-json.ts';
 
 import { bindContent, contentReadStoreOf, type ContentState, emptyContentState, exampleTheme } from './content-memory-store.ts';
 import { bindStudy, emptyStudyState, studyReadStoreOf, type StudyState } from './study-memory-store.ts';
 
 import type { CommandAccepted } from '@contracts/commands/command-envelope.ts';
+import type { CompleteMockExamPayload } from '@contracts/commands/complete-mock-exam.command.ts';
 import type { Plan } from '@contracts/queries/get-entitlements.query.ts';
 
 // Dublê de teste em memória com a mesma semântica dos repositórios Drizzle, para exercitar os
@@ -34,12 +36,14 @@ type State = {
   essays: Map<string, EssayRecord & { promptVersion: string | null; model: string | null; commandId: string; quotaRefunded: boolean }>;
   consents: ({ userId: string; purpose: string } & ConsentRecord)[];
   quota: Map<string, number>;
-  aiUsage: AiUsageRecord[];
-  questionAnswers: { id: string; payload: Record<string, unknown>; answeredAt: Date }[];
+  aiUsage: (Omit<AiUsageRecord, 'essayId'> & { essayId: string | null })[];
+  questionAnswers: QuestionAnswerRecord[];
   study: StudyState;
   content: ContentState;
-  mockExams: Map<string, MockExamRecord & { payload: Record<string, unknown> }>;
+  mockExams: Map<string, MockExamRecord & { payload: CompleteMockExamPayload }>;
   users: Map<string, string>;
+  /** Contas em exclusão ou já excluídas, pelo id. */
+  deletions: Map<string, AccountDeletionRecord & { revocation: PendingRevocation | null }>;
   refreshTokens: (StoredRefreshToken & { token: string })[];
   pushTokens: Map<string, string>;
   essayView: Map<string, EssayViewRow>;
@@ -62,6 +66,7 @@ const emptyState = (): State => ({
   content: emptyContentState(),
   mockExams: new Map(),
   users: new Map(),
+  deletions: new Map(),
   refreshTokens: [],
   pushTokens: new Map(),
   essayView: new Map(),
@@ -69,6 +74,16 @@ const emptyState = (): State => ({
   performance: new Map(),
   nextOutboxId: 1,
 });
+
+/** Apaga de um mapa as linhas do usuário. */
+function dropOwned(rows: Map<string, { userId: string }>, userId: string) {
+  for (const [key, row] of rows) if (row.userId === userId) rows.delete(key);
+}
+
+function eraseReadModels(s: State, userId: string) {
+  for (const view of [s.essayView, s.mockExamView, s.study.profileView, s.study.scheduleView, s.study.focusDaily]) dropOwned(view, userId);
+  s.performance.delete(userId);
+}
 
 function bind(s: State, now: () => Date): Tx {
   return {
@@ -94,6 +109,9 @@ function bind(s: State, now: () => Date): Tx {
         const entry = s.commandLog.get(`${userId}|${commandId}`);
         if (entry) entry.response = response;
       },
+      async deleteReceivedBefore() {
+        throw new Error('O dublê não guarda a data dos comandos: a limpeza é testada com o banco real');
+      },
     },
     outbox: {
       async add(message) {
@@ -117,7 +135,9 @@ function bind(s: State, now: () => Date): Tx {
         for (const r of s.outbox) {
           const stalledEssay = r.message.type === 'EssaySubmitted' && s.essays.get(r.message.aggregateId)?.status === 'processing';
           const stalledExam = r.message.type === 'MockExamCompleted' && s.mockExams.get(r.message.aggregateId)?.status === 'processing';
-          if ((stalledEssay || stalledExam) && r.publishedAt !== null && r.publishedAt < before) {
+          const deletion = r.message.type === 'AccountDeletionRequested' ? s.deletions.get(r.message.aggregateId) : undefined;
+          const stalledDeletion = deletion && (!deletion.completedAt || deletion.revocation);
+          if ((stalledEssay || stalledExam || stalledDeletion) && r.publishedAt !== null && r.publishedAt < before) {
             r.publishedAt = null;
             count += 1;
           }
@@ -140,6 +160,9 @@ function bind(s: State, now: () => Date): Tx {
       },
       async has(consumer, eventId) {
         return s.processed.has(`${consumer}|${eventId}`);
+      },
+      async deleteProcessedBefore() {
+        throw new Error('O dublê não guarda a data dos eventos: a limpeza é testada com o banco real');
       },
     },
     entitlements: {
@@ -223,7 +246,7 @@ function bind(s: State, now: () => Date): Tx {
     },
     aiUsage: {
       async record(usage) {
-        s.aiUsage.push(usage);
+        s.aiUsage.push({ ...usage, essayId: s.essays.has(usage.essayId) ? usage.essayId : null });
       },
       async countForEssay(essayId, step) {
         return s.aiUsage.filter((u) => u.essayId === essayId && u.step === step).length;
@@ -247,6 +270,76 @@ function bind(s: State, now: () => Date): Tx {
       },
       async find(id) {
         return s.mockExams.get(id) ?? null;
+      },
+      async lock(id) {
+        return s.mockExams.get(id) ?? null;
+      },
+      async complete(id, result) {
+        const exam = s.mockExams.get(id);
+        if (!exam) throw new Error('Simulado não encontrado');
+        Object.assign(exam, { status: 'completed', result, version: exam.version + 1 });
+        return exam.version;
+      },
+    },
+    accounts: {
+      // Mais permissivo que o banco: vários testes usam contas que nunca entraram por login.
+      async isActive(userId) {
+        return !s.deletions.has(userId);
+      },
+      async startDeletion(userId) {
+        if (s.deletions.has(userId)) return null;
+        const key = [...s.users].find(([, id]) => id === userId)?.[0];
+        return key ? (key.startsWith('apple|') ? 'apple' : 'google') : null;
+      },
+      async erase(userId) {
+        if (!s.deletions.has(userId)) throw new Error('Conta fora de exclusão');
+        eraseReadModels(s, userId);
+        for (const [id, essay] of s.essays) {
+          if (essay.userId !== userId) continue;
+          for (const usage of s.aiUsage) if (usage.essayId === id) usage.essayId = null;
+          s.essays.delete(id);
+        }
+        dropOwned(s.mockExams, userId);
+        dropOwned(s.study.focusSessions, userId);
+        dropOwned(s.study.profiles, userId);
+        dropOwned(s.study.schedules, userId);
+        for (const map of [s.commandLog, s.quota]) for (const key of [...map.keys()]) if (key.startsWith(`${userId}|`)) map.delete(key);
+        s.entitlements.delete(userId);
+        s.consents = s.consents.filter((c) => c.userId !== userId);
+        s.questionAnswers = s.questionAnswers.filter((a) => a.userId !== userId);
+        s.refreshTokens = s.refreshTokens.filter((t) => t.userId !== userId);
+        s.outbox = s.outbox.filter((r) => r.message.type === 'AccountDeletionRequested' || !('userId' in r.message.payload) || r.message.payload.userId !== userId);
+        for (const [token, owner] of s.pushTokens) if (owner === userId) s.pushTokens.delete(token);
+        for (const [key, id] of s.users) if (id === userId) s.users.delete(key);
+      },
+      async eraseReadModels(userId) {
+        eraseReadModels(s, userId);
+      },
+    },
+    accountDeletions: {
+      async open({ userId, requestedAt, revocation }) {
+        const existing = s.deletions.get(userId);
+        s.deletions.set(userId, existing ? { ...existing, completedAt: null } : { accountHash: sha256(userId).toString('hex'), requestedAt, completedAt: null, revocation });
+      },
+      async find(userId) {
+        return s.deletions.get(userId) ?? null;
+      },
+      async setRevocation(userId, revocation) {
+        const deletion = s.deletions.get(userId);
+        if (deletion) deletion.revocation = revocation;
+      },
+      async complete(userId, at) {
+        const deletion = s.deletions.get(userId);
+        if (deletion) deletion.completedAt = at;
+      },
+      async list() {
+        return [...s.deletions.values()].map(({ accountHash, requestedAt, completedAt }) => ({ accountHash, requestedAt, completedAt }));
+      },
+      async addMissing() {
+        throw new Error('Refazer exclusões depois de um backup é testado com o banco real');
+      },
+      async survivors() {
+        throw new Error('Refazer exclusões depois de um backup é testado com o banco real');
       },
     },
     users: {
@@ -274,6 +367,15 @@ function bind(s: State, now: () => Date): Tx {
       async revokeFamily(familyId, at) {
         for (const t of s.refreshTokens) if (t.familyId === familyId && !t.revokedAt) t.revokedAt = at;
       },
+      async revokeAllOf(userId, at) {
+        for (const t of s.refreshTokens) if (t.userId === userId && !t.revokedAt) t.revokedAt = at;
+      },
+      async deleteEndedBefore(before) {
+        const kept = s.refreshTokens.filter((t) => t.expiresAt >= before && (!t.revokedAt || t.revokedAt >= before));
+        const removed = s.refreshTokens.length - kept.length;
+        s.refreshTokens = kept;
+        return removed;
+      },
     },
     pushTokens: {
       async register(userId, token) {
@@ -284,6 +386,9 @@ function bind(s: State, now: () => Date): Tx {
       },
       async remove(userId, tokens) {
         for (const token of tokens) if (s.pushTokens.get(token) === userId) s.pushTokens.delete(token);
+      },
+      async removeAllOf(userId) {
+        for (const [token, owner] of s.pushTokens) if (owner === userId) s.pushTokens.delete(token);
       },
     },
     readModels: {

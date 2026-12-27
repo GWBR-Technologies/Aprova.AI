@@ -1,3 +1,4 @@
+import { requireActiveAccount } from '../account/require-active-account.ts';
 import { InvalidCommand } from '../errors.ts';
 import type { EssayImagePort } from '../ports/essay-image.port.ts';
 import type { UnitOfWork } from '../ports/unit-of-work.port.ts';
@@ -22,6 +23,7 @@ export function makeCreateEssayUploadHandler(deps: Deps) {
   return async (userId: string, { essayId, page, sizeBytes }: CreateEssayUploadRequest): Promise<EssayUploadTicket> => {
     const now = deps.now();
     await deps.uow.run(async (tx) => {
+      await requireActiveAccount(tx, userId);
       // O essayId de outro usuário não é denunciado aqui: a chave assinada é sempre a de quem pediu.
       const essay = await tx.essays.find(essayId);
       if (essay && essay.userId === userId) throw new InvalidCommand('Redação já enviada');
