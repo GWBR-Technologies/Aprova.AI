@@ -19,17 +19,23 @@ import { makeGetEssayThemeHandler } from '../../src/application/queries/get-essa
 import { makeGetConsentsHandler } from '../../src/application/queries/get-consents.handler.ts';
 import { makeGetEssayHandler } from '../../src/application/queries/get-essay.handler.ts';
 import { makeGetEssayListHandler } from '../../src/application/queries/get-essay-list.handler.ts';
+import { makeGetExamPaperListHandler } from '../../src/application/queries/get-exam-paper-list.handler.ts';
+import { makeGetExamPaperQuestionsHandler } from '../../src/application/queries/get-exam-paper-questions.handler.ts';
 import { makeGetFocusSummaryHandler } from '../../src/application/queries/get-focus-summary.handler.ts';
 import { makeGetMockExamHistoryHandler } from '../../src/application/queries/get-mock-exam-history.handler.ts';
 import { makeGetMockExamResultHandler } from '../../src/application/queries/get-mock-exam-result.handler.ts';
 import { makeGetPerformanceSummaryHandler } from '../../src/application/queries/get-performance-summary.handler.ts';
+import { makeGetPracticeQuestionsHandler } from '../../src/application/queries/get-practice-questions.handler.ts';
 import { makeGetStudyProfileHandler } from '../../src/application/queries/get-study-profile.handler.ts';
 import { makeGetStudyScheduleHandler } from '../../src/application/queries/get-study-schedule.handler.ts';
+import { makeGetTopicListHandler } from '../../src/application/queries/get-topic-list.handler.ts';
 import { quotaPeriod } from '../../src/domain/essay/quota-period.ts';
 import { localDay } from '../../src/domain/study/local-day.ts';
 import { unconfiguredEssayImages } from '../../src/infrastructure/storage/unconfigured.essay-image.adapter.ts';
+import { seedPaper } from '../support/content-memory-store.ts';
 import { exampleResult } from '../support/essay-ai.ts';
 import { memoryEssayImages } from '../support/essay-images.ts';
+import { answerTo, mockExamOf } from '../support/exam-commands.ts';
 import { memoryStore, TEST_CONSENT_VERSION, TEST_ESSAY_RULES } from '../support/memory-store.ts';
 
 import type { ApiError } from '@contracts/api-error.ts';
@@ -79,6 +85,10 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore(), storage =
       getFocusSummary: makeGetFocusSummaryHandler({ reads: store.studyReads, now: () => new Date(), dayOf: localDay }),
       getEssayThemeList: makeGetEssayThemeListHandler({ reads: store.contentReads, now: () => new Date() }),
       getEssayTheme: makeGetEssayThemeHandler({ reads: store.contentReads }),
+      getExamPaperList: makeGetExamPaperListHandler({ reads: store.contentReads, now: () => new Date() }),
+      getExamPaperQuestions: makeGetExamPaperQuestionsHandler({ reads: store.contentReads }),
+      getPracticeQuestions: makeGetPracticeQuestionsHandler({ reads: store.contentReads, now: () => new Date() }),
+      getTopicList: makeGetTopicListHandler({ reads: store.contentReads, now: () => new Date() }),
     },
     ...overrides,
   };
@@ -189,8 +199,10 @@ describe('comandos', () => {
   const command = (payload: unknown, commandId = randomUUID()) => ({ commandId, issuedAt: '2026-10-31T12:00:00.000Z', payload });
 
   it('responde 202 e repete a mesma resposta num reenvio', async () => {
-    const app = await buildServer(deps());
-    const body = command({ alternativa: 'B' });
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    const { questions } = seedPaper(store.state.content);
+    const body = command(answerTo(questions[0]?.id ?? ''));
     const first = await app.inject({ method: 'POST', url: '/v1/commands/answer-question', headers: auth, payload: body });
     const replay = await app.inject({ method: 'POST', url: '/v1/commands/answer-question', headers: auth, payload: body });
 
@@ -203,10 +215,12 @@ describe('comandos', () => {
   });
 
   it('responde 409 quando o mesmo commandId chega com outro payload', async () => {
-    const app = await buildServer(deps());
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    const questionId = seedPaper(store.state.content).questions[0]?.id ?? '';
     const commandId = randomUUID();
-    await app.inject({ method: 'POST', url: '/v1/commands/answer-question', headers: auth, payload: command({ a: 1 }, commandId) });
-    const conflict = await app.inject({ method: 'POST', url: '/v1/commands/answer-question', headers: auth, payload: command({ a: 2 }, commandId) });
+    await app.inject({ method: 'POST', url: '/v1/commands/answer-question', headers: auth, payload: command(answerTo(questionId), commandId) });
+    const conflict = await app.inject({ method: 'POST', url: '/v1/commands/answer-question', headers: auth, payload: command(answerTo(questionId, { selectedOption: 'B' }), commandId) });
 
     expect(conflict.statusCode).toBe(409);
     expect(conflict.json<ApiError>()).toMatchObject({ code: 'COMMAND_ID_CONFLICT', correlationId: commandId });
@@ -214,8 +228,8 @@ describe('comandos', () => {
 
   it('valida o envelope e o payload na borda', async () => {
     const app = await buildServer(deps());
-    const badId = await app.inject({ method: 'POST', url: '/v1/commands/answer-question', headers: auth, payload: { ...command({}), commandId: '123' } });
-    const noExamId = await app.inject({ method: 'POST', url: '/v1/commands/complete-mock-exam', headers: auth, payload: command({ nota: 10 }) });
+    const badId = await app.inject({ method: 'POST', url: '/v1/commands/answer-question', headers: auth, payload: { ...command(answerTo(randomUUID())), commandId: '123' } });
+    const noExamId = await app.inject({ method: 'POST', url: '/v1/commands/complete-mock-exam', headers: auth, payload: command({ ...mockExamOf(randomUUID()), mockExamId: undefined }) });
     const noAuth = await app.inject({ method: 'POST', url: '/v1/commands/answer-question', payload: command({}) });
 
     expect(badId.statusCode).toBe(400);
@@ -224,10 +238,11 @@ describe('comandos', () => {
   });
 
   it('recusa mockExamId reutilizado por outro comando', async () => {
-    const app = await buildServer(deps());
-    const mockExamId = randomUUID();
-    const first = await app.inject({ method: 'POST', url: '/v1/commands/complete-mock-exam', headers: auth, payload: command({ mockExamId }) });
-    const reused = await app.inject({ method: 'POST', url: '/v1/commands/complete-mock-exam', headers: auth, payload: command({ mockExamId }) });
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    const exam = mockExamOf(seedPaper(store.state.content).paper.id);
+    const first = await app.inject({ method: 'POST', url: '/v1/commands/complete-mock-exam', headers: auth, payload: command(exam) });
+    const reused = await app.inject({ method: 'POST', url: '/v1/commands/complete-mock-exam', headers: auth, payload: command(exam) });
 
     expect(first.statusCode).toBe(202);
     expect(reused.statusCode).toBe(400);

@@ -7,9 +7,9 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { makeSubmitEssayHandler } from '../../src/application/commands/submit-essay.handler.ts';
-import { makeAnswerQuestionHandler } from '../../src/application/commands/answer-question.handler.ts';
 import { makeRecordConsentHandler } from '../../src/application/commands/record-consent.handler.ts';
 import { makeRegisterPushTokenHandler } from '../../src/application/commands/register-push-token.handler.ts';
+import { makeUpdateStudyProfileHandler } from '../../src/application/commands/update-study-profile.handler.ts';
 import { CommandIdConflict, EssayQuotaExceeded, EssaySubmissionLimitReached } from '../../src/application/errors.ts';
 import { makeGetEssayListHandler } from '../../src/application/queries/get-essay-list.handler.ts';
 import { createDatabase, type Database } from '../../src/infrastructure/persistence/database.ts';
@@ -147,11 +147,11 @@ describe.skipIf(!url)('integração com PostgreSQL', () => {
   });
 
   it('mesmo commandId com payload diferente responde conflito', async () => {
-    const answer = makeAnswerQuestionHandler({ uow: drizzleUnitOfWork(db), now: () => now, newId: randomUUID });
+    const update = makeUpdateStudyProfileHandler({ uow: drizzleUnitOfWork(db), now: () => now, newId: randomUUID });
     const commandId = randomUUID();
-    await answer(userId, { commandId, issuedAt: now.toISOString(), payload: { a: 1 } });
+    await update(userId, { commandId, issuedAt: now.toISOString(), payload: { dailyStudyMinutes: 30 } });
 
-    await expect(answer(userId, { commandId, issuedAt: now.toISOString(), payload: { a: 2 } })).rejects.toBeInstanceOf(CommandIdConflict);
+    await expect(update(userId, { commandId, issuedAt: now.toISOString(), payload: { dailyStudyMinutes: 60 } })).rejects.toBeInstanceOf(CommandIdConflict);
   });
 
   it('a devolução da cota nunca deixa o contador negativo', async () => {

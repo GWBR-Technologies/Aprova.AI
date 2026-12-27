@@ -21,17 +21,23 @@ import { entitlementRepository } from '../../src/infrastructure/persistence/enti
 import { aiUsageRepository } from '../../src/infrastructure/persistence/essay.repository.ts';
 import { outboxPendingStats } from '../../src/infrastructure/persistence/outbox.repository.ts';
 import { readStore } from '../../src/infrastructure/persistence/read-models.repository.ts';
+import { answerKeys, examPapers, questions } from '../../src/infrastructure/persistence/schema-content.ts';
 import { drizzleUnitOfWork } from '../../src/infrastructure/persistence/unit-of-work.ts';
 import { bullmqQueue } from '../../src/infrastructure/queue/bullmq.queue.adapter.ts';
 import { createProducerConnection, createWorkerConnection } from '../../src/infrastructure/queue/connections.ts';
 import { makeEssayCorrectionProcessor } from '../../src/workers/essay-correction/essay-correction.worker.ts';
+import { makeMockExamProcessor } from '../../src/workers/mock-exam-processing/mock-exam-processing.worker.ts';
 import { makeNotificationsProcessor } from '../../src/workers/notifications/notifications.worker.ts';
 import { makeProjectionsProcessor } from '../../src/workers/projections/projections.worker.ts';
 import { relayOnce } from '../../src/workers/relay/outbox-relay.ts';
+import { examplePaper, exampleQuestion } from '../support/content-memory-store.ts';
 import { fakeEssayAi, testCorrection, testTranscription } from '../support/essay-ai.ts';
 import { memoryEssayImages } from '../support/essay-images.ts';
 import { seedEssayPrerequisites } from '../support/essay-seed.ts';
+import { mockExamOf } from '../support/exam-commands.ts';
 import { TEST_CONSENT_VERSION, TEST_ESSAY_RULES } from '../support/memory-store.ts';
+
+import type { MockExamView } from '@contracts/queries/get-mock-exam-result.query.ts';
 
 // Roda a API, o relay e os Workers com logins restritos, como em produção: a API e o relay no grupo
 // aprova_api e os Workers no grupo aprova_worker (migração 0001). Os outros testes de integração
@@ -114,6 +120,16 @@ describe.skipIf(!dbUrl || !redisUrl)('papéis de banco: API, relay e Workers com
     // O plano e os temas vêm de fora da API; aqui o dono do banco os grava, com um primeiro aceite da IA.
     const themeId = await seedEssayPrerequisites(admin, userId);
 
+    // O acervo é gravado pela carga do operador, fora da API; aqui também pelo dono do banco.
+    const { version: contentVersion, ...paper } = examplePaper();
+    const question = exampleQuestion(paper.id, 1);
+    await admin.insert(examPapers).values({ ...paper, contentVersion, booklet: 'EXEMPLO', retrievedAt: now(), updatedAt: now() });
+    await admin.insert(questions).values(question);
+    await admin.insert(answerKeys).values({
+      ...{ questionId: question.id, version: 1, correctOption: question.correctOption },
+      ...{ officialStatus: 'final', sourceUrl: question.sourceUrl, createdAt: now() },
+    });
+
     // Comandos (API).
     const essayId = randomUUID();
     const mockExamId = randomUUID();
@@ -141,7 +157,7 @@ describe.skipIf(!dbUrl || !redisUrl)('papéis de banco: API, relay e Workers com
     await makeCompleteMockExamHandler({ uow: apiUow, now, newId: randomUUID })(userId, {
       commandId: randomUUID(),
       issuedAt: now().toISOString(),
-      payload: { mockExamId },
+      payload: mockExamOf(paper.id, { mockExamId, answers: [{ questionId: question.id, selectedOption: 'B' }] }),
     });
 
     const token = `ExponentPushToken[${randomUUID()}]`;
@@ -166,6 +182,7 @@ describe.skipIf(!dbUrl || !redisUrl)('papéis de banco: API, relay e Workers com
       }),
       { concurrency: 1 },
     );
+    queue.port.consume('mock-exam-processing', makeMockExamProcessor({ uow: workerUow, logger, now, newId: randomUUID }), { concurrency: 1 });
     queue.port.consume('projections', makeProjectionsProcessor({ uow: workerUow, logger }), { concurrency: 2 });
     queue.port.consume(
       'essay-correction',
@@ -191,22 +208,20 @@ describe.skipIf(!dbUrl || !redisUrl)('papéis de banco: API, relay e Workers com
     const getMockExam = makeGetMockExamResultHandler({ reads });
     const deadline = Date.now() + 20_000;
     let essayStatus = 'missing';
-    let mockExamFound = false;
-    while (Date.now() < deadline && (essayStatus !== 'completed' || !mockExamFound || notified.length === 0)) {
+    let mockExam: MockExamView | null = null;
+    while (Date.now() < deadline && (essayStatus !== 'completed' || mockExam?.status !== 'completed' || notified.length === 0)) {
       await relayOnce({ uow: apiUow, queue: queue.port, now });
       essayStatus = await getEssay(userId, essayId).then(
         (v) => v.status,
         () => 'missing',
       );
-      mockExamFound = await getMockExam(userId, mockExamId).then(
-        () => true,
-        () => false,
-      );
+      mockExam = await getMockExam(userId, mockExamId).catch(() => null);
       await new Promise((r) => setTimeout(r, 200));
     }
     expect(essayStatus).toBe('completed');
-    expect(mockExamFound).toBe(true);
-    expect(notified).toEqual([`EssayCorrected:${essayId}:${token}`]);
+    expect(mockExam).toMatchObject({ status: 'completed', result: { correct: 1, total: 1 } });
+    // O primeiro aviso, seja qual for, apaga o token; o outro já não tem para onde ir.
+    expect([`EssayCorrected:${essayId}:${token}`, `MockExamProcessed:${mockExamId}:${token}`]).toContain(notified[0]);
     await expect.poll(() => apiUow.run((tx) => tx.pushTokens.listByUser(userId))).toEqual([]);
 
     // Exceção do §14: GetEntitlements lê o write store com o papel da API.

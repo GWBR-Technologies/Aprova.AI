@@ -6,7 +6,7 @@ import type { StoredRefreshToken } from '../../src/application/ports/auth.port.t
 import type { ConsentReader, ConsentRecord } from '../../src/application/ports/consent.port.ts';
 import type { AiUsageRecord, EssayRecord } from '../../src/application/ports/essay-store.port.ts';
 import type { EssayViewRow, MockExamViewRow, ReadStore } from '../../src/application/ports/read-models.port.ts';
-import type { MockExamRecord } from '../../src/application/ports/study-records.port.ts';
+import type { MockExamRecord, QuestionAnswerRecord } from '../../src/application/ports/study-records.port.ts';
 import type { Tx, UnitOfWork } from '../../src/application/ports/unit-of-work.port.ts';
 import { quotaPeriod, startOfNextPeriod } from '../../src/domain/essay/quota-period.ts';
 import { canonicalJson } from '../../src/infrastructure/persistence/canonical-json.ts';
@@ -15,6 +15,7 @@ import { bindContent, contentReadStoreOf, type ContentState, emptyContentState, 
 import { bindStudy, emptyStudyState, studyReadStoreOf, type StudyState } from './study-memory-store.ts';
 
 import type { CommandAccepted } from '@contracts/commands/command-envelope.ts';
+import type { CompleteMockExamPayload } from '@contracts/commands/complete-mock-exam.command.ts';
 import type { Plan } from '@contracts/queries/get-entitlements.query.ts';
 
 // Dublê de teste em memória com a mesma semântica dos repositórios Drizzle, para exercitar os
@@ -35,10 +36,10 @@ type State = {
   consents: ({ userId: string; purpose: string } & ConsentRecord)[];
   quota: Map<string, number>;
   aiUsage: AiUsageRecord[];
-  questionAnswers: { id: string; payload: Record<string, unknown>; answeredAt: Date }[];
+  questionAnswers: QuestionAnswerRecord[];
   study: StudyState;
   content: ContentState;
-  mockExams: Map<string, MockExamRecord & { payload: Record<string, unknown> }>;
+  mockExams: Map<string, MockExamRecord & { payload: CompleteMockExamPayload }>;
   users: Map<string, string>;
   refreshTokens: (StoredRefreshToken & { token: string })[];
   pushTokens: Map<string, string>;
@@ -243,6 +244,15 @@ function bind(s: State, now: () => Date): Tx {
       },
       async find(id) {
         return s.mockExams.get(id) ?? null;
+      },
+      async lock(id) {
+        return s.mockExams.get(id) ?? null;
+      },
+      async complete(id, result) {
+        const exam = s.mockExams.get(id);
+        if (!exam) throw new Error('Simulado não encontrado');
+        Object.assign(exam, { status: 'completed', result, version: exam.version + 1 });
+        return exam.version;
       },
     },
     users: {
