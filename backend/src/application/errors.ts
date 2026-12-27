@@ -61,5 +61,12 @@ export class Unauthenticated extends Error {
   }
 }
 
+/** Login ou renovação de uma conta cuja exclusão ainda não terminou. */
+export class AccountDeleting extends Error {
+  constructor() {
+    super('Conta em exclusão');
+  }
+}
+
 /** Comando válido no formato, mas incoerente com o estado (por exemplo, essayId já usado). */
 export class InvalidCommand extends Error {}

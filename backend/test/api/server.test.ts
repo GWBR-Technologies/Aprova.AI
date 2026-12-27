@@ -10,10 +10,11 @@ import { makeCreateEssayUploadHandler } from '../../src/application/commands/cre
 import { makeRecordRoutineProgressHandler } from '../../src/application/commands/record-routine-progress.handler.ts';
 import { makeRecordConsentHandler } from '../../src/application/commands/record-consent.handler.ts';
 import { makeRegisterPushTokenHandler } from '../../src/application/commands/register-push-token.handler.ts';
+import { makeRequestAccountDeletionHandler } from '../../src/application/commands/request-account-deletion.handler.ts';
 import { makeSaveStudyScheduleHandler } from '../../src/application/commands/save-study-schedule.handler.ts';
 import { makeSubmitEssayHandler } from '../../src/application/commands/submit-essay.handler.ts';
 import { makeUpdateStudyProfileHandler } from '../../src/application/commands/update-study-profile.handler.ts';
-import { Unauthenticated } from '../../src/application/errors.ts';
+import { AccountDeleting, Unauthenticated } from '../../src/application/errors.ts';
 import { makeGetEssayThemeListHandler } from '../../src/application/queries/get-essay-theme-list.handler.ts';
 import { makeGetEssayThemeHandler } from '../../src/application/queries/get-essay-theme.handler.ts';
 import { makeGetConsentsHandler } from '../../src/application/queries/get-consents.handler.ts';
@@ -57,6 +58,7 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore(), storage =
       saveStudySchedule: makeSaveStudyScheduleHandler(commandDeps),
       submitEssay: makeSubmitEssayHandler({ ...commandDeps, ...essays, maxImageBytes: 100 }),
       registerPushToken: makeRegisterPushTokenHandler(commandDeps),
+      requestAccountDeletion: makeRequestAccountDeletionHandler(commandDeps),
       recordConsent: makeRecordConsentHandler({ ...commandDeps, versions: { essay_ai: TEST_CONSENT_VERSION } }),
     },
     createEssayUpload: makeCreateEssayUploadHandler({ ...commandDeps, ...essays, ttlMs: 600_000 }),
@@ -132,6 +134,38 @@ describe('autenticação', () => {
     expect(ok.json()).toEqual(tokens);
     expect(bad.statusCode).toBe(400);
     expect(bad.json<ApiError>()).toMatchObject({ code: 'VALIDATION_FAILED', details: { fields: ['provider'] } });
+  });
+
+  it('RequestAccountDeletion responde 202 e a conta deixa de aceitar comandos', async () => {
+    const store = memoryStore();
+    store.state.users.set('google|aluno', 'user-1');
+    const app = await buildServer(deps({}, store));
+    const send = (name: string, payload: unknown) =>
+      app.inject({
+        method: 'POST',
+        url: `/v1/commands/${name}`,
+        headers: { authorization: 'Bearer valid' },
+        payload: { commandId: randomUUID(), issuedAt: '2026-10-31T12:00:00Z', payload },
+      });
+
+    expect((await send('request-account-deletion', { appleAuthorizationCode: '' })).statusCode).toBe(400);
+    expect((await send('request-account-deletion', {})).statusCode).toBe(202);
+    const refused = await send('register-push-token', { token: 'ExponentPushToken[aparelho]' });
+    expect(refused.statusCode).toBe(401);
+    expect(refused.json<ApiError>().code).toBe('UNAUTHENTICATED');
+    const replay = await send('request-account-deletion', {});
+    expect(replay.statusCode).toBe(202);
+    expect(replay.headers['idempotent-replayed']).toBe('true');
+  });
+
+  it('o login de uma conta em exclusão recebe 409 com o motivo', async () => {
+    const login = async () => {
+      throw new AccountDeleting();
+    };
+    const app = await buildServer(deps({ auth: { ...deps().auth, login } }));
+    const res = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { provider: 'google', idToken: 'x' } });
+    expect(res.statusCode).toBe(409);
+    expect(res.json<ApiError>()).toMatchObject({ code: 'ACCOUNT_DELETING', message: expect.stringContaining('em andamento') });
   });
 
   it('traduz refresh recusado em 401 e logout em 204', async () => {

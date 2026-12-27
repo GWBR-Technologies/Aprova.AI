@@ -33,6 +33,8 @@ const envelopeSchema = z.object({
     'MockExamCompleted',
     'MockExamRegradeRequested',
     'MockExamProcessed',
+    'AccountDeletionRequested',
+    'AccountDeleted',
     'MessageDeadLettered',
   ]),
   version: z.number().int().positive(),

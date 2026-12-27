@@ -1,3 +1,4 @@
+import type { AccountDeleted, AccountDeletionRequested } from '@contracts/events/account.event.ts';
 import type {
   EssayThemePublished,
   EssayThemeWithdrawn,
@@ -26,7 +27,9 @@ export type DomainEvent =
   | EssayCorrectionFailed
   | MockExamCompleted
   | MockExamRegradeRequested
-  | MockExamProcessed;
+  | MockExamProcessed
+  | AccountDeletionRequested
+  | AccountDeleted;
 
 /** Mensagem técnica do backend: o relay a roteia para a fila dead-letter (§9.5 do guia). */
 export type MessageDeadLettered = EventEnvelope<

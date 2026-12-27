@@ -1,7 +1,7 @@
 import type { OutboxMessage } from '../messages.ts';
 
 // Filas do §6 da arquitetura.
-export type QueueName = 'essay-correction' | 'mock-exam-processing' | 'projections' | 'notifications' | 'dead-letter';
+export type QueueName = 'essay-correction' | 'mock-exam-processing' | 'projections' | 'notifications' | 'account-deletion' | 'dead-letter';
 
 export type Delivery = {
   jobId: string;

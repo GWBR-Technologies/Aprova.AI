@@ -12,6 +12,7 @@ import { makeCompleteMockExamHandler } from '../application/commands/complete-mo
 import { makeRecordRoutineProgressHandler } from '../application/commands/record-routine-progress.handler.ts';
 import { makeRecordConsentHandler } from '../application/commands/record-consent.handler.ts';
 import { makeRegisterPushTokenHandler } from '../application/commands/register-push-token.handler.ts';
+import { makeRequestAccountDeletionHandler } from '../application/commands/request-account-deletion.handler.ts';
 import { makeSaveStudyScheduleHandler } from '../application/commands/save-study-schedule.handler.ts';
 import { makeSubmitEssayHandler } from '../application/commands/submit-essay.handler.ts';
 import { makeUpdateStudyProfileHandler } from '../application/commands/update-study-profile.handler.ts';
@@ -117,6 +118,7 @@ const app = await buildServer({
     updateStudyProfile: makeUpdateStudyProfileHandler(commandDeps),
     saveStudySchedule: makeSaveStudyScheduleHandler(commandDeps),
     registerPushToken: makeRegisterPushTokenHandler(commandDeps),
+    requestAccountDeletion: makeRequestAccountDeletionHandler(commandDeps),
     recordConsent: makeRecordConsentHandler({ uow, now, versions: CONSENT_VERSIONS }),
     submitEssay: async (userId, cmd) => {
       try {

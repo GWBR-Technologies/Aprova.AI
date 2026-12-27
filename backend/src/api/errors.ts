@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { z } from 'zod';
 
 import {
+  AccountDeleting,
   CommandIdConflict,
   ConsentRequired,
   EssayPagesMissing,
@@ -78,6 +79,7 @@ function classify(err: unknown): { code: ErrorCode; details?: Record<string, unk
   if (err instanceof ValidationFailed) return { code: 'VALIDATION_FAILED', details: { fields: err.fields } };
   if (err instanceof InvalidCommand) return { code: 'VALIDATION_FAILED' };
   if (err instanceof Unauthenticated) return { code: 'UNAUTHENTICATED' };
+  if (err instanceof AccountDeleting) return { code: 'ACCOUNT_DELETING' };
   if (err instanceof PremiumRequired) return { code: 'PREMIUM_REQUIRED' };
   if (err instanceof ConsentRequired) return { code: 'CONSENT_REQUIRED' };
   if (err instanceof EssayQuotaExceeded) return { code: 'ESSAY_QUOTA_EXCEEDED', details: err.details };

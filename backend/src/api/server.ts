@@ -7,6 +7,7 @@ import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import type { makeCreateEssayUploadHandler } from '../application/commands/create-essay-upload.handler.ts';
 import type { makeRecordConsentHandler } from '../application/commands/record-consent.handler.ts';
 import type { makeRegisterPushTokenHandler } from '../application/commands/register-push-token.handler.ts';
+import type { makeRequestAccountDeletionHandler } from '../application/commands/request-account-deletion.handler.ts';
 import type { makeSubmitEssayHandler } from '../application/commands/submit-essay.handler.ts';
 import { Unauthenticated } from '../application/errors.ts';
 import type { makeGetConsentsHandler } from '../application/queries/get-consents.handler.ts';
@@ -18,6 +19,7 @@ import type { makeGetMockExamResultHandler } from '../application/queries/get-mo
 import type { makeGetPerformanceSummaryHandler } from '../application/queries/get-performance-summary.handler.ts';
 import { registerErrorHandler } from './errors.ts';
 import { type AuthHandlers, registerAuthRoutes } from './routes/auth.routes.ts';
+import { registerAccountCommands } from './routes/commands/account.commands.ts';
 import { registerConsentCommands } from './routes/commands/consent.commands.ts';
 import { registerEssayCommands } from './routes/commands/essay.commands.ts';
 import { registerPushTokenCommands } from './routes/commands/push-token.commands.ts';
@@ -57,6 +59,7 @@ export type ApiDeps = {
     submitEssay: ReturnType<typeof makeSubmitEssayHandler>;
     registerPushToken: ReturnType<typeof makeRegisterPushTokenHandler>;
     recordConsent: ReturnType<typeof makeRecordConsentHandler>;
+    requestAccountDeletion: ReturnType<typeof makeRequestAccountDeletionHandler>;
   };
   queries: StudyQueryHandlers & ContentQueryHandlers & {
     getConsents: ReturnType<typeof makeGetConsentsHandler>;
@@ -122,6 +125,7 @@ export async function buildServer(deps: ApiDeps): Promise<FastifyInstance> {
       registerEssayUploadRoutes(scope, deps.createEssayUpload, deps.essayLimits);
       registerPushTokenCommands(scope, deps.commands.registerPushToken);
       registerConsentCommands(scope, deps.commands.recordConsent);
+      registerAccountCommands(scope, deps.commands.requestAccountDeletion);
       registerConsentRoutes(scope, deps.queries.getConsents);
       registerEntitlementsRoutes(scope, deps.queries.getEntitlements);
       registerEssayRoutes(scope, deps.queries);
