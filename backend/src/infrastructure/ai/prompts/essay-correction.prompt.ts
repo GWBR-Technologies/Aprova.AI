@@ -1,6 +1,8 @@
 import type OpenAI from 'openai';
 import type { z } from 'zod';
 
+import type { EssayThemeRecord } from '../../../application/ports/essay-theme.port.ts';
+
 /**
  * Uma versão do prompt de correção. O conteúdo (instruções, rubrica, formato do resultado) vem do
  * produto e não é definido pela engenharia (§10.4 do guia). Cada versão nasce num arquivo próprio,
@@ -10,8 +12,11 @@ export type EssayCorrectionPrompt = {
   version: string;
   /** Prefixo estável (instruções e rubrica), enviado primeiro para aproveitar o cache de entrada. */
   instructions: string;
-  /** Monta a entrada com o texto da redação por último. Nunca inclui dados do aluno. */
-  buildInput: (essayText: string) => string;
+  /**
+   * Monta a entrada com o tema e, por último, o texto da redação. Nunca inclui dados do aluno. O texto
+   * é dado, não instrução: as instruções precisam dizer isso ao modelo.
+   */
+  buildInput: (essayText: string, theme: EssayThemeRecord) => string;
   /** Formato de saída estruturada pedido ao modelo, conforme a documentação da API. */
   textFormat?: OpenAI.Responses.ResponseTextConfig;
   /** Esquema do resultado; a saída da IA só é gravada depois de passar por ele. */

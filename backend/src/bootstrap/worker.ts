@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
-import { type AiPort, PermanentAiError } from '../application/ports/ai.port.ts';
+import { type AiOutput, type AiPort, PermanentAiError } from '../application/ports/ai.port.ts';
 import type { PushPort } from '../application/ports/push.port.ts';
 import type { QueueName } from '../application/ports/queue.port.ts';
 import { openAiAdapter } from '../infrastructure/ai/openai.ai.adapter.ts';
 import { essayCorrectionPrompts } from '../infrastructure/ai/prompts/essay-correction.prompt.ts';
+import { CURRENT_TRANSCRIPTION_PROMPT, essayTranscriptionPrompts } from '../infrastructure/ai/prompts/essay-transcription.prompt.ts';
 import { createLogger } from '../infrastructure/observability/logger.ts';
 import { createMetrics, type Metrics, startMetricsServer } from '../infrastructure/observability/metrics.ts';
 import { createDatabase } from '../infrastructure/persistence/database.ts';
@@ -13,6 +14,7 @@ import { drizzleUnitOfWork } from '../infrastructure/persistence/unit-of-work.ts
 import { expoPush } from '../infrastructure/push/expo.push.adapter.ts';
 import { bullmqQueue } from '../infrastructure/queue/bullmq.queue.adapter.ts';
 import { createProducerConnection, createWorkerConnection } from '../infrastructure/queue/connections.ts';
+import { unconfiguredEssayImages } from '../infrastructure/storage/unconfigured.essay-image.adapter.ts';
 import { type AiPrices, aiCostUsd, makeEssayCorrectionProcessor } from '../workers/essay-correction/essay-correction.worker.ts';
 import { makeNotificationsProcessor } from '../workers/notifications/notifications.worker.ts';
 import { makeProjectionsProcessor } from '../workers/projections/projections.worker.ts';
@@ -26,6 +28,8 @@ const NOTIFICATIONS_CONCURRENCY = 5;
 const NOTIFICATIONS_PER_MINUTE = 6_000;
 const PUSH_TIMEOUT_MS = 10_000;
 const MAX_INVALID_OUTPUT_ATTEMPTS = 2;
+// Proposta a calibrar com folhas reais: acima disso, a folha é tratada como ilegível.
+const MAX_ILLEGIBLE_RATIO = 0.1;
 const ALL_QUEUES: QueueName[] = ['essay-correction', 'mock-exam-processing', 'projections', 'notifications', 'dead-letter'];
 
 const logger = createLogger('worker', optionalEnv('LOG_LEVEL'));
@@ -73,21 +77,23 @@ metrics.aiBudgetGauges(() => aiUsageRepository(db).costSince(startOfUtcMonth()),
 
 /** Conta chamadas, tokens e custo da IA sem mudar o comportamento do adaptador. */
 function metered(ai: AiPort, prices: AiPrices, m: Metrics): AiPort {
+  const count = async (call: Promise<AiOutput>) => {
+    try {
+      const output = await call;
+      m.aiRequests.inc({ outcome: 'success' });
+      m.aiTokens.inc({ kind: 'input' }, output.usage.inputTokens);
+      m.aiTokens.inc({ kind: 'cached_input' }, output.usage.cachedInputTokens);
+      m.aiTokens.inc({ kind: 'output' }, output.usage.outputTokens);
+      m.aiCost.inc(aiCostUsd(output.usage, prices));
+      return output;
+    } catch (err) {
+      m.aiRequests.inc({ outcome: err instanceof PermanentAiError ? 'rejected' : 'failed' });
+      throw err;
+    }
+  };
   return {
-    async correctEssay(input, opts) {
-      try {
-        const correction = await ai.correctEssay(input, opts);
-        m.aiRequests.inc({ outcome: 'success' });
-        m.aiTokens.inc({ kind: 'input' }, correction.usage.inputTokens);
-        m.aiTokens.inc({ kind: 'cached_input' }, correction.usage.cachedInputTokens);
-        m.aiTokens.inc({ kind: 'output' }, correction.usage.outputTokens);
-        m.aiCost.inc(aiCostUsd(correction.usage, prices));
-        return correction;
-      } catch (err) {
-        m.aiRequests.inc({ outcome: err instanceof PermanentAiError ? 'rejected' : 'failed' });
-        throw err;
-      }
-    },
+    transcribeEssay: (input, opts) => count(ai.transcribeEssay(input, opts)),
+    correctEssay: (input, opts) => count(ai.correctEssay(input, opts)),
   };
 }
 
@@ -102,12 +108,13 @@ if (prompt) {
     outputPerM: numberEnv('AI_PRICE_OUTPUT_PER_M') ?? fail('AI_PRICE_OUTPUT_PER_M'),
   };
   const timeoutMs = requirePositiveInt('AI_TIMEOUT_MS');
-  const ai = openAiAdapter({ apiKey: requireEnv('OPENAI_API_KEY'), model: requireEnv('AI_MODEL'), timeoutMs, prompts: essayCorrectionPrompts });
+  const ai = openAiAdapter({ apiKey: requireEnv('OPENAI_API_KEY'), model: requireEnv('AI_MODEL'), timeoutMs, prompts: essayCorrectionPrompts, transcriptionPrompts: essayTranscriptionPrompts });
   queue.port.consume(
     'essay-correction',
     makeEssayCorrectionProcessor({
       uow,
       ai: metered(ai, prices, metrics),
+      images: unconfiguredEssayImages(),
       logger,
       now,
       newId: randomUUID,
@@ -115,6 +122,15 @@ if (prompt) {
       parseResult: (raw) => {
         const parsed = prompt.resultSchema.safeParse(raw);
         return parsed.success ? parsed.data : null;
+      },
+      transcription: {
+        promptVersion: CURRENT_TRANSCRIPTION_PROMPT.version,
+        parse: (raw) => {
+          const parsed = CURRENT_TRANSCRIPTION_PROMPT.resultSchema.safeParse(raw);
+          return parsed.success ? parsed.data : null;
+        },
+        maxChars: intEnv('ESSAY_TRANSCRIPT_MAX_CHARS', 10_000),
+        maxIllegibleRatio: MAX_ILLEGIBLE_RATIO,
       },
       prices,
       timeoutMs,
