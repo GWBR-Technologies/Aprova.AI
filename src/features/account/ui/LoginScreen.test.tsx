@@ -12,9 +12,9 @@ jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: '
 jest.mock('@/core/api/http', () => ({ session: { signIn: (...args: unknown[]) => mockSignIn(...args) } }));
 jest.mock('@/core/api/provider-sign-in', () => ({
   SignInUnavailableError: class extends Error {},
-  getGoogleIdToken: async () => 'id-token',
-  getAppleIdToken: async () => null,
-  isAppleSignInAvailable: async () => false,
+  getGoogleCredential: async () => ({ idToken: 'id-token' }),
+  getAppleCredential: async () => ({ idToken: 'id-apple', appleUser: 'apple-user' }),
+  isAppleSignInAvailable: async () => true,
 }));
 
 async function signInWithGoogle() {
@@ -26,6 +26,24 @@ async function signInWithGoogle() {
 describe('LoginScreen', () => {
   beforeEach(() => {
     mockReason = 'none';
+  });
+
+  it('entrega à sessão o identificador da Apple', async () => {
+    mockSignIn.mockResolvedValue(undefined);
+    await render(<LoginScreen />);
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Continuar com Apple' }));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+    expect(mockSignIn).toHaveBeenCalledWith('apple', 'id-apple', 'apple-user');
+  });
+
+  it('diz que o acesso da Apple foi retirado e que os envios ficaram', async () => {
+    mockReason = 'revoked';
+
+    await render(<LoginScreen />);
+
+    expect(screen.getByText(/conta Apple foi retirado. O que ainda não foi enviado continua neste aparelho/)).toBeOnTheScreen();
   });
 
   it('confirma a exclusão a quem acabou de sair por causa dela', async () => {

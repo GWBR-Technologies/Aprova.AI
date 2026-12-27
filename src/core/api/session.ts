@@ -11,7 +11,7 @@ import type { StoredSession, TokenStorage } from '../storage/token-storage';
 
 export type SessionState =
   | { status: 'loading' }
-  | { status: 'signedOut'; reason: 'none' | 'expired' | 'deleted' }
+  | { status: 'signedOut'; reason: 'none' | 'expired' | 'deleted' | 'revoked' }
   | { status: 'signedIn'; userId: string };
 
 type PostAuth = <T>(path: string, body: unknown) => Promise<T>;
@@ -50,7 +50,7 @@ export function createSession({ postAuth, storage }: SessionConfig) {
     listeners.forEach((listener) => listener(next));
   }
 
-  async function endSession(reason: 'none' | 'expired' | 'deleted') {
+  async function endSession(reason: 'none' | 'expired' | 'deleted' | 'revoked') {
     accessToken = null;
     stored = null;
     await storage.clear();
@@ -63,9 +63,10 @@ export function createSession({ postAuth, storage }: SessionConfig) {
   }
 
   // Receber tokens prova que a conta continua existindo, então a marca de exclusão não é copiada.
-  async function adopt(tokens: AuthTokens, userId: string, provider?: IdentityProvider) {
+  async function adopt(tokens: AuthTokens, account: Pick<StoredSession, 'userId' | 'provider' | 'appleUser'>) {
+    const { userId, provider, appleUser } = account;
     accessToken = tokens.accessToken;
-    await remember({ userId, refreshToken: tokens.refreshToken, provider });
+    await remember({ userId, provider, appleUser, refreshToken: tokens.refreshToken });
     setState({ status: 'signedIn', userId });
   }
 
@@ -79,13 +80,14 @@ export function createSession({ postAuth, storage }: SessionConfig) {
 
   async function renew(): Promise<string | null> {
     if (!stored) return null;
-    const { userId, refreshToken, provider, deletionRequested } = stored;
+    const account = stored;
+    const { userId, refreshToken, deletionRequested } = account;
     const body: RefreshRequest = { refreshToken };
     try {
       const tokens = await postAuth<AuthTokens>('/v1/auth/refresh', body);
       // A sessão pode ter terminado enquanto a resposta vinha: não a traz de volta.
       if (!stored) return null;
-      await adopt(tokens, userId, provider);
+      await adopt(tokens, account);
       return tokens.accessToken;
     } catch (error) {
       if (error instanceof ApiRequestError && !error.retryable) {
@@ -109,6 +111,7 @@ export function createSession({ postAuth, storage }: SessionConfig) {
     getState: () => state,
     getAccessToken: () => accessToken,
     getProvider: () => stored?.provider,
+    getAppleUser: () => stored?.appleUser,
 
     subscribe(listener: (next: SessionState) => void) {
       listeners.add(listener);
@@ -123,12 +126,12 @@ export function createSession({ postAuth, storage }: SessionConfig) {
       setState(stored ? { status: 'signedIn', userId: stored.userId } : { status: 'signedOut', reason: 'none' });
     },
 
-    async signIn(provider: IdentityProvider, idToken: string) {
+    async signIn(provider: IdentityProvider, idToken: string, appleUser?: string) {
       const body: LoginRequest = { provider, idToken };
       const tokens = await postAuth<AuthTokens>('/v1/auth/login', body);
       const userId = subjectOf(tokens.accessToken);
       if (!userId) throw new Error('Resposta de login sem identificação do usuário.');
-      await adopt(tokens, userId, provider);
+      await adopt(tokens, { userId, provider, appleUser });
     },
 
     /**
@@ -138,14 +141,14 @@ export function createSession({ postAuth, storage }: SessionConfig) {
     refresh,
 
     /** `pushToken` faz o servidor parar de avisar este aparelho sobre a conta que sai. */
-    async signOut(pushToken?: string) {
+    async signOut(pushToken?: string, reason: 'none' | 'revoked' = 'none') {
       const refreshToken = stored?.refreshToken;
       if (refreshToken) {
         const body: LogoutRequest = { refreshToken, pushToken };
         // O logout local não depende da resposta do servidor.
         await postAuth('/v1/auth/logout', body).catch(() => undefined);
       }
-      await endSession('none');
+      await endSession(reason);
     },
 
     /** Registrado na composição do app, que sabe o que há no aparelho. */

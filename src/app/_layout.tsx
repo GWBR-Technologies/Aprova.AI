@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { FontAssets } from '@/constants/fonts';
 import { DEV_ONLY_ROUTES, SIGNED_IN_ROUTES, SIGNED_OUT_ROUTES } from '@/constants/routes';
 import { Colors } from '@/constants/theme';
+import { watchAppleAccess } from '@/core/account/apple-access';
 import { wipeDeviceData } from '@/core/account/device-data';
 import { session } from '@/core/api/http';
 import { connectQueryLifecycle, queryClient } from '@/core/api/query-client';
@@ -37,6 +38,7 @@ export default function RootLayout() {
       return;
     }
     const stopOutbox = startOutboxTriggers(userId);
+    const stopAppleWatch = watchAppleAccess();
     // Quem já permitiu os avisos renova o token a cada entrada; a falha não atrapalha o app.
     registerDevice(userId, { ask: false }).catch(() => undefined);
     const stopPush = subscribePushNotices({
@@ -49,6 +51,7 @@ export default function RootLayout() {
     });
     return () => {
       stopOutbox();
+      stopAppleWatch();
       stopPush();
     };
   }, [userId, router]);

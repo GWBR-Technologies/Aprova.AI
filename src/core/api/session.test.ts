@@ -61,6 +61,30 @@ describe('createSession', () => {
     expect(storage.value?.provider).toBe('apple');
   });
 
+  it('guarda o identificador da Apple e o mantém ao renovar', async () => {
+    const storage = memoryStorage();
+    const postAuth = jest.fn(async () => tokens('user-1', 'r1'));
+    const session = createSession({ postAuth: postAuth as never, storage });
+    await session.signIn('apple', 'id-token', 'apple-user');
+
+    await session.refresh();
+
+    expect(session.getAppleUser()).toBe('apple-user');
+    expect(storage.value?.appleUser).toBe('apple-user');
+  });
+
+  it('diz que saiu porque o acesso foi retirado', async () => {
+    const storage = memoryStorage({ userId: 'user-1', refreshToken: 'r1' });
+    const postAuth = jest.fn(async () => undefined);
+    const session = createSession({ postAuth: postAuth as never, storage });
+    await session.restore();
+
+    await session.signOut('push-1', 'revoked');
+
+    expect(postAuth).toHaveBeenCalledWith('/v1/auth/logout', { refreshToken: 'r1', pushToken: 'push-1' });
+    expect(session.getState()).toEqual({ status: 'signedOut', reason: 'revoked' });
+  });
+
   it('restaura a sessão sem chamar a rede', async () => {
     const postAuth = jest.fn();
     const session = createSession({

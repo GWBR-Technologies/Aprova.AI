@@ -20,21 +20,29 @@ function configureGoogle(webClientId: string) {
   googleConfigured = true;
 }
 
+export type ProviderCredential = {
+  idToken: string;
+  /** Só na Apple: identifica o aluno para conferir depois se o acesso continua autorizado. */
+  appleUser?: string;
+};
+
 /** `null` quando o usuário cancela a tela do provedor. */
-export async function getGoogleIdToken(): Promise<string | null> {
+export async function getGoogleCredential(): Promise<ProviderCredential | null> {
   if (!googleWebClientId) throw new SignInUnavailableError();
   configureGoogle(googleWebClientId);
   const response = await GoogleSignin.signIn();
   if (isCancelledResponse(response)) return null;
-  return response.data.idToken;
+  const { idToken } = response.data;
+  return idToken ? { idToken } : null;
 }
 
 /** `null` quando o usuário cancela a tela do provedor. */
-export async function getAppleIdToken(): Promise<string | null> {
+export async function getAppleCredential(): Promise<ProviderCredential | null> {
   if (!(await isAppleSignInAvailable())) throw new SignInUnavailableError();
   try {
     const credential = await AppleAuthentication.signInAsync({ requestedScopes: [] });
-    return credential.identityToken;
+    const { identityToken, user } = credential;
+    return identityToken ? { idToken: identityToken, appleUser: user } : null;
   } catch (error) {
     if ((error as { code?: string }).code === 'ERR_REQUEST_CANCELED') return null;
     throw error;

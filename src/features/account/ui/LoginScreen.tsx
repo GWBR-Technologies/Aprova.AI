@@ -10,10 +10,11 @@ import { Spacing } from '@/constants/theme';
 import { ApiRequestError } from '@/core/api/errors';
 import { session } from '@/core/api/http';
 import {
-  getAppleIdToken,
-  getGoogleIdToken,
+  getAppleCredential,
+  getGoogleCredential,
   isAppleSignInAvailable,
   SignInUnavailableError,
+  type ProviderCredential,
 } from '@/core/api/provider-sign-in';
 import { useSessionState } from '@/core/api/use-session';
 import type { IdentityProvider } from '@contracts/auth/auth';
@@ -25,9 +26,9 @@ function failureMessage(failure: unknown): string {
   return 'Não foi possível entrar. Verifique a conexão e tente de novo.';
 }
 
-const getIdToken: Record<IdentityProvider, () => Promise<string | null>> = {
-  google: getGoogleIdToken,
-  apple: getAppleIdToken,
+const getCredential: Record<IdentityProvider, () => Promise<ProviderCredential | null>> = {
+  google: getGoogleCredential,
+  apple: getAppleCredential,
 };
 
 export function LoginScreen() {
@@ -44,9 +45,9 @@ export function LoginScreen() {
     setPending(provider);
     setError(null);
     try {
-      const idToken = await getIdToken[provider]();
+      const credential = await getCredential[provider]();
       // O usuário cancelou a tela do provedor: não é erro.
-      if (idToken) await session.signIn(provider, idToken);
+      if (credential) await session.signIn(provider, credential.idToken, credential.appleUser);
     } catch (failure) {
       setError(failureMessage(failure));
     } finally {
@@ -68,6 +69,13 @@ export function LoginScreen() {
       </View>
 
       {reason === 'expired' ? <Banner tone="warning" announce message="Sua sessão terminou. Entre de novo para continuar." /> : null}
+      {reason === 'revoked' ? (
+        <Banner
+          tone="warning"
+          announce
+          message="O acesso deste app à sua conta Apple foi retirado. O que ainda não foi enviado continua neste aparelho e segue quando você entrar de novo com a mesma conta."
+        />
+      ) : null}
       {reason === 'deleted' ? (
         <Banner tone="warning" announce message="A exclusão da sua conta foi aceita e você saiu dela neste aparelho." />
       ) : null}
