@@ -25,6 +25,7 @@ Guia para a equipe de infraestrutura, integração e entrega contínuas e opera�
 19. [Ordem de implementação e critérios de aceite](#19-ordem-de-implementação-e-critérios-de-aceite)
 20. [Checklist de go-live e pendências](#20-checklist-de-go-live-e-pendências)
 21. [Estado da implementação e desvios](#21-estado-da-implementação-e-desvios)
+22. [Contas e acessos: o passo a passo de quem responde pelo projeto](#22-contas-e-acessos-o-passo-a-passo-de-quem-responde-pelo-projeto)
 
 ## 1. Base comum a todas as equipes
 
@@ -1085,3 +1086,142 @@ Atualizado em 27/12/2026. A camada de DevOps foi implementada no repositório; e
 - **Back-End:** entregue no PR #1 (`feat/backend-eda-cqrs`): `package.json`, `migrations/`, `bootstrap/*.ts`, `/healthz`, `/readyz` e `/metrics` (porta 9464), métricas e papéis de grupo. Pendente do lado deles: a decisão sobre o freio orçamentário da IA, que hoje só expõe o valor. A pasta `contracts/` existe também na branch do Front-End e pode conflitar no merge.
 - **Front-End:** scripts `lint`, `typecheck` e `test` e `expo-dev-client` já estão na `development` (PR #2); o app lê `EXPO_PUBLIC_API_URL` (exige HTTPS) e `EXPO_PUBLIC_GOOGLE_CLIENT_ID`, que devem ser criadas nas variáveis do EAS por ambiente. Seguem pendentes `bundleIdentifier`, `package` e `projectId` em `app.json` (decisão do produto e `eas init`), que também destravam os plugins nativos de login Google e Apple. Login nativo, push e câmera não funcionam no Expo Go, só no build de desenvolvimento. A pasta `contracts/` existe nessa branch e na do Back-End, e pode haver conflito de merge entre elas.
 - **Produto e responsáveis:** domínio da API e e-mail do certificado, conta e região da Oracle, aprovação de P9 e P10 (esta implementação assume a aprovação, pois o pedido foi implementar este guia por completo; nenhuma dependência de pacote foi instalada), política de privacidade e contas de teste das lojas.
+
+## 22. Contas e acessos: o passo a passo de quem responde pelo projeto
+
+Este capítulo reúne o que **só o responsável pelo projeto** consegue fazer, na ordem, e o que cada passo libera. Os limites gratuitos e as telas foram consultados nas páginas oficiais em **27/12/2026**; nomes de menus podem mudar.
+
+**Regra dos segredos.** Nenhum segredo vai por mensagem, e-mail, issue ou repositório (o repositório é público). Cada um é criado direto no lugar onde será usado e guardado também no cofre de senhas da equipe. Quando um passo disser “avise a equipe”, envie só os valores públicos da lista do §22.11.
+
+### 22.1 Ordem
+
+| # | Passo | O que libera | Depende de |
+| --- | --- | --- | --- |
+| 1 | Escolher `bundleIdentifier` e `package` | Login, push e builds | — |
+| 2 | GitHub: levar `development` para `master`, proteger os ramos e criar os ambientes | CI obrigatório, imagem do backend, promoção | — |
+| 3 | Identificadores de login no Google e na Apple | A API sobe e o login funciona | 1 |
+| 4 | Oracle: conta, rede e VM | Servidor | — |
+| 5 | Hostinger: registro `api` | HTTPS da API | 4 |
+| 6 | Grafana Cloud | Painéis e alertas | — |
+| 7 | Segredos na VM e primeira subida | API no ar | 2, 3, 4, 5, 6 |
+| 8 | Destino externo e chave dos backups | Recuperação de desastre | 4 |
+| 9 | Expo (EAS) | App instalado em aparelho real | 1, 3, 5 |
+| 10 | Firebase e APNs | Notificações no aparelho | 1, 9 |
+
+### 22.2 Identificadores do app (passo 1)
+
+Escolha **uma vez** o identificador do app, no formato de domínio invertido, por exemplo `br.com.<sua-empresa>.aprovaai`. Use o mesmo valor como `bundleIdentifier` (iOS) e `package` (Android). Depois de publicado nas lojas ele não muda. Avise a equipe: quem cuida do app grava o valor no `app.json`, junto com `ios.usesAppleSignIn` e o plugin de login do Google, que ainda não estão lá.
+
+### 22.3 GitHub (passo 2)
+
+Precisa de permissão de administrador no repositório.
+
+1. **Levar `development` para `master`.** O ramo padrão é o `master`, que hoje tem só o commit inicial: sem esse merge não existem nele os fluxos do GitHub Actions, o `infra/` que o `bootstrap-host.sh` clona, nem o Dependabot. Abra um pull request de `development` para `master` e faça o merge. Se ele alterar `backend/`, o fluxo `backend-image` publica a imagem e roda a varredura Trivy; reprovando a varredura, a promoção fica bloqueada.
+2. **Proteger `master` e `development`** (*Settings → Rules → Rulesets*): exigir pull request, exigir as verificações `app` e `backend`, bloquear push forçado e exclusão. Se você for a única pessoa que faz merge, deixe o número de aprovações exigidas em **zero**, porque ninguém aprova o próprio pull request.
+3. **Ambiente `production`** (*Settings → Environments*): você como revisor obrigatório e só o ramo `master`. Deixe **Prevent self-review** desligado se for a única pessoa revisora.
+4. **Ambiente `mobile`**: ramo `master` e etiquetas `v*`. O segredo `EXPO_TOKEN` entra aqui no passo 9.
+5. **Variável do repositório** `API_BASE_URL` = `https://api.<seu-domínio>` (*Settings → Secrets and variables → Actions → Variables*). Não é segredo.
+6. **Depois da primeira imagem publicada**, deixe o pacote `aprovaai-backend` público (*Package settings → Change visibility*), para a VM baixá-lo sem credencial. **Não há volta: um pacote público não pode voltar a ser privado.** A imagem leva só o código que já é público. Se a opção não aparecer, libere pacotes públicos em *Organization settings → Packages*.
+
+Ambientes com revisores e restrição de ramo, proteção de ramos e Actions são gratuitos em repositório público.
+
+### 22.4 Identificadores de login (passo 3)
+
+A API **não sobe** sem `GOOGLE_CLIENT_IDS` e `APPLE_CLIENT_ID`.
+
+**Google** (Google Cloud Console → *Google Auth Platform*):
+
+1. Criar um projeto; preencher a marca (nome, e-mail de suporte) e o público **externo**.
+2. Publicar como **In production**. Em *Testing* só entram até 100 pessoas cadastradas. Peça apenas os escopos básicos (`openid`, e-mail, perfil); nome e logotipo na tela de consentimento podem exigir verificação.
+3. Criar o cliente **Web**. O identificador dele vai em `GOOGLE_CLIENT_IDS` (servidor) e em `EXPO_PUBLIC_GOOGLE_CLIENT_ID` (app). O *client secret* desse cliente não é usado: não copie para lugar nenhum.
+4. Criar o cliente **Android** com o `package` e a impressão **SHA-1** da chave que assina o build (a do EAS aparece em `eas credentials`, depois do passo 9). Após o primeiro envio ao Google Play, crie **outro** cliente Android com a SHA-1 da assinatura do Play (*Versão → Configuração → Integridade do app*).
+5. Criar o cliente **iOS** com o `bundleIdentifier`. O identificador invertido (`com.googleusercontent.apps.<id>`) vai no plugin de login do `app.json` (`iosUrlScheme`). Se o primeiro login no iPhone for recusado por audiência, acrescente o identificador iOS em `GOOGLE_CLIENT_IDS`, separado por vírgula.
+
+**Apple** (developer.apple.com → *Certificates, Identifiers & Profiles → Identifiers*): criar o App ID com o `bundleIdentifier` e ligar **Sign in with Apple** e **Push Notifications**. `APPLE_CLIENT_ID` é o próprio `bundleIdentifier`. O app usa só o login nativo do iOS, então não precisa de *Services ID* nem de chave `.p8` de login.
+
+Esses identificadores são públicos.
+
+### 22.5 Oracle Cloud (passo 4)
+
+**Gratuito (Always Free):** VM Ampere A1 com até **2 OCPU e 12 GB** no total (1.500 horas de OCPU e 9.000 GB-hora por mês), 200 GB de disco, 10 TB de saída por mês e, na conta sem upgrade, 20 GB de armazenamento de objetos com 50 mil requisições por mês.
+
+1. Criar a conta. Exige cartão de crédito de verdade (virtual, pré-pago e débito com senha são recusados) e é uma conta por pessoa. Escolha a região de origem **São Paulo** ou **Vinhedo**: ela **não muda** depois.
+2. Ligar a verificação em duas etapas. Guarde os códigos de recuperação no cofre.
+3. Criar a rede pelo assistente de VCN com acesso à internet e liberar: TCP 80 e 443 e **UDP 443** para qualquer origem; TCP 22 **só** para o seu IP.
+4. No seu computador, `ssh-keygen -t ed25519`. A chave privada nunca sai dele.
+5. Criar a instância `VM.Standard.A1.Flex` com Ubuntu 24.04 para Arm, informando a chave **pública**. Anote o IP público.
+
+**Não faça upgrade para Pay As You Go sem decidir:** o que passar do gratuito é cobrado. A Oracle pode recolher VM ociosa (7 dias com CPU, rede e memória abaixo de 20%) e suspender conta parada por 30 dias ou mais. Sem usuários, o risco é real: com a pilha parada, os contêineres somaram menos de 500 MB num teste local. A proteção é o backup externo e o runbook R6.
+
+### 22.6 Hostinger (passo 5)
+
+No hPanel, abra o **editor de zona DNS** do domínio e adicione um registro **A**: nome `api`, *Aponta para* o IP da VM, TTL 300 (suba para 3600 depois de estável). O site e o e-mail do domínio não mudam. Confirme com `dig +short api.<seu-domínio>`; a propagação pode levar até 24 horas.
+
+### 22.7 Grafana Cloud (passo 6)
+
+**Gratuito, sem cartão:** 10 mil séries de métricas, 50 GB de logs por mês, 14 dias de retenção, 3 usuários e 100 mil execuções de testes de API por mês.
+
+1. Criar a conta e a *stack*.
+2. Em **Details** do Prometheus e do Loki, copiar a URL de envio e o número de usuário.
+3. Criar uma *access policy* só com `metrics:write` e `logs:write` e gerar o token. Ele é **segredo** e vai direto para `/opt/aprova/secrets/alloy.env` na VM.
+4. Depois do passo 7: carregar `infra/observability/alerts.yml`, importar o painel e criar uma verificação externa de `https://api.<seu-domínio>/readyz`.
+
+### 22.8 Segredos na VM e primeira subida (passo 7)
+
+Na VM, como o usuário `ubuntu`:
+
+```bash
+git clone https://github.com/GWBR-Technologies/Aprova.AI.git
+sudo OPS_USER=ubuntu ./Aprova.AI/infra/scripts/bootstrap-host.sh
+sudo -u deploy bash
+cd /opt/aprova/secrets
+for f in common api worker relay migrate caddy alloy backup; do install -m 600 /opt/aprova/repo/infra/env/$f.env.example $f.env; done
+for f in postgres_password redis_password postgres_monitor_password; do openssl rand -hex 32 | tr -d '\n' > $f; chmod 644 $f; done
+```
+
+Depois, edite cada `.env`:
+
+- `common.env`: senha do Redis em `REDIS_URL`; `JWT_SECRET` com `openssl rand -base64 48`; os identificadores do passo 3; `ESSAY_MAX_CHARS` (**decisão sua**: o limite de caracteres da redação, sem o qual a API não sobe).
+- `migrate.env`: a senha do PostgreSQL. `api.env`, `relay.env` e `worker.env`: uma senha nova em cada um (`openssl rand -hex 32`).
+- `worker.env`: a chave da IA (**segredo**, gerada no painel do provedor) e `AI_MODEL`. Defina `AI_MONTHLY_BUDGET_USD`: sem ele o alerta de custo nunca dispara.
+- `caddy.env`: `API_DOMAIN` e o e-mail do certificado. `alloy.env`: os dados do passo 6.
+
+Por fim: rodar o `bootstrap-host.sh` de novo, promover a primeira imagem (*Actions → promote-production*, no ramo `master`, com o SHA completo de um commit em que o fluxo `backend-image` rodou, porque a promoção exige as verificações `image` e `scan` dele) e seguir o passo 5 do `infra/README.md`. Na primeira promoção o fluxo termina vermelho na espera do `/readyz`, porque a VM ainda não subiu; a etiqueta `production` já terá sido movida.
+
+### 22.9 Backups (passo 8)
+
+1. No **seu computador**, `age-keygen -o chave-backup.txt`. Só a linha da chave pública vai para `/opt/aprova/secrets/age_recipient.txt`. **A chave privada fica com você e no cofre; sem ela nenhum backup abre.**
+2. Escolher o destino fora da VM e configurá-lo com `rclone config` como `deploy` (a credencial fica em `/home/deploy/.config/rclone/rclone.conf`); depois, `BACKUP_RCLONE_REMOTE` em `backup.env`. O armazenamento de objetos da Oracle é gratuito até 20 GB, mas fica na mesma conta da VM: se a conta for suspensa, some junto. Baixe uma cópia no seu computador no simulado mensal (§14.3).
+
+### 22.10 Expo, Firebase e APNs (passos 9 e 10)
+
+**Gratuito:** 15 builds Android e 15 iOS por mês (fila de baixa prioridade, até 45 minutos cada) e EAS Update até 1.000 usuários ativos por mês.
+
+1. Criar a conta (ou organização) no Expo e rodar `eas init`; o `projectId` gerado é público e entra no `app.json`.
+2. Criar um *access token* e gravá-lo como `EXPO_TOKEN` no ambiente `mobile` do GitHub. É **segredo**.
+3. Criar as variáveis do EAS, por ambiente (`eas env:create`): `EXPO_PUBLIC_API_URL` e `EXPO_PUBLIC_GOOGLE_CLIENT_ID`. São públicas: tudo que começa com `EXPO_PUBLIC_` vai dentro do app.
+4. **Android (push):** criar o projeto no Firebase, adicionar o app com o `package` e baixar o `google-services.json`. O `.gitignore` do projeto o ignora; quem cuida do app decide como entregá-lo ao build. Gerar a chave da conta de serviço (**segredo**) e carregá-la só no EAS (`eas credentials`, chave FCM V1).
+5. **iOS (push):** no primeiro build, deixe o EAS criar e guardar a chave do APNs. Exige a conta paga da Apple, que já existe.
+6. **Lojas:** política de privacidade em URL pública e conta de teste para a revisão. Se a conta do Google Play for **pessoal** e criada depois de 13/11/2023, a produção só é liberada após teste fechado com pelo menos 12 pessoas por 14 dias seguidos.
+
+### 22.11 Onde fica cada segredo e o que pode ser enviado
+
+| Segredo | Onde fica (e também no cofre da equipe) |
+| --- | --- |
+| Senhas do PostgreSQL e do Redis, `JWT_SECRET`, chave da IA, token do Grafana | `/opt/aprova/secrets` na VM |
+| Chave privada do `age` | Só no seu computador e no cofre |
+| Credencial do destino de backup | `rclone.conf` do usuário `deploy` |
+| `EXPO_TOKEN` | Ambiente `mobile` do GitHub |
+| Conta de serviço do FCM, chave do APNs, credenciais de loja | EAS |
+| Chave privada de SSH | Só no computador de quem a gerou |
+
+**Pode enviar à equipe:** `bundleIdentifier`/`package`, identificadores de cliente do Google, `projectId` do EAS, domínio e IP da API, região da Oracle e o nome do destino de backup.
+
+### 22.12 Decisões que ainda são suas
+
+- Limite de caracteres da redação (`ESSAY_MAX_CHARS`).
+- Premium com 4 correções por mês ou sem limite (`ESSAY_MONTHLY_LIMIT` hoje é 4) e orçamento mensal da IA.
+- Destino externo dos backups.
+- Sentry: aguarda aprovação; `SENTRY_DSN` pode ficar vazio.
+
+Fontes: [recursos Always Free da Oracle](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm), [perguntas sobre o Free Tier da Oracle](https://www.oracle.com/cloud/free/faq/), [preços do Grafana](https://grafana.com/pricing/), [preços do Expo](https://expo.dev/pricing), [ambientes do GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments), [visibilidade de pacotes](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility), [registros A na Hostinger](https://www.hostinger.com/br/support/4468886/), [público do app no Google](https://support.google.com/cloud/answer/15549945), [login do Google no Expo](https://react-native-google-signin.github.io/docs/setting-up/expo), [credenciais do FCM](https://docs.expo.dev/push-notifications/fcm-credentials), [teste fechado do Google Play](https://support.google.com/googleplay/android-developer/answer/14151465).
