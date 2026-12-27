@@ -275,9 +275,13 @@ Aprova.AI/
 
 ## Estado atual e limites conhecidos
 
-- **Funcionalidades:** login (Google e Apple), redação ponta a ponta com plano
-  Premium e cota, captura local da foto da folha (o envio da foto aguarda o
-  contrato), outbox local, consulta periódica e aviso por push. Questões,
+- **Funcionalidades:** login (Google e Apple), redação com plano Premium e
+  cota, outbox local, consulta periódica e aviso por push. O app já envia
+  redação digitada (`EssayComposerScreen`). Por decisão do produto em
+  27/12/2026, a redação será só por foto, com 5 correções por mês. A captura
+  local da foto da folha existe (`PhotoCapture`), mas o envio da foto ainda
+  aguarda o contrato e a API. Até a configuração de produção ser ajustada, a
+  API usa o padrão 4 do código. Questões,
   rotina, simulados e desempenho não têm tela: faltam os contratos do produto
   (`docs/IMPLEMENTACAO-FRONTEND.md`, seção 17).
 - **Suporte web:** existe o script `web`, mas `react-dom` e

@@ -38,7 +38,7 @@ Lidas em `backend/src/bootstrap/` por `requireEnv`, `optionalEnv`, `intEnv`, `nu
 | `GOOGLE_CLIENT_IDS` | `api.ts:52` | Sim | `<id-1>,<id-2>` | `infra/env/common.env.example` | Lista separada por vírgula. Valores públicos. |
 | `APPLE_CLIENT_ID` | `api.ts:53` | Sim | `<client-id-da-Apple>` | `infra/env/common.env.example` | Valor público. |
 | `ESSAY_MAX_CHARS` | `api.ts:43` | Sim, inteiro maior que zero | Sem padrão; definido pelo produto | `infra/env/common.env.example` | Limite do texto da redação. Com ele, `api.ts:63` calcula o limite do corpo: 4 bytes por caractere, mais 16 KiB. |
-| `ESSAY_MONTHLY_LIMIT` | `api.ts:44` | Não | `4` | `infra/env/common.env.example` | Cota mensal de correções (decisão D9). Configurável. |
+| `ESSAY_MONTHLY_LIMIT` | `api.ts:44` | Não | `4` no código; `ESSAY_MONTHLY_LIMIT=4` em `infra/env/common.env.example` (linha 16) | `infra/env/common.env.example` | Cota mensal de correções. Decisão do produto em 27/12/2026: 5 correções por mês. Ainda não aplicada: o código e o modelo de produção continuam em 4 até a alteração em `common.env` (DevOps) e no código (Back-End 1). |
 | `GIT_SHA` | `api.ts:66`, `backend/Dockerfile:18-19` | Não | `<sha do commit>` | Não está nos exemplos; a entrega define | Aparece em `version` no `/readyz`. O workflow `.github/workflows/backend-image.yml:44` passa `GIT_SHA=${{ github.sha }}` como build-arg. |
 | `METRICS_PORT` | `api.ts:103`, `relay.ts:34`, `worker.ts:102` | Não | `9464` | `infra/env/common.env.example` | Porta interna de métricas. O Caddy nunca a publica. |
 | `OPENAI_API_KEY` | `worker.ts:74` | Só com `AI_PROMPT_VERSION` registrada | `<chave da IA>` | `infra/env/worker.env.example` | **Segredo.** Existe só no ambiente do Worker. |
