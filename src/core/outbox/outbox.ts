@@ -109,6 +109,8 @@ export type OutboxConfig = {
   /** Agenda o próximo envio quando há comando com `next_attempt_at` no futuro. */
   setTimer?: (callback: () => void, delayMs: number) => unknown;
   clearTimer?: (handle: unknown) => void;
+  /** Chamado quando o conteúdo de um comando deixa de ser preciso: confirmado ou descartado. */
+  onRelease?: (route: string, body: string) => void;
 };
 
 export function createOutbox(config: OutboxConfig) {
@@ -135,6 +137,15 @@ export function createOutbox(config: OutboxConfig) {
       )
       .then(() => undefined);
     return initialized;
+  }
+
+  function release(route: string, body: string | null) {
+    if (body === null) return;
+    try {
+      config.onRelease?.(route, body);
+    } catch {
+      // A limpeza não muda o resultado do envio.
+    }
   }
 
   function notify(commandId: string, state: OutboxState) {
@@ -197,6 +208,7 @@ export function createOutbox(config: OutboxConfig) {
         await send(row.route, JSON.parse(row.body) as CommandEnvelope<unknown>);
         // O texto só é necessário até o servidor confirmar; depois disso é apagado (§6.3).
         await setState(row.commandId, { state: 'received', clearBody: true, lastErrorCode: null });
+        release(row.route, row.body);
       } catch (error) {
         if (error instanceof DeliveryRefused) {
           await setState(row.commandId, { state: 'failed', lastErrorCode: error.code });
@@ -358,13 +370,17 @@ export function createOutbox(config: OutboxConfig) {
 
     async discard(commandId: string) {
       await init();
+      const raw = await db.getFirstAsync<RawRow>('SELECT * FROM outbox WHERE command_id = ?', [commandId]);
       await db.runAsync('DELETE FROM outbox WHERE command_id = ?', [commandId]);
+      if (raw) release(raw.route, raw.body);
     },
 
     /** Logout com pendências: descarta tudo o que é do usuário (a UI exige confirmação antes). */
     async discardAll(userId: string) {
       await init();
+      const rows = await db.getAllAsync<RawRow>('SELECT * FROM outbox WHERE user_id = ?', [userId]);
       await db.runAsync('DELETE FROM outbox WHERE user_id = ?', [userId]);
+      rows.forEach((raw) => release(raw.route, raw.body));
     },
 
     /** Linhas `received`, e recusas que o aluno não pode resolver, com mais de 7 dias (valor inicial a calibrar). */

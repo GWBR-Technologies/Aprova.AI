@@ -6,6 +6,7 @@ import { sendEssay, type EssayDraft } from './essay-submission';
 import { createOutbox, type OutboxDb } from './outbox';
 import { apiPost } from '../api/http';
 import { localFileSize, postUploadForm } from '../api/upload';
+import { deletePhotos } from '../storage/essay-photos';
 
 let database: Promise<SQLite.SQLiteDatabase> | null = null;
 function open() {
@@ -30,6 +31,12 @@ const outbox = createOutbox({
     route === 'submit-essay'
       ? sendEssay(envelope as CommandEnvelope<EssayDraft>, { post: apiPost, fileSize: localFileSize, upload: postUploadForm })
       : apiPost(`/v1/commands/${route}`, envelope),
+  // As fotos de uma redação só saem do aparelho depois do `202` ou quando o envio é descartado.
+  onRelease: (route, body) => {
+    if (route !== 'submit-essay') return;
+    const { payload } = JSON.parse(body) as CommandEnvelope<Partial<EssayDraft>>;
+    deletePhotos(payload.photos ?? []);
+  },
 });
 
 export const enqueueCommand = outbox.enqueue;

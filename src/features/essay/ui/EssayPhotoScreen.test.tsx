@@ -15,6 +15,7 @@ const mockGrant = jest.fn();
 const mockFileSize = jest.fn();
 const mockGetRow = jest.fn();
 const mockDiscard = jest.fn();
+const mockDeletePhotos = jest.fn();
 
 jest.mock('expo-camera', () => {
   const React = jest.requireActual<typeof import('react')>('react');
@@ -49,6 +50,7 @@ jest.mock('../commands/submit-essay.command', () => ({
   submitEssay: (...args: unknown[]) => mockSubmit(...args),
 }));
 jest.mock('@/core/outbox/essay-submission', () => ({}));
+jest.mock('@/core/storage/essay-photos', () => ({ deletePhotos: (uris: string[]) => mockDeletePhotos([...uris]) }));
 
 let pictureCount = 0;
 let used = 0;
@@ -240,6 +242,31 @@ describe('EssayPhotoScreen', () => {
 
     expect(mockSubmit).toHaveBeenCalledWith('u1', { themeId: 't9', photos: ['file:///cache/antiga.jpg'] });
     expect(mockDiscard).toHaveBeenCalledWith('velho');
+  });
+
+  it('ao sair, apaga as fotos tiradas na visita, também as substituídas e removidas', async () => {
+    await open();
+    await takePhoto('Tirar foto da redação');
+    await takePhoto('Tirar outra da página 1');
+    await takePhoto('Adicionar página');
+    await fireEvent.press(screen.getByRole('button', { name: 'Remover a página 2' }));
+    expect(mockDeletePhotos).not.toHaveBeenCalled();
+
+    await screen.unmount();
+
+    expect(mockDeletePhotos).toHaveBeenCalledWith(['file:///cache/foto-1.jpg', 'file:///cache/foto-2.jpg', 'file:///cache/foto-3.jpg']);
+  });
+
+  it('ao sair de um envio refeito, não apaga as fotos que ele já guardava', async () => {
+    mockGetRow.mockResolvedValue({
+      body: JSON.stringify({ payload: { themeId: 't9', photos: ['file:///documentos/antiga.jpg'] } }),
+    });
+    await open({ themeId: undefined, retryCommandId: 'velho' });
+    expect(await screen.findByText('Página 1 de 1')).toBeOnTheScreen();
+
+    await screen.unmount();
+
+    expect(mockDeletePhotos).toHaveBeenCalledWith([]);
   });
 
   it('sem tema, manda escolher um antes de fotografar', async () => {

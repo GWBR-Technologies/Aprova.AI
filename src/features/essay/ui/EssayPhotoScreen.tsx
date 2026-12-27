@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
@@ -14,6 +14,7 @@ import { localFileSize } from '@/core/api/upload';
 import { useSessionState } from '@/core/api/use-session';
 import { essayConsentKey, grantEssayConsent, useEssayConsent, type EssayConsent } from '@/core/consent/essay-ai';
 import { discardCommand, getOutboxRow } from '@/core/outbox/instance';
+import { deletePhotos } from '@/core/storage/essay-photos';
 
 import { readEssayDraft, submitEssay } from '../commands/submit-essay.command';
 import type { EssayQuotaModel } from '../queries/essay.mapper';
@@ -157,12 +158,20 @@ function Review({
   const [capturing, setCapturing] = useState<Capturing>(null);
   const [submitting, setSubmitting] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Fotos tiradas nesta visita. O envio guarda cópias, então ao sair da tela todas podem ser apagadas.
+  const captured = useRef<string[]>([]);
+
+  useEffect(() => {
+    const taken = captured.current;
+    return () => deletePhotos(taken);
+  }, []);
 
   if (capturing !== null) {
     return (
       <PhotoCapture
         onCancel={() => setCapturing(null)}
         onCaptured={({ uri }) => {
+          captured.current.push(uri);
           setProblem(null);
           setPages((current) =>
             capturing === 'new' ? [...current, uri] : current.map((page, i) => (i === capturing ? uri : page)),

@@ -62,7 +62,7 @@ function Consent({ userId, onClose }: { userId: string; onClose: () => void }) {
   function confirmRevoke() {
     Alert.alert(
       'Revogar a autorização?',
-      'Novas redações ficam bloqueadas até um novo aceite. As que aguardam correção são interrompidas, e os envios que ainda estão neste aparelho ficam parados.',
+      'Novas redações ficam bloqueadas até um novo aceite. As que aguardam correção são interrompidas, e os envios que ainda estão neste aparelho são descartados, com as fotos.',
       [
         { text: 'Cancelar', style: 'cancel' },
         { text: 'Revogar', style: 'destructive', onPress: () => void revoke() },
@@ -103,7 +103,7 @@ function Consent({ userId, onClose }: { userId: string; onClose: () => void }) {
 
       <AppText>
         {granted
-          ? 'Se você revogar, novas redações ficam bloqueadas até um novo aceite, e as que aguardam correção são interrompidas sem gastar sua cota.'
+          ? 'Se você revogar, novas redações ficam bloqueadas até um novo aceite, e as que aguardam correção são interrompidas sem gastar sua cota. Os envios que ainda estão neste aparelho são descartados, com as fotos.'
           : 'Novas redações ficam bloqueadas até o aceite, que é pedido antes da foto da próxima redação.'}
       </AppText>
     </Screen>

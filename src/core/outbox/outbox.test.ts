@@ -33,6 +33,7 @@ function setup(sendImpl?: (route: string, command: CommandEnvelope<unknown>) => 
   let clock = 1_000_000;
   const send = jest.fn(sendImpl ?? (async (_route: string, command: CommandEnvelope<unknown>) => accepted(command.commandId)));
   const setTimer = jest.fn(() => 'handle');
+  const onRelease = jest.fn((_route: string, _body: string) => undefined);
   const outbox = createOutbox({
     db,
     send,
@@ -40,8 +41,10 @@ function setup(sendImpl?: (route: string, command: CommandEnvelope<unknown>) => 
     random: () => 0,
     setTimer,
     clearTimer: jest.fn(),
+    onRelease,
   });
   return {
+    onRelease,
     db,
     send,
     setTimer,
@@ -412,5 +415,57 @@ describe('createOutbox', () => {
     await outbox.flush('u1');
 
     expect(send.mock.calls.map((call) => call[1].commandId)).toEqual(['c1', 'c2']);
+  });
+});
+
+describe('conteúdo que deixa de ser preciso', () => {
+  const textOf = (body: string) => (JSON.parse(body) as CommandEnvelope<{ text: string }>).payload.text;
+  const released = (onRelease: jest.Mock) => onRelease.mock.calls.map(([route, body]) => [route, textOf(body as string)]);
+
+  it('só é liberado depois de o servidor confirmar', async () => {
+    let fail = true;
+    const { outbox, onRelease, advance } = setup(async (_route, command) => {
+      if (fail) throw new ApiRequestError({ kind: 'network' });
+      return accepted(command.commandId);
+    });
+    await outbox.enqueue({ userId: 'u1', route: 'submit-essay', command: envelope('c1', 'um') });
+    await outbox.flush('u1');
+    expect(onRelease).not.toHaveBeenCalled();
+
+    fail = false;
+    advance(60_000);
+    await outbox.flush('u1');
+
+    expect(released(onRelease)).toEqual([['submit-essay', 'um']]);
+  });
+
+  it('fica guardado quando o envio é recusado, e sai quando o aluno descarta', async () => {
+    const { outbox, onRelease } = setup(async () => {
+      throw new DeliveryRefused('ESSAY_DAILY_LIMIT');
+    });
+    await outbox.enqueue({ userId: 'u1', route: 'submit-essay', command: envelope('c1', 'um') });
+    await outbox.flush('u1');
+    expect(onRelease).not.toHaveBeenCalled();
+
+    await outbox.discard('c1');
+
+    expect(released(onRelease)).toEqual([['submit-essay', 'um']]);
+  });
+
+  it('sai com o descarte de tudo o que é do aluno, e uma falha na limpeza não interrompe', async () => {
+    const { outbox, onRelease, db } = setup(async () => {
+      throw new ApiRequestError({ kind: 'network' });
+    });
+    await outbox.enqueue({ userId: 'u1', route: 'submit-essay', command: envelope('c1', 'um') });
+    await outbox.enqueue({ userId: 'u1', route: 'submit-essay', command: envelope('c2', 'dois') });
+    await outbox.flush('u1');
+    onRelease.mockImplementationOnce(() => {
+      throw new Error('arquivo');
+    });
+
+    await outbox.discardAll('u1');
+
+    expect(onRelease).toHaveBeenCalledTimes(2);
+    expect(stateOf(db, 'c2')).toBeUndefined();
   });
 });

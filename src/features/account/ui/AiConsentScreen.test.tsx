@@ -89,18 +89,20 @@ describe('AiConsentScreen', () => {
     expect(mockDeliver).not.toHaveBeenCalled();
   });
 
-  it('revoga, descarta o aceite na fila e para as redações que esperam envio', async () => {
+  it('revoga, descarta o aceite na fila, para as redações antes de revogar e depois as descarta', async () => {
     mockList.mockResolvedValue([
       { commandId: 'a1', route: 'record-consent', state: 'queued-locally' },
       { commandId: 'e1', route: 'submit-essay', state: 'queued-locally' },
+      { commandId: 'e2', route: 'submit-essay', state: 'received' },
     ]);
     await open();
 
     await revokeAndConfirm();
 
-    expect(mockDiscard).toHaveBeenCalledTimes(1);
-    expect(mockDiscard).toHaveBeenCalledWith('a1');
+    expect(mockDiscard.mock.calls).toEqual([['a1'], ['e1']]);
     expect(mockHold).toHaveBeenCalledWith('u1', 'submit-essay', 'CONSENT_REQUIRED');
+    expect(mockHold.mock.invocationCallOrder[0]).toBeLessThan(mockDeliver.mock.invocationCallOrder[0]);
+    expect(mockDeliver.mock.invocationCallOrder[0]).toBeLessThan(mockDiscard.mock.invocationCallOrder[1]);
     expect(mockDeliver).toHaveBeenCalledWith('u1', 'record-consent', {
       purpose: 'essay_ai',
       version: 'provisorio-1',
@@ -121,7 +123,8 @@ describe('AiConsentScreen', () => {
     expect(screen.getByText('Não autorizado')).toBeOnTheScreen();
   });
 
-  it('recusa do servidor mantém o aceite e avisa', async () => {
+  it('recusa do servidor mantém o aceite e os envios, e avisa', async () => {
+    mockList.mockResolvedValue([{ commandId: 'e1', route: 'submit-essay', state: 'failed' }]);
     mockDeliver.mockResolvedValue('failed');
     await open();
 
@@ -129,6 +132,7 @@ describe('AiConsentScreen', () => {
 
     expect(screen.getByText('Não foi possível revogar a autorização. Tente de novo.')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Revogar autorização' })).toBeOnTheScreen();
+    expect(mockDiscard).not.toHaveBeenCalled();
   });
 
   it('oferece nova tentativa quando a situação não carrega', async () => {

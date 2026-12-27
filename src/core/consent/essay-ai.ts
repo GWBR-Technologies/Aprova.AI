@@ -43,12 +43,21 @@ export const grantEssayConsent = (userId: string, version: string) => record(use
 
 /**
  * Revoga o aceite. Antes, o que espera envio deixa de sair: um aceite ainda na fila é descartado e as
- * redações ficam paradas, com as fotos, até um novo aceite. Assim a revogação não espera atrás delas.
+ * redações ficam paradas, para a revogação não esperar atrás delas. Registrada ou guardada a
+ * revogação, os envios deste aparelho são descartados com as fotos; se o servidor a recusar, ficam.
  */
 export async function revokeEssayConsent(userId: string, version: string) {
   for (const row of await listOutbox(userId)) {
     if (row.route === 'record-consent' && row.state === 'queued-locally') await discardCommand(row.commandId);
   }
   await holdCommands(userId, 'submit-essay', 'CONSENT_REQUIRED');
-  return record(userId, version, false);
+  const delivery = await record(userId, version, false);
+  if (delivery !== 'failed') await discardUnsentEssays(userId);
+  return delivery;
+}
+
+async function discardUnsentEssays(userId: string) {
+  for (const row of await listOutbox(userId)) {
+    if (row.route === 'submit-essay' && row.state !== 'received') await discardCommand(row.commandId);
+  }
 }
