@@ -53,7 +53,7 @@ O Aprova.AI adota **Event-Driven Architecture + CQRS**. O que o aluno faz na
 tela (comandos) é separado do que o sistema processa em segundo plano
 (consultas e IA): o app responde de imediato (`202 Accepted`, por exemplo
 “Redação recebida com sucesso!”) e Workers consomem filas **BullMQ + Redis**
-para chamar a IA (GPT 6.1 - Terra, ⚠️ A confirmar: o identificador do modelo ainda depende da confirmação indicada em [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md), seção 14) sem risco de timeout na API. A arquitetura
+para chamar a IA (GPT 6.1 - Terra) sem risco de timeout na API. A arquitetura
 completa, as decisões, os fluxos e as regras de organização de diretórios estão
 em [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md), também disponível em PDF
 ([`docs/ARQUITETURA.pdf`](docs/ARQUITETURA.pdf)). Cada equipe tem um guia de
@@ -97,9 +97,8 @@ camada está descrito em [Estado atual e limites conhecidos](#estado-atual-e-lim
 ## Pré-requisitos
 
 - Git para clonar o repositório;
-- Node.js 24.x (o `backend/package.json` exige `>=24`, e a imagem de produção
-  do backend usa `node:24.22`). ⚠️ A confirmar: a versão mínima 24.3.0 não
-  aparece no repositório;
+- Node.js 24.x, a partir de 24.3.0, dentro da faixa aceita pelo React Native
+  declarado no `package-lock.json` (o backend exige `>=24`, em `backend/package.json`);
 - npm para instalar as dependências e executar os scripts;
 - para Android, um emulador configurado no Android Studio ou dispositivo
   compatível com o fluxo de desenvolvimento Expo;
@@ -211,9 +210,8 @@ vazio, então a fila fica sem consumidor. Detalhes, testes e estrutura estão em
 
 O build de produção não tem script no `package.json`: ele é feito pelos perfis
 do `eas.json` (`development`, `preview` e `production`), mantidos pela
-equipe de DevOps. O perfil `development` usa `developmentClient`.
-⚠️ A confirmar: a afirmação de que login nativo, SQLite e push não funcionam
-no Expo Go não tem prova no repositório.
+equipe de DevOps. O perfil `development` usa `developmentClient`. Login nativo, SQLite, push e
+câmera exigem esse build, não o Expo Go (fonte: `docs/Claude.md`, linha 77).
 
 Os comandos do backend (`npm run typecheck`, `npm run lint`, `npm test`,
 `npm run db:generate` e `npm run db:migrate`) rodam dentro de `backend/`.
