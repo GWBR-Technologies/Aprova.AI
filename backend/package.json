@@ -15,6 +15,11 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node src/bootstrap/migrate.ts",
+    "content:check": "node src/bootstrap/content.ts check",
+    "content:import": "node src/bootstrap/content.ts import",
+    "content:review": "node src/bootstrap/content.ts review",
+    "content:publish": "node src/bootstrap/content.ts publish",
+    "content:withdraw": "node src/bootstrap/content.ts withdraw",
     "premium:test": "node src/bootstrap/test-premium.ts"
   },
   "dependencies": {
