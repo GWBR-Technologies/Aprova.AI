@@ -656,7 +656,7 @@ Antes de criar qualquer tela, leia o percurso afetado, os componentes reutilizá
 | Entrada | Lê `GetEntitlements`. Plano `FREE`: mostra `PremiumGate`, com a oferta definida pelo produto. Plano `PREMIUM`: mostra “Restam N de 5 correções neste mês. Renova em dd/mm” (com `limit`, `used` e `resetsAt` do servidor; o app não fixa o número). |
 | Cota zerada | Temas e propostas continuam visíveis; o botão de enviar fica desabilitado, com “Você usou as 5 correções deste mês. Renova em dd/mm.” como motivo acessível. |
 | Tema | `GET /v1/essay-themes?exam=enem` (só o Enem tem correção) e `GET /v1/essay-themes/:themeId`, com instruções, textos de apoio, crédito e o endereço da prova oficial. |
-| Aceite | Antes da primeira foto, `GET /v1/me/consents`. Sem aceite vigente, a tela explica o que é enviado e grava `record-consent`. O app só aceita a versão do texto que ele mostra. Em Configurações, o aluno vê a situação e revoga: as redações que esperam envio param (ficam com as fotos), o servidor interrompe as que aguardam correção e novas ficam bloqueadas até outro aceite. |
+| Aceite | Antes da primeira foto, `GET /v1/me/consents`. Sem aceite vigente, a tela explica o que é enviado e grava `record-consent`. O app só aceita a versão do texto que ele mostra. Em Configurações, o aluno vê a situação e revoga: as redações que ainda estão no aparelho são descartadas com as fotos (se o servidor recusar a revogação, ficam paradas), o servidor interrompe as que aguardam correção e novas ficam bloqueadas até outro aceite. |
 | Foto | Até 4 páginas de até 8 MiB, em JPEG, com tirar outra e remover. |
 | Envio | `submitEssay` grava no outbox, que envia as páginas e depois o comando. Estados do §6.5. A confirmação “Redação recebida com sucesso!” aparece só após o `202`. |
 | Rejeição | As fotos são preservadas. `ESSAY_QUOTA_EXCEEDED` mostra quando renova; `CONSENT_REQUIRED` leva ao aceite; `503` deixa o envio na fila. |
@@ -732,7 +732,7 @@ Listas longas com `FlatList` e `keyExtractor` estável; telas não renderizam al
 - Tokens somente no `expo-secure-store` e em memória (§9.2). Nunca em log, em evento do Sentry ou em URL.
 - Tráfego somente HTTPS; não habilitar tráfego em texto claro no Android nem exceções do ATS no iOS.
 - A foto e o texto da redação são dados pessoais: não aparecem em log, em evento do Sentry (configure `sendDefaultPii: false` e remova o corpo das requisições no `beforeSend`) nem em push. A autorização de envio da foto (`url` e `fields`) também não é registrada.
-- As fotos pendentes ficam no cache do aparelho e o SQLite guarda só o caminho delas; o `body` é apagado depois do `202` (§6.3).
+- Ao guardar um envio, o app copia as fotos do cache para a pasta de documentos (`essay-photos/<aluno>/<comando>`), e o SQLite guarda só o caminho delas. As cópias são apagadas quando o servidor responde `202`, quando o aluno descarta o envio (ou sai descartando), quando revoga o uso de IA e quando exclui a conta; antes disso, nada as remove. As originais da câmera são apagadas ao sair da tela da foto.
 - Links profundos (`aprovaai://`) validam os parâmetros e abrem apenas telas permitidas.
 - Declarar, nas lojas, o que o app coleta e que a foto da redação é enviada a um provedor de IA. A política de privacidade em URL pública é exigida pelas lojas e depende do produto (§17).
 - Dependências novas só com aprovação; rodar `npm audit` e registrar o resultado ao adicionar pacotes.
@@ -887,7 +887,6 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | Texto do aceite do uso de IA (versão `provisorio-1`) | Produto e jurídico | A tela mostra um texto marcado como provisório. O que acontece com o que já foi corrigido depois de uma revogação é decisão de retenção, em aberto |
 | Limites de 4 páginas e 8 MiB, e o formato de `url` e `fields` | Produto e Back-End | O app repete os limites do servidor; o formato fica isolado em `core/api/upload.ts` |
 | Imagens da proposta | Back-End | Não há rota para baixar o arquivo: o app mostra a descrição publicada e o endereço da prova |
-| `expo-file-system` | Aprovação | Sem ela as fotos ficam no cache e não são apagadas pelo app, nem na exclusão da conta |
 | Chave da Apple no servidor | DevOps | A conta é excluída, mas o acesso pela Apple não é revogado sozinho: o app orienta o aluno a retirá-lo |
 | Aprovação de P1 e P9 | Produto | Sem Sentry |
 | Campos de `AnswerQuestion` e `CompleteMockExam`; formato de `GetPerformanceSummary`, `GetMockExamHistory` e `GetMockExamResult`; limites de texto; regras de lembrete, XP e conquistas | Produto | As telas de questões, simulados, desempenho e conquistas existem só em desenvolvimento |
@@ -908,7 +907,7 @@ Aprovadas em 27/12/2026: `expo-font`, `@expo-google-fonts/poppins`, `@expo-googl
 
 ### 18.5 Limitações conhecidas
 
-- As fotos ficam no cache do aparelho (`expo-camera` as salva lá), inclusive depois do envio: o app não as apaga sem `expo-file-system`, que não foi aprovado. Se o sistema as apagar antes do envio, a tela pede outra foto. Como a foto é dado pessoal, isso deve ser resolvido antes da publicação.
+- Se o app for encerrado durante a captura, a foto ainda não enviada pode ficar no cache da câmera até o sistema limpá-lo ou a conta ser excluída.
 - A qualidade da foto é 0,9 (escolha técnica para manter o manuscrito legível). A leitura do tamanho e o envio multipart usam o `XMLHttpRequest` do React Native e **não foram conferidos em aparelho**.
 - A captura não foi verificada em aparelho real (permissão, lanterna e orientação).
 
