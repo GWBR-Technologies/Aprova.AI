@@ -52,7 +52,7 @@ services:
     <<: *app
     command: ["node", "src/bootstrap/worker.ts"]
     env_file: [/opt/aprova/secrets/common.env, /opt/aprova/secrets/worker.env]
-    # Maior que o tempo limite de um job da IA (AI_TIMEOUT_MS), para o worker.close() terminar o job em andamento.
+    # Maior que duas vezes AI_TIMEOUT_MS (uma redação faz até duas chamadas à IA), para o worker.close() terminar o job.
     stop_grace_period: 150s
     deploy: { resources: { limits: { memory: 1G } } }
     depends_on:

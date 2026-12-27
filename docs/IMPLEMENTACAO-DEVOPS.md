@@ -544,7 +544,7 @@ Pontos que a equipe precisa entender, linha a linha:
 - `x-app` evita repetir a imagem e a rotação de logs. Cada serviço lê `common.env` mais o seu próprio arquivo de ambiente, o que dá a cada processo só os segredos de que precisa: `OPENAI_API_KEY` existe apenas em `worker.env`, e cada serviço usa um papel de banco diferente (`api.env`, `worker.env` e `relay.env` com papéis restritos; `migrate.env` com o papel que cria o esquema e os papéis, guia do Back-End §16). A etiqueta `production` é a que o servidor persegue (§11); `IMAGE_TAG` fixa um commit específico no rollback.
 - `migrate` roda antes de API, Workers e relay (`service_completed_successfully`), com o mesmo código. Migrações precisam ser compatíveis com a versão anterior (primeiro expandir, depois contrair), porque as migrações **não são revertidas automaticamente**.
 - `postgres` e `redis` só estão na rede `data` (`internal: true`), sem saída para a internet e sem portas publicadas.
-- `worker` tem `stop_grace_period` de 150 s, maior que o tempo limite de um job da IA, para o `worker.close()` terminar o job em andamento (§9.3 do guia do Back-End). O valor deve acompanhar `AI_TIMEOUT_MS`.
+- `worker` tem `stop_grace_period` de 150 s para o `worker.close()` terminar o job em andamento (§9.3 do guia do Back-End). `AI_TIMEOUT_MS` vale para cada chamada à IA, e a redação por foto faz duas (transcrição e correção): o dobro dele precisa ficar abaixo desse prazo, ou um job interrompido é repetido e a chamada é cobrada de novo. Por isso o modelo usa 60000. Se as chamadas reais passarem disso, aumente os dois valores juntos.
 - `redis` lê a senha de um arquivo de segredo (sem aparecer em `docker inspect`) e aplica os requisitos do BullMQ: `appendonly yes` com `appendfsync everysec` e `maxmemory-policy noeviction`.
 - Os limites de memória (`deploy.resources.limits`) refletem o orçamento do §3.3 e são pontos de partida. O `postgres` fixa `shared_buffers` e afins; revise depois do teste de carga.
 - A imagem do PostgreSQL 18 mudou o layout do diretório de dados; o volume é montado em `/var/lib/postgresql` †. Confira a documentação da imagem antes do primeiro uso.
@@ -1009,7 +1009,7 @@ Cada runbook começa por confirmar o alerta e termina por registrar a causa e a 
 
 **R10. Segredo vazado.** Revogar e trocar imediatamente (chave da IA, `JWT_SECRET`, senhas, token do EAS); reiniciar os serviços; revisar logs de acesso; se dados de alunos foram expostos, acionar o responsável pela LGPD (decisão em aberto no §14 da arquitetura). Se o segredo entrou no repositório público, trocá-lo mesmo que o commit seja apagado: o histórico é copiável.
 
-**R11. Fila de redação parada.** Ver o Worker (`docker compose logs worker`), a conexão com o Redis e o limite de taxa da IA; reiniciar o Worker (o `worker.close()` evita jobs travados); conferir o outbox.
+**R11. Fila de redação parada.** Se `AI_PROMPT_VERSION` estiver vazia no `worker.env`, o Worker não consome essa fila de propósito (a correção ainda não foi liberada), e o alerta é esperado quando há redação aceita. Caso contrário, ver o Worker (`docker compose logs worker`), a conexão com o Redis e o limite de taxa da IA; reiniciar o Worker (o `worker.close()` evita jobs travados); conferir o outbox.
 
 **R12. Avisos por push falhando ou atrasados.** Ver o log do Worker e a página de status do Expo; conferir a saída da VM para `exp.host:443` e, se a segurança reforçada de push estiver ligada, o `EXPO_ACCESS_TOKEN`. Depois de cerca de 2 minutos e meio de tentativas, o aviso vai para a `dead-letter` (R4). Nada se perde para o aluno: o resultado continua disponível pela consulta do app. `invalid_token` é normal (aparelho sem o app) e o Worker apaga o registro sozinho.
 
@@ -1187,9 +1187,9 @@ for f in postgres_password redis_password postgres_monitor_password; do openssl 
 
 Depois, edite cada `.env`:
 
-- `common.env`: senha do Redis em `REDIS_URL`; `JWT_SECRET` com `openssl rand -base64 48`; os identificadores do passo 3; `ESSAY_MAX_CHARS`, um limite técnico que o Back-End propõe (a API não sobe sem um número); a cota de 5 correções já vem no modelo (`ESSAY_MONTHLY_LIMIT`).
+- `common.env`: senha do Redis em `REDIS_URL`; `JWT_SECRET` com `openssl rand -base64 48`; os identificadores do passo 3; a cota de 5 correções (`ESSAY_MONTHLY_LIMIT`) e um limite temporário do texto digitado (`ESSAY_MAX_CHARS`) já vêm no modelo.
 - `migrate.env`: a senha do PostgreSQL. `api.env`, `relay.env` e `worker.env`: uma senha nova em cada um (`openssl rand -hex 32`).
-- `worker.env`: a chave da IA (**segredo**, gerada no painel do provedor) e `AI_MODEL`. Defina `AI_MONTHLY_BUDGET_USD`: sem ele o alerta de custo nunca dispara.
+- `worker.env`: a chave da IA (**segredo**, gerada no painel do provedor) e `AI_MODEL`. Defina `AI_MONTHLY_BUDGET_USD`: sem ele o alerta de custo nunca dispara. Deixe `AI_PROMPT_VERSION` vazia até as notas da IA serem comparadas com as de um corretor; enquanto isso, as redações não são corrigidas.
 - `caddy.env`: `API_DOMAIN` e o e-mail do certificado. `alloy.env`: os dados do passo 6.
 
 Por fim: rodar o `bootstrap-host.sh` de novo, promover a primeira imagem (*Actions → promote-production*, no ramo `master`, com o SHA completo de um commit em que o fluxo `backend-image` rodou, porque a promoção exige as verificações `image` e `scan` dele) e seguir o passo 5 do `infra/README.md`. Na primeira promoção o fluxo termina vermelho na espera do `/readyz`, porque a VM ainda não subiu; a etiqueta `production` já terá sido movida.
