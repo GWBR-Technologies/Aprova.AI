@@ -72,6 +72,13 @@ export function essayRepository(db: Executor): EssayRepository {
         .where(and(eq(essays.id, id), eq(essays.status, 'processing'), isNull(essays.text)));
     },
 
+    async clearTranscript(id, at) {
+      await db
+        .update(essays)
+        .set({ text: null, updatedAt: at })
+        .where(and(eq(essays.id, id), eq(essays.status, 'processing')));
+    },
+
     complete: (id, outcome, at) => finish(id, { status: 'completed', ...outcome }, at),
 
     fail: (id, failureCode, at) => finish(id, { status: 'failed', failureCode, quotaRefunded: true }, at),

@@ -6,6 +6,7 @@ export type EssayStatus = 'processing' | 'completed' | 'failed';
 export type EssayFailureCode =
   | 'IMAGE_UNREADABLE' // a folha não pôde ser lida
   | 'NO_ESSAY_TEXT' // nenhum texto encontrado na folha
+  | 'CONSENT_REVOKED' // o aluno retirou a autorização da IA antes do fim da correção
   | 'AI_REJECTED'
   | 'AI_INVALID_OUTPUT'
   | 'PROCESSING_FAILED';

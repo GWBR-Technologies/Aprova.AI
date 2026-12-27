@@ -43,6 +43,8 @@ export interface EssayRepository {
   countUnspent(userId: string, quotaPeriod: string): Promise<number>;
   /** Guarda a transcrição uma única vez: não altera uma já gravada nem uma redação encerrada. */
   saveTranscript(id: string, text: string, at: Date): Promise<void>;
+  /** Apaga a transcrição de uma redação em processamento, quando o aluno retira a autorização da IA. */
+  clearTranscript(id: string, at: Date): Promise<void>;
   /** Só altera redações em processamento; devolve null quando nada mudou. */
   complete(
     id: string,

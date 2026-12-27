@@ -19,7 +19,7 @@ const graded = (over: Partial<EssayGrading> = {}): AiOutput => ({ raw: exampleGr
 const validOutput = graded();
 const transcribed = (lines: string[], readable = true): AiOutput => ({ raw: { readable, lines }, model: 'modelo-de-teste', usage });
 
-type Step = AiOutput | Error;
+type Step = AiOutput | Error | (() => AiOutput);
 function scripted(steps: Step[]) {
   let calls = 0;
   return {
@@ -28,7 +28,7 @@ function scripted(steps: Step[]) {
       const step = steps[Math.min(calls, steps.length - 1)]!;
       calls += 1;
       if (step instanceof Error) throw step;
-      return step;
+      return typeof step === 'function' ? step() : step;
     },
   };
 }
@@ -162,6 +162,58 @@ describe('Worker de correção de redação', () => {
     expect(t.outboxTypes()).toEqual(['EssaySubmitted', 'EssayCorrectionFailed']);
     expect(t.storage.objects.size).toBe(0);
     expect(t.correction.calls()).toBe(0);
+  });
+
+  it.each([
+    ['antes da transcrição', 0],
+    ['entre a transcrição e a correção', 1],
+  ])('autorização revogada %s: não chama mais a IA, apaga fotos e transcrição e devolve a cota, sem alertar a operação', async (_, transcriptions) => {
+    const t = await setup([validOutput], [
+      () => {
+        t.store.acceptAi('user-1', undefined, false);
+        return transcribed(EXAMPLE_LINES);
+      },
+    ]);
+    if (transcriptions === 0) t.store.acceptAi('user-1', undefined, false);
+    await t.deliver(0);
+
+    expect([t.transcription.calls(), t.correction.calls()]).toEqual([transcriptions, 0]);
+    expect(t.essay()).toMatchObject({ status: 'failed', failureCode: 'CONSENT_REVOKED', text: null, quotaRefunded: true });
+    expect(t.quota()).toBe(0);
+    expect(t.storage.objects.size).toBe(0);
+    expect(t.outboxTypes()).toEqual(['EssaySubmitted', 'EssayCorrectionFailed']);
+    expect(t.store.state.outbox[1]?.message).toMatchObject({ payload: { failureCode: 'CONSENT_REVOKED' } });
+  });
+
+  it('revogação antes de uma nova tentativa da correção também interrompe', async () => {
+    const t = await setup([new TransientAiError('tempo limite'), validOutput]);
+    await expect(t.deliver(0)).rejects.toBeInstanceOf(TransientAiError);
+    t.store.acceptAi('user-1', undefined, false);
+    await t.deliver(1);
+
+    expect(t.correction.calls()).toBe(1);
+    expect(t.essay()?.failureCode).toBe('CONSENT_REVOKED');
+    expect(t.quota()).toBe(0);
+  });
+
+  it('sem nenhum registro de autorização, como depois de apagar os dados do aluno, não chama a IA', async () => {
+    const t = await setup([validOutput]);
+    t.store.state.consents.length = 0;
+    await t.deliver(0);
+    expect([t.transcription.calls(), t.correction.calls()]).toEqual([0, 0]);
+  });
+
+  it('versão nova do texto ou aceite dado de novo depois de revogar não interrompem a correção', async () => {
+    const newText = await setup([validOutput]);
+    newText.store.acceptAi('user-1', 'versao-anterior');
+    await newText.deliver(0);
+    expect(newText.essay()?.status).toBe('completed');
+
+    const again = await setup([validOutput]);
+    again.store.acceptAi('user-1', undefined, false);
+    again.store.acceptAi('user-1');
+    await again.deliver(0);
+    expect(again.essay()?.status).toBe('completed');
   });
 
   it('até 7 linhas: nota zero sem chamar a correção, com a cota devolvida e contada no teto do mês', async () => {
