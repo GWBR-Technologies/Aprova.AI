@@ -157,7 +157,14 @@ function Goal({ userId, preview = false }: ScoreGoalScreenProps & { userId: stri
         </>
       ) : null}
 
-      <Card tone="accent" padding={14} onPress={() => router.push('/cronograma')} accessibilityLabel="Ver cronograma para chegar lá">
+      <Card
+        tone="accent"
+        padding={14}
+        onPress={() => router.push('/cronograma')}
+        accessibilityLabel="Ver cronograma para chegar lá"
+        // Sem a prévia, o cartão vem logo abaixo do objetivo e precisa do próprio respiro.
+        style={preview ? undefined : styles.linkAlone}
+      >
         <View style={styles.linkRow}>
           <TrendingUp size={18} color={Colors.primary} strokeWidth={1.8} />
           <AppText variant="label" color={Colors.primary}>
@@ -181,5 +188,6 @@ const styles = StyleSheet.create({
   marker: { position: 'absolute', width: 2, height: 18, backgroundColor: Colors.ink },
   scale: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
   note: { marginTop: 8, marginBottom: 20 },
+  linkAlone: { marginTop: 20 },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
 });
