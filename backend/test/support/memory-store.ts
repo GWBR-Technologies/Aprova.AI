@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { CommandIdConflict } from '../../src/application/errors.ts';
 import type { OutboxMessage } from '../../src/application/messages.ts';
 import type { StoredRefreshToken } from '../../src/application/ports/auth.port.ts';
+import type { ConsentReader, ConsentRecord } from '../../src/application/ports/consent.port.ts';
 import type { AiUsageRecord, EssayRecord } from '../../src/application/ports/essay-store.port.ts';
 import type { EssayViewRow, MockExamViewRow, ReadStore } from '../../src/application/ports/read-models.port.ts';
 import type { MockExamRecord } from '../../src/application/ports/study-records.port.ts';
@@ -10,6 +11,7 @@ import type { Tx, UnitOfWork } from '../../src/application/ports/unit-of-work.po
 import { quotaPeriod, startOfNextPeriod } from '../../src/domain/essay/quota-period.ts';
 import { canonicalJson } from '../../src/infrastructure/persistence/canonical-json.ts';
 
+import { bindContent, contentReadStoreOf, type ContentState, emptyContentState, exampleTheme } from './content-memory-store.ts';
 import { bindStudy, emptyStudyState, studyReadStoreOf, type StudyState } from './study-memory-store.ts';
 
 import type { CommandAccepted } from '@contracts/commands/command-envelope.ts';
@@ -19,16 +21,23 @@ import type { Plan } from '@contracts/queries/get-entitlements.query.ts';
 // handlers sem Postgres. Cada run() trabalha numa cópia do estado e só a confirma se não houver erro.
 // Não reproduz concorrência: isso é coberto pelos testes de integração com o banco real.
 
+export const TEST_CONSENT_VERSION = 'teste-1';
+
+/** Regras de envio usadas nos testes, com a versão de consentimento de acceptAi. */
+export const TEST_ESSAY_RULES = { monthlyLimit: 5, dailyLimit: 10, monthlyFailedLimit: 10, consentVersion: TEST_CONSENT_VERSION };
+
 type State = {
   commandLog: Map<string, { type: string; hash: string; response: CommandAccepted | null }>;
   outbox: { id: number; message: OutboxMessage; publishedAt: Date | null; attempts: number; lastError: string | null }[];
   processed: Set<string>;
   entitlements: Map<string, { plan: Plan; validUntil: Date | null }>;
-  essays: Map<string, EssayRecord & { promptVersion: string | null; model: string | null; commandId: string }>;
+  essays: Map<string, EssayRecord & { promptVersion: string | null; model: string | null; commandId: string; quotaRefunded: boolean }>;
+  consents: ({ userId: string; purpose: string } & ConsentRecord)[];
   quota: Map<string, number>;
   aiUsage: AiUsageRecord[];
   questionAnswers: { id: string; payload: Record<string, unknown>; answeredAt: Date }[];
   study: StudyState;
+  content: ContentState;
   mockExams: Map<string, MockExamRecord & { payload: Record<string, unknown> }>;
   users: Map<string, string>;
   refreshTokens: (StoredRefreshToken & { token: string })[];
@@ -45,10 +54,12 @@ const emptyState = (): State => ({
   processed: new Set(),
   entitlements: new Map(),
   essays: new Map(),
+  consents: [],
   quota: new Map(),
   aiUsage: [],
   questionAnswers: [],
   study: emptyStudyState(),
+  content: emptyContentState(),
   mockExams: new Map(),
   users: new Map(),
   refreshTokens: [],
@@ -72,6 +83,12 @@ function bind(s: State, now: () => Date): Tx {
         }
         if (existing.type !== type || existing.hash !== hash || !existing.response) throw new CommandIdConflict();
         return { replayed: true, response: existing.response };
+      },
+      async find(userId, cmd, type) {
+        const existing = s.commandLog.get(`${userId}|${cmd.commandId}`);
+        if (!existing) return null;
+        if (existing.type !== type || existing.hash !== canonicalJson(cmd.payload)) throw new CommandIdConflict();
+        return existing.response;
       },
       async complete(userId, commandId, response) {
         const entry = s.commandLog.get(`${userId}|${commandId}`);
@@ -140,6 +157,8 @@ function bind(s: State, now: () => Date): Tx {
         if (s.essays.has(essay.id)) return false;
         s.essays.set(essay.id, {
           ...essay,
+          text: null,
+          quotaRefunded: false,
           status: 'processing',
           version: 1,
           result: null,
@@ -153,6 +172,16 @@ function bind(s: State, now: () => Date): Tx {
       async find(id) {
         return s.essays.get(id) ?? null;
       },
+      async countSince(userId, since) {
+        return [...s.essays.values()].filter((e) => e.userId === userId && e.createdAt >= since).length;
+      },
+      async countUnspent(userId, period) {
+        return [...s.essays.values()].filter((e) => e.userId === userId && e.quotaPeriod === period && (e.quotaRefunded || e.status === 'processing')).length;
+      },
+      async saveTranscript(id, text) {
+        const essay = s.essays.get(id);
+        if (essay && essay.status === 'processing' && essay.text === null) essay.text = text;
+      },
       async complete(id, outcome) {
         const essay = s.essays.get(id);
         if (!essay || essay.status !== 'processing') return null;
@@ -162,8 +191,16 @@ function bind(s: State, now: () => Date): Tx {
       async fail(id, failureCode) {
         const essay = s.essays.get(id);
         if (!essay || essay.status !== 'processing') return null;
-        Object.assign(essay, { status: 'failed', failureCode, version: essay.version + 1 });
+        Object.assign(essay, { status: 'failed', failureCode, quotaRefunded: true, version: essay.version + 1 });
         return essay;
+      },
+    },
+    consents: {
+      async latest(userId, purpose) {
+        return s.consents.findLast((c) => c.userId === userId && c.purpose === purpose) ?? null;
+      },
+      async append(consent) {
+        s.consents.push(consent);
       },
     },
     essayQuota: {
@@ -184,8 +221,8 @@ function bind(s: State, now: () => Date): Tx {
       async record(usage) {
         s.aiUsage.push(usage);
       },
-      async countForEssay(essayId) {
-        return s.aiUsage.filter((u) => u.essayId === essayId).length;
+      async countForEssay(essayId, step) {
+        return s.aiUsage.filter((u) => u.essayId === essayId && u.step === step).length;
       },
       async costSince() {
         return s.aiUsage.reduce((sum, u) => sum + u.costUsd, 0);
@@ -197,6 +234,7 @@ function bind(s: State, now: () => Date): Tx {
       },
     },
     ...bindStudy(s.study, now),
+    ...bindContent(s.content, now),
     mockExams: {
       async insert(exam) {
         if (s.mockExams.has(exam.id)) return false;
@@ -303,12 +341,27 @@ export function memoryStore(now: () => Date = () => new Date()) {
     uow,
     reads,
     studyReads: studyReadStoreOf(() => state.study),
+    contentReads: contentReadStoreOf(() => state.content),
     /** Acesso direto ao estado confirmado, para montar cenários e verificar efeitos. */
     get state() {
       return state;
     },
     get entitlements() {
       return bind(state, now).entitlements;
+    },
+    /** Publica um tema de teste e devolve o id dele. */
+    addTheme(status: 'published' | 'withdrawn' = 'published') {
+      const id = randomUUID();
+      state.content.essayThemes.set(id, exampleTheme({ id, status }));
+      return id;
+    },
+    /** Lê sempre o estado confirmado mais recente, como um repositório fora de transação. */
+    consents: {
+      latest: (userId, purpose) => bind(state, now).consents.latest(userId, purpose),
+    } satisfies ConsentReader,
+    /** Registra o aceite da versão de teste para enviar redações à IA. */
+    acceptAi(userId: string, version = TEST_CONSENT_VERSION, granted = true) {
+      state.consents.push({ userId, purpose: 'essay_ai', version, granted, recordedAt: now() });
     },
     setPlan(userId: string, plan: Plan, validUntil: Date | null = null) {
       state.entitlements.set(userId, { plan, validUntil });

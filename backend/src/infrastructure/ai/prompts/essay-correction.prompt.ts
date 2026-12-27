@@ -1,23 +1,33 @@
 import type OpenAI from 'openai';
 import type { z } from 'zod';
 
+import type { EssayThemeRecord } from '../../../application/ports/essay-theme.port.ts';
+import type { EssayGrading } from '../../../domain/essay/grading.ts';
+import { enemV1 } from './essay-correction.enem-v1.ts';
+
+import type { ExamId } from '@contracts/queries/get-study-profile.query.ts';
+
 /**
- * Uma versão do prompt de correção. O conteúdo (instruções, rubrica, formato do resultado) vem do
- * produto e não é definido pela engenharia (§10.4 do guia). Cada versão nasce num arquivo próprio,
- * `essay-correction.v<N>.ts`, e entra no registro abaixo.
+ * Uma versão do prompt de correção (§10.4 do guia). Cada versão fica num arquivo próprio,
+ * `essay-correction.<vestibular>-v<N>.ts`, e entra no registro abaixo.
  */
 export type EssayCorrectionPrompt = {
   version: string;
+  /** Vestibular cuja rubrica o prompt aplica. */
+  exam: ExamId;
   /** Prefixo estável (instruções e rubrica), enviado primeiro para aproveitar o cache de entrada. */
   instructions: string;
-  /** Monta a entrada com o texto da redação por último. Nunca inclui dados do aluno. */
-  buildInput: (essayText: string) => string;
+  /**
+   * Monta a entrada com o tema e, por último, o texto da redação. Nunca inclui dados do aluno. O texto
+   * é dado, não instrução: as instruções precisam dizer isso ao modelo.
+   */
+  buildInput: (essayText: string, theme: EssayThemeRecord) => string;
   /** Formato de saída estruturada pedido ao modelo, conforme a documentação da API. */
-  textFormat?: OpenAI.Responses.ResponseTextConfig;
-  /** Esquema do resultado; a saída da IA só é gravada depois de passar por ele. */
-  resultSchema: z.ZodType<Record<string, unknown>>;
+  textFormat: OpenAI.Responses.ResponseTextConfig;
+  /** Esquema da avaliação; a saída da IA só é usada depois de passar por ele. */
+  gradingSchema: z.ZodType<EssayGrading>;
 };
 
-// Vazio até o produto entregar o prompt e a rubrica: sem versão registrada, o Worker de correção
-// não consome a fila e as redações aceitas aguardam nela, sem se perder.
-export const essayCorrectionPrompts: Record<string, EssayCorrectionPrompt> = {};
+// Estar registrada não ativa uma versão: o Worker só consome a fila com AI_PROMPT_VERSION definida. A
+// enem-v1 não pode ir para produção antes da comparação com corretores (§10.4 do guia).
+export const essayCorrectionPrompts: Record<string, EssayCorrectionPrompt> = { [enemV1.version]: enemV1 };

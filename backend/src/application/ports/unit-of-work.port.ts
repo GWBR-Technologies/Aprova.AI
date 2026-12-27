@@ -1,7 +1,10 @@
 import type { RefreshTokenRepository, UserRepository } from './auth.port.ts';
 import type { CommandLogRepository } from './command-log.port.ts';
+import type { ContentReadModelWriter } from './content-read-models.port.ts';
+import type { ConsentRepository } from './consent.port.ts';
 import type { EntitlementPort } from './entitlement.port.ts';
 import type { AiUsageRepository, EssayQuotaRepository, EssayRepository } from './essay-store.port.ts';
+import type { EssayThemeCatalog } from './essay-theme.port.ts';
 import type { OutboxRepository } from './outbox.port.ts';
 import type { ProcessedEventsRepository } from './processed-events.port.ts';
 import type { PushTokenRepository } from './push-token.port.ts';
@@ -16,6 +19,7 @@ export type Tx = {
   outbox: OutboxRepository;
   processedEvents: ProcessedEventsRepository;
   entitlements: EntitlementPort;
+  consents: ConsentRepository;
   essays: EssayRepository;
   essayQuota: EssayQuotaRepository;
   aiUsage: AiUsageRepository;
@@ -29,6 +33,8 @@ export type Tx = {
   pushTokens: PushTokenRepository;
   readModels: ReadModelWriter;
   studyReadModels: StudyReadModelWriter;
+  essayThemes: EssayThemeCatalog;
+  contentReadModels: ContentReadModelWriter;
 };
 
 export interface UnitOfWork {

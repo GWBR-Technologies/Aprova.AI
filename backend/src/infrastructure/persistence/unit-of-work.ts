@@ -3,8 +3,11 @@ import { DrizzleQueryError } from 'drizzle-orm';
 import type { Tx, UnitOfWork } from '../../application/ports/unit-of-work.port.ts';
 import { refreshTokenRepository, userRepository } from './auth.repository.ts';
 import { commandLogRepository } from './command-log.repository.ts';
+import { contentReadModelWriter } from './content-read-models.repository.ts';
+import { consentRepository } from './consent.repository.ts';
 import type { Database, Executor } from './database.ts';
 import { entitlementRepository } from './entitlement.repository.ts';
+import { essayThemeCatalog } from './essay-theme.repository.ts';
 import { aiUsageRepository, essayQuotaRepository, essayRepository } from './essay.repository.ts';
 import { outboxRepository } from './outbox.repository.ts';
 import { processedEventsRepository } from './processed-events.repository.ts';
@@ -20,6 +23,7 @@ function bind(db: Executor): Tx {
     outbox: outboxRepository(db),
     processedEvents: processedEventsRepository(db),
     entitlements: entitlementRepository(db),
+    consents: consentRepository(db),
     essays: essayRepository(db),
     essayQuota: essayQuotaRepository(db),
     aiUsage: aiUsageRepository(db),
@@ -33,6 +37,8 @@ function bind(db: Executor): Tx {
     pushTokens: pushTokenRepository(db),
     readModels: readModelWriter(db),
     studyReadModels: studyReadModelWriter(db),
+    essayThemes: essayThemeCatalog(db),
+    contentReadModels: contentReadModelWriter(db),
   };
 }
 

@@ -9,9 +9,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { makeLoginHandler } from '../../src/application/auth/login.handler.ts';
 import { makeRefreshHandler } from '../../src/application/auth/refresh.handler.ts';
 import { makeCompleteMockExamHandler } from '../../src/application/commands/complete-mock-exam.handler.ts';
+import { makeRecordConsentHandler } from '../../src/application/commands/record-consent.handler.ts';
 import { makeRegisterPushTokenHandler } from '../../src/application/commands/register-push-token.handler.ts';
 import { makeSubmitEssayHandler } from '../../src/application/commands/submit-essay.handler.ts';
-import type { AiPort } from '../../src/application/ports/ai.port.ts';
 import type { AccessTokenPort } from '../../src/application/ports/auth.port.ts';
 import { makeGetEntitlementsHandler } from '../../src/application/queries/get-entitlements.handler.ts';
 import { makeGetEssayHandler } from '../../src/application/queries/get-essay.handler.ts';
@@ -21,7 +21,6 @@ import { entitlementRepository } from '../../src/infrastructure/persistence/enti
 import { aiUsageRepository } from '../../src/infrastructure/persistence/essay.repository.ts';
 import { outboxPendingStats } from '../../src/infrastructure/persistence/outbox.repository.ts';
 import { readStore } from '../../src/infrastructure/persistence/read-models.repository.ts';
-import { entitlements } from '../../src/infrastructure/persistence/schema.ts';
 import { drizzleUnitOfWork } from '../../src/infrastructure/persistence/unit-of-work.ts';
 import { bullmqQueue } from '../../src/infrastructure/queue/bullmq.queue.adapter.ts';
 import { createProducerConnection, createWorkerConnection } from '../../src/infrastructure/queue/connections.ts';
@@ -29,6 +28,10 @@ import { makeEssayCorrectionProcessor } from '../../src/workers/essay-correction
 import { makeNotificationsProcessor } from '../../src/workers/notifications/notifications.worker.ts';
 import { makeProjectionsProcessor } from '../../src/workers/projections/projections.worker.ts';
 import { relayOnce } from '../../src/workers/relay/outbox-relay.ts';
+import { fakeEssayAi, testCorrection, testTranscription } from '../support/essay-ai.ts';
+import { memoryEssayImages } from '../support/essay-images.ts';
+import { seedEssayPrerequisites } from '../support/essay-seed.ts';
+import { TEST_CONSENT_VERSION, TEST_ESSAY_RULES } from '../support/memory-store.ts';
 
 // Roda a API, o relay e os Workers com logins restritos, como em produção: a API e o relay no grupo
 // aprova_api e os Workers no grupo aprova_worker (migração 0001). Os outros testes de integração
@@ -108,16 +111,31 @@ describe.skipIf(!dbUrl || !redisUrl)('papéis de banco: API, relay e Workers com
     expect(rotated.refreshToken).not.toBe(tokens.refreshToken);
     const userId = tokens.accessToken.replace('token-', '');
 
-    // O plano vem de fora da API (fonte do Premium em aberto); aqui o dono do banco o grava.
-    await admin.insert(entitlements).values({ userId, plan: 'PREMIUM' });
+    // O plano e os temas vêm de fora da API; aqui o dono do banco os grava, com um primeiro aceite da IA.
+    const themeId = await seedEssayPrerequisites(admin, userId);
 
     // Comandos (API).
     const essayId = randomUUID();
     const mockExamId = randomUUID();
-    const submitted = await makeSubmitEssayHandler({ uow: apiUow, now, newId: randomUUID, monthlyLimit: 5 })(userId, {
+    const consent = await makeRecordConsentHandler({ uow: apiUow, now, versions: { essay_ai: TEST_CONSENT_VERSION } })(userId, {
       commandId: randomUUID(),
       issuedAt: now().toISOString(),
-      payload: { essayId, text: 'Texto de teste.' },
+      payload: { purpose: 'essay_ai', version: TEST_CONSENT_VERSION, granted: true },
+    });
+    expect(consent.replayed).toBe(false);
+    const storage = memoryEssayImages();
+    storage.upload(userId, essayId);
+    const submitted = await makeSubmitEssayHandler({
+      uow: apiUow,
+      images: storage.images,
+      now,
+      newId: randomUUID,
+      rules: TEST_ESSAY_RULES,
+      maxImageBytes: 100,
+    })(userId, {
+      commandId: randomUUID(),
+      issuedAt: now().toISOString(),
+      payload: { essayId, themeId, pageCount: 1 },
     });
     expect(submitted.accepted.status).toBe('accepted');
     await makeCompleteMockExamHandler({ uow: apiUow, now, newId: randomUUID })(userId, {
@@ -148,20 +166,18 @@ describe.skipIf(!dbUrl || !redisUrl)('papéis de banco: API, relay e Workers com
       }),
       { concurrency: 1 },
     );
-    const fakeAi: AiPort = {
-      correctEssay: async () => ({ raw: { resumo: 'ok' }, model: 'falso', usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 } }),
-    };
     queue.port.consume('projections', makeProjectionsProcessor({ uow: workerUow, logger }), { concurrency: 2 });
     queue.port.consume(
       'essay-correction',
       makeEssayCorrectionProcessor({
         uow: workerUow,
-        ai: fakeAi,
+        ai: fakeEssayAi(),
+        images: storage.images,
+        transcription: testTranscription,
         logger,
         now,
         newId: randomUUID,
-        promptVersion: 'teste-v1',
-        parseResult: (raw) => (typeof raw === 'object' && raw !== null ? { ...raw } : null),
+        correction: testCorrection,
         prices: { inputPerM: 1, cachedInputPerM: 0.05, outputPerM: 5 },
         timeoutMs: 5_000,
         maxInvalidOutputAttempts: 2,
@@ -211,6 +227,8 @@ describe.skipIf(!dbUrl || !redisUrl)('papéis de banco: API, relay e Workers com
     await expect(apiDb.execute(sql`DELETE FROM "read"."essay_view"`)).rejects.toMatchObject(denied);
     // Os Workers não apagam no write store (a limpeza do outbox é do relay).
     await expect(workerDb.execute(sql`DELETE FROM "write"."outbox"`)).rejects.toMatchObject(denied);
+    // O histórico de consentimento só recebe inserções.
+    for (const db of [apiDb, workerDb]) await expect(db.execute(sql`UPDATE "write"."consents" SET granted = true`)).rejects.toMatchObject(denied);
     // Nenhum dos dois altera o esquema.
     await expect(apiDb.execute(sql`CREATE TABLE "write"."intrusa" (id int)`)).rejects.toMatchObject(denied);
     await expect(workerDb.execute(sql`DROP TABLE "write"."essays"`)).rejects.toMatchObject(denied);

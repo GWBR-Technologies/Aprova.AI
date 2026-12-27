@@ -1,9 +1,14 @@
-import { type AiPort, type AiUsage, PermanentAiError } from '../../application/ports/ai.port.ts';
+import { type EssayGrading, gradingResult, isTooShort, rubricFor, tooShortResult } from '../../application/essay-grading.ts';
+import { assessTranscription } from '../../application/essay-transcription.ts';
+import { type AiOutput, type AiPort, type AiUsage, PermanentAiError } from '../../application/ports/ai.port.ts';
+import { type EssayImagePort, essayPages } from '../../application/ports/essay-image.port.ts';
+import type { AiStep, EssayOutcome, EssayRecord } from '../../application/ports/essay-store.port.ts';
 import type { Logger } from '../../application/ports/logger.port.ts';
 import { type Delivery, type MessageHandler, PermanentFailure } from '../../application/ports/queue.port.ts';
-import type { UnitOfWork } from '../../application/ports/unit-of-work.port.ts';
+import type { Tx, UnitOfWork } from '../../application/ports/unit-of-work.port.ts';
 
 import type { EssaySubmitted } from '@contracts/events/essay.event.ts';
+import type { ExamId } from '@contracts/queries/get-study-profile.query.ts';
 import type { EssayFailureCode } from '@contracts/queries/get-essay.query.ts';
 
 const CONSUMER = 'essay-correction';
@@ -14,15 +19,29 @@ export type AiPrices = { inputPerM: number; cachedInputPerM: number; outputPerM:
 type Deps = {
   uow: UnitOfWork;
   ai: AiPort;
+  images: EssayImagePort;
   logger: Logger;
   now: () => Date;
   newId: () => string;
-  promptVersion: string;
-  /** Valida a saída bruta contra o esquema da versão do prompt; null quando ela não serve. */
-  parseResult: (raw: unknown) => Record<string, unknown> | null;
+  correction: {
+    exam: ExamId;
+    promptVersion: string;
+    /** Valida a saída bruta contra o esquema da versão do prompt; null quando ela não serve. */
+    parse: (raw: unknown) => EssayGrading | null;
+  };
+  transcription: {
+    promptVersion: string;
+    /** Valida a saída bruta da transcrição; null quando ela não serve. */
+    parse: (raw: unknown) => { readable: boolean; lines: string[] } | null;
+    /** Limite técnico: um texto maior que qualquer folha é tratado como saída inválida. */
+    maxChars: number;
+    /** Fração de palavras ilegíveis acima da qual a folha é recusada. */
+    maxIllegibleRatio: number;
+  };
   prices: AiPrices;
+  /** Tempo limite de cada chamada à IA. */
   timeoutMs: number;
-  /** Saídas inválidas aceitas antes da falha permanente (proposta inicial: 2). */
+  /** Saídas inválidas aceitas em cada passo antes da falha permanente (proposta inicial: 2). */
   maxInvalidOutputAttempts: number;
 };
 
@@ -40,93 +59,191 @@ export function aiCostUsd(usage: AiUsage, prices: AiPrices): number {
   return (uncached * prices.inputPerM + usage.cachedInputTokens * prices.cachedInputPerM + usage.outputTokens * prices.outputPerM) / 1_000_000;
 }
 
+/** A foto não serve para a correção. É um desfecho esperado, não uma falha de operação. */
+class UnusableImages extends Error {
+  readonly failureCode: EssayFailureCode;
+
+  constructor(failureCode: EssayFailureCode, reason: string) {
+    super(reason);
+    this.failureCode = failureCode;
+  }
+}
+
+/** Falta um dado que nenhuma nova tentativa vai trazer. */
+class MissingInput extends Error {}
+
+// O Content-Type é declarado por quem envia; os primeiros bytes confirmam que é um JPEG.
+const isJpeg = (bytes: Uint8Array) => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+
 /**
- * Pipeline do §10.1 do guia. O registro do eventId acontece só na transação que grava o resultado
- * (ou a falha), e a IA é chamada fora de transação para não segurar conexão do banco.
+ * Pipeline do §10.1 do guia: transcreve as fotos, corrige o texto e apaga as fotos. O registro do
+ * eventId acontece só na transação que grava o resultado (ou a falha), e o armazenamento e a IA são
+ * chamados fora de transação para não segurar conexão do banco.
  */
 export function makeEssayCorrectionProcessor(deps: Deps): MessageHandler {
-  async function failPermanently(delivery: Delivery, message: EssaySubmitted, failureCode: EssayFailureCode, reason: string): Promise<never> {
+  /**
+   * Só depois de a redação chegar a um estado final. Não conseguir apagar não desfaz a correção: a
+   * regra de ciclo de vida do armazenamento apaga o que sobrar.
+   */
+  async function removeImages(essay: EssayRecord, message: EssaySubmitted) {
+    if (essay.pageCount === null || essay.status === 'processing') return;
+    try {
+      await deps.images.remove(essayPages(essay.userId, essay.id, essay.pageCount));
+    } catch (err) {
+      deps.logger.warn({ correlationId: message.correlationId, eventId: message.eventId, err }, 'Fotos da redação não foram apagadas');
+    }
+  }
+
+  /** Grava a falha e devolve a cota (§7.2 do guia); `deadLetter` leva a mensagem também para a dead-letter. */
+  async function recordFailure(delivery: Delivery, message: EssaySubmitted, failureCode: EssayFailureCode, deadLetter: string | null) {
     const now = deps.now();
-    await deps.uow.run(async (tx) => {
-      if (!(await tx.processedEvents.claim(CONSUMER, message.eventId))) return;
-      const failed = await tx.essays.fail(message.aggregateId, failureCode, now);
-      if (!failed) return;
-      // A cota volta na mesma transação que grava a falha (§7.2 do guia).
-      await tx.essayQuota.release(failed.userId, failed.quotaPeriod);
+    const failed = await deps.uow.run(async (tx) => {
+      if (!(await tx.processedEvents.claim(CONSUMER, message.eventId))) return null;
+      const essay = await tx.essays.fail(message.aggregateId, failureCode, now);
+      if (!essay) return null;
+      await tx.essayQuota.release(essay.userId, essay.quotaPeriod);
+      const envelope = {
+        version: 1,
+        occurredAt: now.toISOString(),
+        aggregateId: essay.id,
+        aggregateVersion: essay.version,
+        correlationId: message.correlationId,
+        causationId: message.eventId,
+      };
       await tx.outbox.add({
+        ...envelope,
         eventId: deps.newId(),
         type: 'EssayCorrectionFailed',
-        version: 1,
-        occurredAt: now.toISOString(),
-        aggregateId: failed.id,
-        aggregateVersion: failed.version,
-        correlationId: message.correlationId,
-        causationId: message.eventId,
-        payload: { essayId: failed.id, userId: failed.userId, failureCode },
+        payload: { essayId: essay.id, userId: essay.userId, failureCode },
       });
-      await tx.outbox.add({
-        eventId: deps.newId(),
-        type: 'MessageDeadLettered',
-        version: 1,
-        occurredAt: now.toISOString(),
-        aggregateId: failed.id,
-        aggregateVersion: failed.version,
-        correlationId: message.correlationId,
-        causationId: message.eventId,
-        payload: { queue: CONSUMER, jobId: delivery.jobId, attempts: delivery.attemptsMade + 1, error: reason, original: message },
-      });
+      if (deadLetter !== null) {
+        await tx.outbox.add({
+          ...envelope,
+          eventId: deps.newId(),
+          type: 'MessageDeadLettered',
+          payload: { queue: CONSUMER, jobId: delivery.jobId, attempts: delivery.attemptsMade + 1, error: deadLetter, original: message },
+        });
+      }
+      return essay;
     });
+    if (failed) await removeImages(failed, message);
+  }
+
+  async function failPermanently(delivery: Delivery, message: EssaySubmitted, failureCode: EssayFailureCode, reason: string): Promise<never> {
+    await recordFailure(delivery, message, failureCode, reason);
     deps.logger.warn({ correlationId: message.correlationId, eventId: message.eventId, failureCode }, 'Correção encerrada com falha permanente');
     throw new PermanentFailure(reason);
   }
 
-  async function correct(delivery: Delivery, message: EssaySubmitted) {
-    const pending = await deps.uow.run(async (tx) =>
-      (await tx.processedEvents.has(CONSUMER, message.eventId)) ? null : tx.essays.find(message.aggregateId),
-    );
-    if (!pending || pending.status !== 'processing') return;
+  // Registrado também quando a saída é inválida, porque a chamada foi cobrada. Enquanto o passo não
+  // termina, cada linha de ai_usage dele é uma resposta que não pôde ser usada: a contagem limita as
+  // saídas inválidas, sem contar tempos limite e erros 5xx.
+  async function recordUsage(tx: Tx, essayId: string, step: AiStep, delivery: Delivery, output: AiOutput, promptVersion: string) {
+    await tx.aiUsage.record({
+      essayId,
+      step,
+      attempt: delivery.attemptsMade + 1,
+      model: output.model,
+      promptVersion,
+      ...output.usage,
+      costUsd: aiCostUsd(output.usage, deps.prices),
+    });
+    return tx.aiUsage.countForEssay(essayId, step);
+  }
 
-    const correction = await deps.ai.correctEssay(
-      { essayText: pending.text, promptVersion: deps.promptVersion },
-      { signal: AbortSignal.timeout(deps.timeoutMs) },
-    );
+  async function transcribe(delivery: Delivery, essay: EssayRecord): Promise<string> {
+    if (essay.pageCount === null) throw new MissingInput('Redação sem páginas');
+    const pages: Uint8Array[] = [];
+    for (const page of essayPages(essay.userId, essay.id, essay.pageCount)) {
+      const image = await deps.images.read(page);
+      if (!image) throw new MissingInput(`Página ${page.page} ausente no armazenamento`);
+      if (!isJpeg(image)) throw new UnusableImages('IMAGE_UNREADABLE', `Página ${page.page} não é JPEG`);
+      pages.push(image);
+    }
 
-    // Registrado também quando a saída é inválida, porque a chamada foi cobrada. Enquanto a redação
-    // está em processamento, cada linha de ai_usage dela é uma resposta que não pôde ser gravada:
-    // a contagem limita as saídas inválidas, sem contar tempos limite e erros 5xx.
+    const { promptVersion, parse, maxChars, maxIllegibleRatio } = deps.transcription;
+    const output = await deps.ai.transcribeEssay({ pages, promptVersion }, { signal: AbortSignal.timeout(deps.timeoutMs) });
+
+    const parsed = parse(output.raw);
+    const verdict = parsed && assessTranscription(parsed, maxIllegibleRatio);
+    const usable = verdict?.ok && verdict.text.length <= maxChars ? verdict.text : null;
+    // A transcrição entra na mesma transação do custo: uma nova tentativa vai direto à correção.
     const responses = await deps.uow.run(async (tx) => {
-      await tx.aiUsage.record({
-        essayId: pending.id,
-        attempt: delivery.attemptsMade + 1,
-        model: correction.model,
-        promptVersion: deps.promptVersion,
-        ...correction.usage,
-        costUsd: aiCostUsd(correction.usage, deps.prices),
-      });
-      return tx.aiUsage.countForEssay(pending.id);
+      const count = await recordUsage(tx, essay.id, 'transcription', delivery, output, promptVersion);
+      if (usable !== null) await tx.essays.saveTranscript(essay.id, usable, deps.now());
+      return count;
     });
 
-    const result = deps.parseResult(correction.raw);
-    if (!result) throw new InvalidAiOutput(responses >= deps.maxInvalidOutputAttempts);
+    if (usable !== null) return usable;
+    if (verdict?.ok === false) {
+      throw verdict.reason === 'no-text'
+        ? new UnusableImages('NO_ESSAY_TEXT', 'Nenhum texto na folha')
+        : new UnusableImages('IMAGE_UNREADABLE', 'Folha ilegível');
+    }
+    throw new InvalidAiOutput(responses >= deps.maxInvalidOutputAttempts);
+  }
 
+  /** Grava o resultado, devolve a cota quando for o caso e apaga as fotos. */
+  async function complete(message: EssaySubmitted, essayId: string, outcome: EssayOutcome) {
     const now = deps.now();
-    await deps.uow.run(async (tx) => {
-      if (!(await tx.processedEvents.claim(CONSUMER, message.eventId))) return;
-      const completed = await tx.essays.complete(pending.id, { result, promptVersion: deps.promptVersion, model: correction.model }, now);
-      if (!completed) return;
+    const completed = await deps.uow.run(async (tx) => {
+      if (!(await tx.processedEvents.claim(CONSUMER, message.eventId))) return null;
+      const essay = await tx.essays.complete(essayId, outcome, now);
+      if (!essay) return null;
+      if (outcome.quotaRefunded) await tx.essayQuota.release(essay.userId, essay.quotaPeriod);
       await tx.outbox.add({
         eventId: deps.newId(),
         type: 'EssayCorrected',
         version: 1,
         occurredAt: now.toISOString(),
-        aggregateId: completed.id,
-        aggregateVersion: completed.version,
+        aggregateId: essay.id,
+        aggregateVersion: essay.version,
         correlationId: message.correlationId,
         causationId: message.eventId,
-        payload: { essayId: completed.id, userId: completed.userId },
+        payload: { essayId: essay.id, userId: essay.userId },
       });
+      return essay;
     });
+    if (!completed) return;
+    await removeImages(completed, message);
     deps.logger.info({ correlationId: message.correlationId, eventId: message.eventId }, 'Redação corrigida');
+  }
+
+  async function correct(delivery: Delivery, message: EssaySubmitted) {
+    const pending = await deps.uow.run(async (tx) => {
+      const essay = await tx.essays.find(message.aggregateId);
+      if (!essay) return null;
+      const settled = essay.status !== 'processing' || (await tx.processedEvents.has(CONSUMER, message.eventId));
+      return { essay, settled, theme: essay.themeId === null ? null : await tx.essayThemes.find(essay.themeId) };
+    });
+    if (!pending) return;
+    const { essay, settled, theme } = pending;
+    if (settled) {
+      // O Worker pode ter caído entre gravar o resultado e apagar as fotos: a reentrega só repete a exclusão.
+      await removeImages(essay, message);
+      return;
+    }
+    if (!theme) throw new MissingInput('Tema da redação não encontrado');
+
+    const rubric = theme.exam === deps.correction.exam ? rubricFor(theme.exam) : null;
+    if (!rubric) throw new MissingInput(`Sem correção configurada para ${theme.exam}`);
+
+    const essayText = essay.text ?? (await transcribe(delivery, essay));
+    // Pode ser uma foto incompleta: o aluno vê o resultado e a cota volta, sem o custo da correção.
+    if (isTooShort(rubric, essayText)) {
+      await complete(message, essay.id, { result: tooShortResult(rubric), promptVersion: null, model: null, quotaRefunded: true });
+      return;
+    }
+
+    const { promptVersion, parse } = deps.correction;
+    const output = await deps.ai.correctEssay({ essayText, theme, promptVersion }, { signal: AbortSignal.timeout(deps.timeoutMs) });
+    const responses = await deps.uow.run((tx) => recordUsage(tx, essay.id, 'correction', delivery, output, promptVersion));
+
+    const grading = parse(output.raw);
+    if (!grading) throw new InvalidAiOutput(responses >= deps.maxInvalidOutputAttempts);
+
+    const result = gradingResult(rubric, grading, essayText);
+    await complete(message, essay.id, { result, promptVersion, model: output.model, quotaRefunded: result.zeroReason === 'TOO_SHORT' });
   }
 
   return async (delivery) => {
@@ -137,12 +254,20 @@ export function makeEssayCorrectionProcessor(deps: Deps): MessageHandler {
     try {
       await correct(delivery, message);
     } catch (err) {
+      // O aluno resolve fotografando de novo: o job termina bem e não gera alerta na dead-letter.
+      if (err instanceof UnusableImages) {
+        await recordFailure(delivery, message, err.failureCode, null);
+        deps.logger.info({ correlationId: message.correlationId, eventId: message.eventId, failureCode: err.failureCode }, 'Foto da redação não pôde ser usada');
+        return;
+      }
       // Erros comuns são transitórios: o BullMQ repete com backoff. As falhas abaixo encerram o job.
       if (err instanceof PermanentAiError) await failPermanently(delivery, message, 'AI_REJECTED', err.message);
       if (err instanceof InvalidAiOutput && (err.final || isLastAttempt)) {
         await failPermanently(delivery, message, 'AI_INVALID_OUTPUT', err.message);
       }
-      if (isLastAttempt) await failPermanently(delivery, message, 'PROCESSING_FAILED', err instanceof Error ? err.message : 'erro desconhecido');
+      if (err instanceof MissingInput || isLastAttempt) {
+        await failPermanently(delivery, message, 'PROCESSING_FAILED', err instanceof Error ? err.message : 'erro desconhecido');
+      }
       throw err;
     }
   };

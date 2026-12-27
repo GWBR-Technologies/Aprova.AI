@@ -8,18 +8,20 @@ import pino from 'pino';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { makeSubmitEssayHandler } from '../../src/application/commands/submit-essay.handler.ts';
-import type { AiPort } from '../../src/application/ports/ai.port.ts';
 import { PermanentFailure } from '../../src/application/ports/queue.port.ts';
 import { makeGetEssayHandler } from '../../src/application/queries/get-essay.handler.ts';
 import { createDatabase, type Database } from '../../src/infrastructure/persistence/database.ts';
 import { readStore } from '../../src/infrastructure/persistence/read-models.repository.ts';
-import { entitlements } from '../../src/infrastructure/persistence/schema.ts';
 import { drizzleUnitOfWork } from '../../src/infrastructure/persistence/unit-of-work.ts';
 import { bullmqQueue } from '../../src/infrastructure/queue/bullmq.queue.adapter.ts';
 import { createProducerConnection, createWorkerConnection } from '../../src/infrastructure/queue/connections.ts';
 import { makeEssayCorrectionProcessor } from '../../src/workers/essay-correction/essay-correction.worker.ts';
 import { makeProjectionsProcessor } from '../../src/workers/projections/projections.worker.ts';
 import { relayOnce } from '../../src/workers/relay/outbox-relay.ts';
+import { EXAMPLE_LINES, exampleResult, fakeEssayAi, testCorrection, testTranscription } from '../support/essay-ai.ts';
+import { memoryEssayImages } from '../support/essay-images.ts';
+import { seedEssayPrerequisites } from '../support/essay-seed.ts';
+import { TEST_ESSAY_RULES } from '../support/memory-store.ts';
 
 // Fluxo do §8.1 da arquitetura com Postgres e Redis reais e IA falsa. Usa TEST_DATABASE_URL e
 // TEST_REDIS_URL, recria os esquemas e esvazia o Redis: use só instâncias descartáveis.
@@ -63,30 +65,37 @@ describe.skipIf(!dbUrl || !redisUrl)('ponta a ponta: envio e correção de reda�
   it('Premium envia, recebe 202, o Worker corrige e GetEssay devolve completed', async () => {
     const uow = drizzleUnitOfWork(db);
     const userId = await uow.run((tx) => tx.users.findOrCreate('apple', randomUUID()));
-    await db.insert(entitlements).values({ userId, plan: 'PREMIUM' });
+    const themeId = await seedEssayPrerequisites(db, userId);
+    const storage = memoryEssayImages();
     const essayId = randomUUID();
+    storage.upload(userId, essayId, 2);
 
-    const { accepted } = await makeSubmitEssayHandler({ uow, now: () => new Date(), newId: randomUUID, monthlyLimit: 5 })(userId, {
+    const { accepted } = await makeSubmitEssayHandler({
+      uow,
+      images: storage.images,
+      now: () => new Date(),
+      newId: randomUUID,
+      rules: TEST_ESSAY_RULES,
+      maxImageBytes: 100,
+    })(userId, {
       commandId: randomUUID(),
       issuedAt: new Date().toISOString(),
-      payload: { essayId, text: 'Texto de teste.' },
+      payload: { essayId, themeId, pageCount: 2 },
     });
     expect(accepted.status).toBe('accepted');
 
-    const fakeAi: AiPort = {
-      correctEssay: async () => ({ raw: { resumo: 'ok' }, model: 'falso', usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 } }),
-    };
     queue.port.consume('projections', makeProjectionsProcessor({ uow, logger }), { concurrency: 2 });
     queue.port.consume(
       'essay-correction',
       makeEssayCorrectionProcessor({
         uow,
-        ai: fakeAi,
+        ai: fakeEssayAi(),
+        images: storage.images,
+        transcription: testTranscription,
         logger,
         now: () => new Date(),
         newId: randomUUID,
-        promptVersion: 'teste-v1',
-        parseResult: (raw) => (typeof raw === 'object' && raw !== null ? { ...raw } : null),
+        correction: testCorrection,
         prices: { inputPerM: 1, cachedInputPerM: 0.05, outputPerM: 5 },
         timeoutMs: 5_000,
         maxInvalidOutputAttempts: 2,
@@ -107,7 +116,13 @@ describe.skipIf(!dbUrl || !redisUrl)('ponta a ponta: envio e correção de reda�
     }
 
     expect(status).toBe('completed');
-    await expect(getEssay(userId, essayId)).resolves.toMatchObject({ result: { resumo: 'ok' }, failure: null });
+    await expect(getEssay(userId, essayId)).resolves.toMatchObject({
+      themeId,
+      transcript: EXAMPLE_LINES.join('\n'),
+      result: exampleResult,
+      failure: null,
+    });
+    await expect.poll(() => storage.objects.size).toBe(0);
   }, 30_000);
 
   it('republicar um job que falhou de vez o devolve à fila com as tentativas zeradas', async () => {
