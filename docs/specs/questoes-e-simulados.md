@@ -1,6 +1,6 @@
 # Especificação: questões, temas de redação e simulados
 
-**Estado:** em 27/12/2026 foram **aprovados** o acervo de provas anteriores e as nove decisões do §7. Os contratos do §4 (tipos, rotas e eventos) continuam **propostos** até entrarem em `contracts/`. Seguem em aberto o parecer jurídico sobre o Enem e as autorizações da Fuvest e da Comvest.
+**Estado:** em 27/12/2026 foram **aprovados** o acervo de provas anteriores e as nove decisões do §7. Também foi **aprovado** o armazenamento das imagens das provas (§4.4), com a rota que as serve. Os demais contratos do §4 (tipos, rotas e eventos) continuam **propostos** até entrarem em `contracts/`. Seguem em aberto o parecer jurídico sobre o Enem e as autorizações da Fuvest e da Comvest.
 **Data:** 27/12/2026.
 **Documentos relacionados:** [redação por foto](redacao-por-foto.md), [correção de redação](correcao-redacao.md) e [privacidade](privacidade-e-exclusao-de-conta.md).
 
@@ -141,9 +141,11 @@ Uma prova incompleta serve ao treino, mas **não é oferecida como simulado**.
 
 Cada gabarito vale para um caderno. A prova registra o caderno usado, e uma versão nova precisa usar o mesmo.
 
-#### Imagens das provas (proposta)
+#### Imagens das provas
 
-Sem armazenamento para as imagens, questão com imagem não é publicada, e **nenhuma prova do Enem fica completa**. Desenho proposto:
+**Aprovado em 27/12/2026:** bucket privado separado, no mesmo provedor das fotos, imagens servidas pela API e a mesma biblioteca de armazenamento. O limite de tamanho continua como proposta, e nada é publicado sem o direito de uso.
+
+Sem armazenamento para as imagens, questão com imagem não é publicada, e **nenhuma prova do Enem fica completa**. Desenho:
 
 - **Onde:** o mesmo provedor das fotos de redação, em um bucket privado separado. A chave é `content/{assetId}`, e o `assetId` é o SHA-256 do arquivo, então o objeto nunca muda e repetir o envio não faz nada.
 - **Quando:** `content:publish` envia as imagens dos itens liberados antes de gravar a publicação. Falha no envio cancela a publicação, e um objeto que sobrar não é servido.

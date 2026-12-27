@@ -151,7 +151,7 @@ Um comando ou uma consulta só existe no código depois de entrar nestas tabelas
 | `GetExamPaperQuestions` | `GET /v1/exam-papers/{paperId}/questions` | Questões do simulado, sem gabarito. | Proposta |
 | `GetTopicList` | `GET /v1/topics` | Temas de estudo. | Proposta |
 | `GetPracticeQuestions` | `GET /v1/questions` | Questões do treino, com gabarito. | Proposta |
-| `GetContentAsset` | `GET /v1/content-assets/{assetId}` | Imagem de uma questão ou tema publicado. | Proposta |
+| `GetContentAsset` | `GET /v1/content-assets/{assetId}` | Imagem de uma questão ou tema publicado. | Aprovada em 27/12/2026 |
 | `GetEssayThemeList` | `GET /v1/essay-themes` | Temas de redação publicados. | Proposta |
 | `GetEssayTheme` | `GET /v1/essay-themes/{themeId}` | Um tema de redação. | Proposta |
 

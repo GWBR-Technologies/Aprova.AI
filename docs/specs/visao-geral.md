@@ -8,7 +8,7 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | --- | --- | --- |
 | [Redação por foto](redacao-por-foto.md) | Envio, limites, cota, transcrição e retenção | Contrato, bibliotecas e retenção da foto aprovados; limites e provedor em aberto |
 | [Correção de redação](correcao-redacao.md) | Rubrica, resultado, validação e custo | Aprovada para o Enem; Fuvest e validação da amostra em aberto |
-| [Questões e simulados](questoes-e-simulados.md) | Acervo, licença, carga, gabarito e nota | Acervo e decisões aprovados; contratos propostos |
+| [Questões e simulados](questoes-e-simulados.md) | Acervo, licença, carga, gabarito e nota | Acervo, decisões e imagens das provas aprovados; demais contratos propostos |
 | [Privacidade e exclusão de conta](privacidade-e-exclusao-de-conta.md) | Inventário, consentimento, exclusão e retenção | Consentimento e exclusão aprovados; o resto depende do produto e de parecer jurídico |
 
 ## O que já está decidido
@@ -23,6 +23,7 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | Só se publica conteúdo com uso liberado; o simulado mostra acertos. | 27/12/2026 |
 | O aluno autoriza o uso da IA antes da primeira foto. | 27/12/2026 |
 | Envio por foto como especificado: a foto é apagada depois da correção, e a ilegível não consome a cota. | 27/12/2026 |
+| Imagens das provas em espaço privado separado, servidas pela API. | 27/12/2026 |
 | Excluir a conta apaga os dados do aluno; os backups expiram em cerca de três meses. | 27/12/2026 |
 | A correção começa pelo Enem: cinco competências de 0 a 200, total de 0 a 1000. | 27/12/2026 |
 | Texto de até 7 linhas não gasta a cota; no máximo 10 envios com falha por mês. | 27/12/2026 |
