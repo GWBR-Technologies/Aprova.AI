@@ -13,6 +13,7 @@ import type { CompleteMockExamPayload } from '@contracts/commands/complete-mock-
 import type { RecordRoutineProgressPayload } from '@contracts/commands/record-routine-progress.command.ts';
 import type { SaveStudySchedulePayload } from '@contracts/commands/save-study-schedule.command.ts';
 import type { UpdateStudyProfilePayload } from '@contracts/commands/update-study-profile.command.ts';
+import type { OptionId } from '@contracts/queries/get-exam-paper-questions.query.ts';
 import type { ExamId } from '@contracts/queries/get-study-profile.query.ts';
 import type { Weekday } from '@contracts/queries/get-study-schedule.query.ts';
 
@@ -24,12 +25,31 @@ export type StudyCommandHandlers = {
   saveStudySchedule: ReturnType<typeof makeSaveStudyScheduleHandler>;
 };
 
-// Questões e simulados: os campos de negócio ainda não foram definidos com o produto. Por ora só se exige um objeto JSON,
-// limitado pelo bodyLimit do servidor. Os esquemas ficam mais estritos quando os contratos crescerem.
-const productFields = z.record(z.string(), z.unknown());
+// Limites técnicos: o inteiro do Postgres e uma folga sobre a maior prova.
+const MAX_INT = 2_147_483_647;
+const MAX_ANSWERS = 300;
 
-const answerQuestionSchema = productFields satisfies z.ZodType<AnswerQuestionPayload>;
-const completeMockExamSchema = z.looseObject({ mockExamId: z.uuid() }) satisfies z.ZodType<CompleteMockExamPayload>;
+const optionSchema = z.enum(['A', 'B', 'C', 'D', 'E']) satisfies z.ZodType<OptionId>;
+
+const answerQuestionSchema = z.object({
+  questionId: z.uuid().toLowerCase(),
+  selectedOption: optionSchema,
+  answerKeyVersion: z.number().int().min(1).max(MAX_INT),
+}) satisfies z.ZodType<AnswerQuestionPayload>;
+
+const completeMockExamSchema = z
+  .object({
+    mockExamId: z.uuid(),
+    paperId: z.uuid(),
+    foreignLanguage: z.enum(['en', 'es']).nullable(),
+    startedAt: z.iso.datetime({ offset: true }),
+    finishedAt: z.iso.datetime({ offset: true }),
+    answers: z
+      .array(z.object({ questionId: z.uuid().toLowerCase(), selectedOption: optionSchema.nullable() }))
+      .max(MAX_ANSWERS)
+      .refine((answers) => new Set(answers.map((a) => a.questionId)).size === answers.length),
+  })
+  .refine((exam) => Date.parse(exam.finishedAt) >= Date.parse(exam.startedAt), { path: ['finishedAt'] }) satisfies z.ZodType<CompleteMockExamPayload>;
 
 const examSchema = z.enum(['enem', 'fuvest', 'unicamp', 'outros']) satisfies z.ZodType<ExamId>;
 const scoreGoal = z.number().int().min(0).max(1000).optional();

@@ -16,12 +16,14 @@ import { bullmqQueue } from '../infrastructure/queue/bullmq.queue.adapter.ts';
 import { createProducerConnection, createWorkerConnection } from '../infrastructure/queue/connections.ts';
 import { unconfiguredEssayImages } from '../infrastructure/storage/unconfigured.essay-image.adapter.ts';
 import { type AiPrices, aiCostUsd, makeEssayCorrectionProcessor } from '../workers/essay-correction/essay-correction.worker.ts';
+import { makeMockExamProcessor } from '../workers/mock-exam-processing/mock-exam-processing.worker.ts';
 import { makeNotificationsProcessor } from '../workers/notifications/notifications.worker.ts';
 import { makeProjectionsProcessor } from '../workers/projections/projections.worker.ts';
 import { intEnv, numberEnv, optionalEnv, requireEnv, requirePositiveInt } from './env.ts';
 import { onShutdown } from './shutdown.ts';
 
 const PROJECTIONS_CONCURRENCY = 5;
+const MOCK_EXAMS_CONCURRENCY = 5;
 // O Expo aceita 600 avisos por segundo por projeto; 100 eventos por segundo deixam folga para quem
 // tem mais de um aparelho. Valores iniciais a calibrar no teste de carga.
 const NOTIFICATIONS_CONCURRENCY = 5;
@@ -42,6 +44,7 @@ const uow = drizzleUnitOfWork(db);
 const now = () => new Date();
 
 queue.port.consume('projections', makeProjectionsProcessor({ uow, logger }), { concurrency: PROJECTIONS_CONCURRENCY });
+queue.port.consume('mock-exam-processing', makeMockExamProcessor({ uow, logger, now, newId: randomUUID }), { concurrency: MOCK_EXAMS_CONCURRENCY });
 
 /** Conta os avisos por resultado sem mudar o comportamento do adaptador. */
 function meteredPush(push: PushPort, m: Metrics): PushPort {
@@ -138,9 +141,6 @@ if (prompt) {
 } else {
   logger.warn({ promptVersion }, 'Prompt de correção não registrado: a fila essay-correction não será consumida');
 }
-
-// A fila mock-exam-processing só ganha consumidor quando as regras de simulado forem definidas
-// pelo produto; até lá os jobs aguardam nela.
 
 const metricsServer = startMetricsServer(
   intEnv('METRICS_PORT', 9464),
