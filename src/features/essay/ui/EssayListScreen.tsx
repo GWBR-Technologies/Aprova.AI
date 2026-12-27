@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router';
-import { ChevronRight, FileText } from 'lucide-react-native';
+import { ChevronRight, FileText, Plus } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -57,7 +57,7 @@ function List({ userId, onNewEssay, onOpenEssay, preview = false, onOpenResultPr
           title="Redação"
           icon={FileText}
           leading="none"
-          right={<Button size="sm" variant="accent" label="Nova" accessibilityLabel="Nova redação" onPress={onNewEssay} />}
+          right={<Button size="sm" variant="accent" icon={Plus} label="Nova" accessibilityLabel="Nova redação" onPress={onNewEssay} />}
         />
       }
     >

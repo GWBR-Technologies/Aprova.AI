@@ -34,7 +34,7 @@ function StudyPreview() {
           title={materiaAtual.nome}
           icon={Book}
           leading="none"
-          right={<Chip label="ENEM" color={Vestibulares.enem.color} background={Colors.primaryTint} />}
+          right={<Chip centered label="ENEM" color={Vestibulares.enem.color} background={Colors.primaryTint} />}
         />
       }>
       <View style={styles.tabs} accessibilityRole="tablist">
