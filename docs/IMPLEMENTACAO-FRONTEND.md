@@ -641,7 +641,7 @@ Ao receber `401`, o cliente faz **uma única** renovação compartilhada (as dem
 
 ### 9.4 Exclusão de conta e LGPD
 
-A tela de conta precisará oferecer sair, e a política de exclusão de dados (§14 da arquitetura) ainda está em aberto: nenhum fluxo de exclusão é implementado sem essa decisão. O fornecimento do termo de privacidade e do consentimento para enviar o texto da redação à IA também depende do produto.
+A tela de conta oferece sair e excluir a conta. A exclusão foi aprovada em 27/12/2026: `request-account-deletion` vai direto ao servidor, fora do outbox, e só com conexão; sem resposta, o app reenvia o mesmo comando. Depois do `202` ele descarta a fila do aluno, esquece a conta Google lembrada pelo SDK, apaga a sessão sem chamar o logout e volta à entrada. Quem entrou com a Apple refaz o login na confirmação, para o servidor poder revogar o acesso, e recebe a orientação de retirá-lo à mão. O login de uma conta ainda em exclusão responde `409`, e a tela mostra a mensagem do servidor. O termo de privacidade e o texto do consentimento da IA ainda dependem do produto.
 
 ## 10. Telas e fluxos por contexto
 
@@ -885,8 +885,8 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | Texto do aceite do uso de IA (versão `provisorio-1`) | Produto e jurídico | A tela mostra um texto marcado como provisório. O que acontece com o que já foi corrigido depois de uma revogação é decisão de retenção, em aberto |
 | Limites de 4 páginas e 8 MiB, e o formato de `url` e `fields` | Produto e Back-End | O app repete os limites do servidor; o formato fica isolado em `core/api/upload.ts` |
 | Imagens da proposta | Back-End | Não há rota para baixar o arquivo: o app mostra a descrição publicada e o endereço da prova |
-| `expo-file-system` | Aprovação | Sem ela as fotos ficam no cache e não são apagadas pelo app |
-| Exclusão de conta (`request-account-deletion`) | Back-End | A tela explica o que se perde; o botão de excluir fica desabilitado até existir o contrato. É exigência das lojas antes de publicar |
+| `expo-file-system` | Aprovação | Sem ela as fotos ficam no cache e não são apagadas pelo app, nem na exclusão da conta |
+| Código do servidor de `request-account-deletion` e chave da Apple | Back-End e DevOps | O app já pede a exclusão; até o servidor tê-la, o pedido é recusado e a conta fica como está. Sem a chave, o acesso pela Apple não é revogado sozinho. É exigência das lojas antes de publicar |
 | Aprovação de P1 e P9 | Produto | Sem Sentry |
 | Campos de `AnswerQuestion` e `CompleteMockExam`; formato de `GetPerformanceSummary`, `GetMockExamHistory` e `GetMockExamResult`; limites de texto; regras de lembrete, XP e conquistas | Produto | As telas de questões, simulados, desempenho e conquistas existem só em desenvolvimento |
 | Logo final | Design | O monograma usa a cursiva do sistema |
