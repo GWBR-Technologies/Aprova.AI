@@ -77,7 +77,8 @@ Os scripts existentes são `npm run start`, `npm run android`, `npm run ios`, `n
 - Não leia, imprima, altere ou versione segredos, credenciais, `.env` ou `.npmrc`. O `.gitignore` atual cobre `.env*.local`, não `.env`.
 - Não adicione, atualize, remova ou substitua dependências sem aprovação explícita.
 - Não faça commit, push, publicação ou release sem autorização explícita.
-- Mensagens de commit seguem o padrão do histórico, `(tipo): Frase no passado`, como em `(docs): Adicionado README.md completo e estruturado desta fase inicial`. Não mencione assistentes de IA nem `Co-Authored-By` em commits ou descrições de PR. Um commit por assunto.
+- Exceção para o Claude: ao invocar uma skill de papel de `.claude/skills/` (`/backend`, `/frontend`, `/devops`, `/qa`, `/arquiteto` ou `/estagiario`), o commit, o envio da própria branch e a abertura de PR para `development` fazem parte do trabalho da skill, seguindo as CONSTRAINTS dela. Cada commit e cada push continua passando pela confirmação pedida em `.claude/settings.json`. Deploy, push em `master` e push forçado continuam proibidos.
+- Mensagens de commit seguem o padrão do histórico, `(tipo): Frase no passado`, como em `(docs): Adicionado README.md completo e estruturado desta fase inicial`. Não mencione assistentes de IA nem `Co-Authored-By` em commits ou descrições de PR. Um commit por assunto. Nas skills de papel valem o formato e o agrupamento de commits definidos na própria skill.
 - Não use exclusão recursiva, `git clean` ou `git reset --hard`.
 - Solicite direção antes de mudanças que definam dados de estudo, ações irreversíveis, permissões, segurança, dados pessoais ou o contrato com a IA.
 
