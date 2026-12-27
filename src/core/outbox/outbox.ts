@@ -1,6 +1,6 @@
 import type { CommandAccepted, CommandEnvelope } from '@contracts/commands/command-envelope';
 
-import { ApiRequestError } from '../api/errors';
+import { ApiRequestError, DeliveryRefused } from '../api/errors';
 
 export type OutboxState = 'queued-locally' | 'sending' | 'received' | 'failed';
 
@@ -55,6 +55,14 @@ const RECEIVED_RETENTION_MS = 7 * 24 * 60 * 60_000;
 const SILENT_ROUTE = 'register-push-token';
 /** A recusa de uma redação fica na lista até o aluno ver; as demais recusas não têm o que ele fazer. */
 const KEPT_FAILURE_ROUTE = 'submit-essay';
+
+type Lane = 'essay' | 'general';
+/**
+ * Cada fila sai em ordem, e uma fila parada não segura a outra: o envio de fotos pode ficar
+ * indisponível por muito tempo. O aceite do uso de IA anda junto da redação, porque precisa chegar antes.
+ */
+const ESSAY_ROUTES = new Set(['record-consent', KEPT_FAILURE_ROUTE]);
+const laneOf = (route: string): Lane => (ESSAY_ROUTES.has(route) ? 'essay' : 'general');
 
 /** `min(2^attempts × 2 s, 5 min)` mais até 20% de sorteio, para não sincronizar aparelhos. */
 export function backoffDelayMs(attempts: number, random: () => number = Math.random): number {
@@ -172,10 +180,16 @@ export function createOutbox(config: OutboxConfig) {
       [userId],
     );
 
+    const waiting = new Set<Lane>();
     for (const raw of queued) {
       const row = toRow(raw);
-      // FIFO estrito: um comando que ainda aguarda o atraso bloqueia os mais novos.
-      if (row.nextAttemptAt > now()) break;
+      const lane = laneOf(row.route);
+      // FIFO estrito na fila: um comando que ainda aguarda o atraso bloqueia os mais novos dela.
+      if (waiting.has(lane)) continue;
+      if (row.nextAttemptAt > now()) {
+        waiting.add(lane);
+        continue;
+      }
       if (row.body === null) continue;
       // Se o aluno descartou o comando depois da seleção, a linha não existe mais: não envia.
       if (!(await setState(row.commandId, { state: 'sending' }, 'queued-locally'))) continue;
@@ -184,6 +198,10 @@ export function createOutbox(config: OutboxConfig) {
         // O texto só é necessário até o servidor confirmar; depois disso é apagado (§6.3).
         await setState(row.commandId, { state: 'received', clearBody: true, lastErrorCode: null });
       } catch (error) {
+        if (error instanceof DeliveryRefused) {
+          await setState(row.commandId, { state: 'failed', lastErrorCode: error.code });
+          continue;
+        }
         const failure = error instanceof ApiRequestError ? error : null;
         // Um 401 aqui significa que a renovação do token falhou ou a sessão terminou: não é rejeição
         // do comando. Ele fica na fila, intacto, até o mesmo usuário voltar a entrar (§9.3).
@@ -194,7 +212,7 @@ export function createOutbox(config: OutboxConfig) {
           });
           continue;
         }
-        // Erro de rede, 408, 429 ou 5xx: volta para a fila e interrompe a rodada para não reordenar.
+        // Erro de rede, 408, 429 ou 5xx: volta para a fila e para esta fila, para não reordenar.
         const delay = Math.max(backoffDelayMs(row.attempts, random), failure?.retryAfterMs ?? 0);
         await setState(row.commandId, {
           state: 'queued-locally',
@@ -202,7 +220,7 @@ export function createOutbox(config: OutboxConfig) {
           nextAttemptAt: now() + delay,
           lastErrorCode: failure?.apiError?.code ?? (failure?.status ? `HTTP_${failure.status}` : 'NETWORK'),
         });
-        break;
+        waiting.add(lane);
       }
     }
   }
@@ -212,16 +230,22 @@ export function createOutbox(config: OutboxConfig) {
       clearTimer(timer);
       timer = null;
     }
-    const next = await db.getFirstAsync<{ at: number | null }>(
-      "SELECT MIN(next_attempt_at) AS at FROM outbox WHERE user_id = ? AND state = 'queued-locally'",
+    const queued = await db.getAllAsync<Pick<RawRow, 'route' | 'next_attempt_at'>>(
+      "SELECT route, next_attempt_at FROM outbox WHERE user_id = ? AND state = 'queued-locally' ORDER BY created_at, command_id",
       [userId],
     );
-    if (next?.at == null) return;
+    // Só o primeiro de cada fila pode sair: acordar pelo horário de quem vem atrás repetiria sem parar.
+    const heads = new Map<Lane, number>();
+    for (const row of queued) {
+      const lane = laneOf(row.route);
+      if (!heads.has(lane)) heads.set(lane, row.next_attempt_at);
+    }
+    if (heads.size === 0) return;
     timerUserId = userId;
     timer = setTimer(() => {
       timer = null;
       void flush(timerUserId ?? userId);
-    }, Math.max(0, next.at - now()));
+    }, Math.max(0, Math.min(...heads.values()) - now()));
   }
 
   async function drain() {

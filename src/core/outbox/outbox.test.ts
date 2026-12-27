@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { CommandAccepted, CommandEnvelope } from '@contracts/commands/command-envelope';
 
 import { backoffDelayMs, createOutbox, OUTBOX_SCHEMA, type OutboxDb, type OutboxState } from './outbox';
-import { ApiRequestError } from '../api/errors';
+import { ApiRequestError, DeliveryRefused } from '../api/errors';
 
 function sqliteDb(): OutboxDb & { raw: DatabaseSync } {
   const raw = new DatabaseSync(':memory:');
@@ -131,6 +131,50 @@ describe('createOutbox', () => {
     expect(stateOf(db, 'c1')?.next_attempt_at).toBe(now() + 2000);
     expect(stateOf(db, 'c2')).toMatchObject({ state: 'queued-locally', attempts: 0 });
     expect(setTimer).toHaveBeenLastCalledWith(expect.any(Function), expect.any(Number));
+  });
+
+  it('um envio de redação parado não segura os comandos da outra fila', async () => {
+    const calls: string[] = [];
+    const { outbox, db, advance } = setup(async (route, command) => {
+      calls.push(command.commandId);
+      if (route === 'submit-essay') throw new ApiRequestError({ kind: 'http', status: 503 });
+      return accepted(command.commandId);
+    });
+    await outbox.enqueue({ userId: 'u1', route: 'submit-essay', command: envelope('e1') });
+    await outbox.flush('u1');
+    advance(1);
+    await outbox.enqueue({ userId: 'u1', route: 'record-focus-session', command: envelope('f1') });
+    await outbox.enqueue({ userId: 'u1', route: 'record-consent', command: envelope('a1') });
+    await outbox.flush('u1');
+
+    expect(calls).toEqual(['e1', 'f1']);
+    expect(stateOf(db, 'f1')).toMatchObject({ state: 'received' });
+    // O aceite anda na fila da redação: sai na ordem dela.
+    expect(stateOf(db, 'a1')).toMatchObject({ state: 'queued-locally', attempts: 0 });
+  });
+
+  it('agenda o próximo envio pelo primeiro de cada fila, sem repetir em seguida', async () => {
+    const { outbox, advance, setTimer } = setup(async () => {
+      throw new ApiRequestError({ kind: 'network' });
+    });
+    await outbox.enqueue({ userId: 'u1', route: 'r', command: envelope('c1') });
+    await outbox.flush('u1');
+    advance(1);
+    await outbox.enqueue({ userId: 'u1', route: 'r', command: envelope('c2') });
+    await outbox.flush('u1');
+
+    expect(setTimer).toHaveBeenLastCalledWith(expect.any(Function), 1999);
+  });
+
+  it('marca como failed, sem repetir, o envio que o app desistiu de fazer', async () => {
+    const { outbox, db } = setup(async () => {
+      throw new DeliveryRefused('PHOTO_MISSING');
+    });
+    await outbox.enqueue({ userId: 'u1', route: 'submit-essay', command: envelope('c1') });
+    await outbox.flush('u1');
+
+    expect(stateOf(db, 'c1')).toMatchObject({ state: 'failed', last_error_code: 'PHOTO_MISSING' });
+    expect(stateOf(db, 'c1')?.body).not.toBeNull();
   });
 
   it('respeita a ordem de criação e só envia o que já venceu', async () => {
@@ -326,9 +370,9 @@ describe('createOutbox', () => {
     let gate: (() => void) | null = null;
     const slowDb: OutboxDb = {
       ...db,
-      getFirstAsync: async <T,>(sql: string, params: (string | number | null)[]) => {
-        const result = await db.getFirstAsync<T>(sql, params);
-        if (sql.includes('MIN(next_attempt_at)') && gate === null) {
+      getAllAsync: async <T,>(sql: string, params: (string | number | null)[]) => {
+        const result = await db.getAllAsync<T>(sql, params);
+        if (sql.startsWith('SELECT route, next_attempt_at') && gate === null) {
           // Segura a primeira consulta de agendamento até um novo comando ser gravado.
           await new Promise<void>((resolve) => (gate = resolve));
         }
