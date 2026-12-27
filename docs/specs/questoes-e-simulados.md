@@ -31,6 +31,21 @@ A decisão sobre a origem não resolve o direito de usar. Pela [Lei 9.610/1998](
 
 Regra proposta: cada questão e cada tema guarda origem e `licenseStatus` (`pending`, `cleared` ou `denied`), e **só `cleared` é publicado**. Um pedido de remoção é atendido retirando o conteúdo, sem apagar as respostas dos alunos.
 
+### 3.1 O que os cadernos do Enem mostram
+
+Conferidos os cadernos e gabaritos de 2022 a 2026, uma cor de caderno por dia e por ano, em 27/12/2026.
+
+| Ponto | O que aparece |
+| --- | --- |
+| Regra de reprodução | O texto extraído dos 20 arquivos não traz aviso de direitos autorais, licença nem regra de reprodução. Avisos que existam só como imagem não foram conferidos. |
+| Fontes de terceiros | Cada caderno do 1º dia cita de 46 a 59 endereços ("Disponível em"), e o do 2º dia, de 13 a 21. São menções, e não questões, e não incluem fontes impressas. |
+| Duração | 5h30 no 1º dia e 5h no 2º. |
+| Língua estrangeira | As questões 1 a 5 têm uma versão em inglês e outra em espanhol. |
+| Questões anuladas | Sete, todas no 2º dia: uma em 2022, 2023, 2024 e 2026, e três em 2025. |
+| Cor do caderno | Cada gabarito vale para uma cor. A carga deve registrar a cor usada e importar o gabarito da mesma cor. |
+
+Como muitas questões dependem de material de terceiros, publicar só o que estiver liberado (§7, decisão 2) tende a deixar provas incompletas, sobretudo as do 1º dia. Prova incompleta serve ao treino, mas não é oferecida como simulado (§4.4). É uma inferência: a contagem por questão só sai da revisão item a item.
+
 ## 4. Modelo (SDD)
 
 ### 4.1 Prova, questão e gabarito
