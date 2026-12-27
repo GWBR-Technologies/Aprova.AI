@@ -15,7 +15,6 @@ import { drizzleUnitOfWork } from '../infrastructure/persistence/unit-of-work.ts
 import { expoPush } from '../infrastructure/push/expo.push.adapter.ts';
 import { bullmqQueue } from '../infrastructure/queue/bullmq.queue.adapter.ts';
 import { createProducerConnection, createWorkerConnection } from '../infrastructure/queue/connections.ts';
-import { unconfiguredEssayImages } from '../infrastructure/storage/unconfigured.essay-image.adapter.ts';
 import { makeAccountDeletionProcessor } from '../workers/account-deletion/account-deletion.worker.ts';
 import { type AiPrices, aiCostUsd, makeEssayCorrectionProcessor } from '../workers/essay-correction/essay-correction.worker.ts';
 import { makeMockExamProcessor } from '../workers/mock-exam-processing/mock-exam-processing.worker.ts';
@@ -23,6 +22,7 @@ import { makeNotificationsProcessor } from '../workers/notifications/notificatio
 import { makeProjectionsProcessor } from '../workers/projections/projections.worker.ts';
 import { intEnv, numberEnv, optionalEnv, requireEnv, requirePositiveInt } from './env.ts';
 import { onShutdown } from './shutdown.ts';
+import { essayImagesFromEnv, storageClientFromEnv } from './storage.ts';
 
 const PROJECTIONS_CONCURRENCY = 5;
 const MOCK_EXAMS_CONCURRENCY = 5;
@@ -45,7 +45,7 @@ const producer = createProducerConnection(redisUrl, logger);
 const queue = bullmqQueue({ producer, createWorkerConnection: () => createWorkerConnection(redisUrl, logger), logger });
 const uow = drizzleUnitOfWork(db);
 const now = () => new Date();
-const images = unconfiguredEssayImages();
+const images = essayImagesFromEnv(storageClientFromEnv(), logger);
 
 queue.port.consume('projections', makeProjectionsProcessor({ uow, logger }), { concurrency: PROJECTIONS_CONCURRENCY });
 queue.port.consume('mock-exam-processing', makeMockExamProcessor({ uow, logger, now, newId: randomUUID }), { concurrency: MOCK_EXAMS_CONCURRENCY });
