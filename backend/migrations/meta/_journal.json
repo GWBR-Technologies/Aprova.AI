@@ -29,6 +29,13 @@
       "when": 1798393783927,
       "tag": "0003_study_profile_schedule_focus",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798401143561,
+      "tag": "0004_content_collection",
+      "breakpoints": true
     }
   ]
 }
