@@ -1013,6 +1013,7 @@ Todo passo pode ser repetido. Só a primeira falha final vai para a `dead-letter
 - **Redação na fila.** A partir do pedido, nenhuma redação da conta é enviada à IA: o Worker de correção trata a conta em exclusão como autorização retirada (§7.6). Uma chamada já em andamento termina sem gravar nada do aluno, e o custo dela é gravado sem vínculo.
 - **Projeção atrasada.** `AccountDeleted` faz o projetor apagar de novo as projeções, porque uma tarefa atrasada pode ter regravado uma linha.
 - **Apple.** Enquanto não há a chave da Apple, `unconfiguredAccessRevocation` descarta o código, e o aluno revoga o acesso à mão (TN3194).
+- **Ao ligar a chave da Apple, mude o ponto da troca do código.** Ele vale uma vez e por poucos minutos, e com a fila atrasada venceria antes de o Worker usá-lo. Troque-o na API, durante o pedido, ou guarde o token desde o cadastro, como a TN3194 recomenda.
 - **Fotos.** Sem armazenamento, `unconfiguredEssayImages` não falha em `removeAllOf`, porque nenhuma foto foi enviada. O adaptador real precisa falhar se sobrar alguma foto e, com a configuração ausente, impedir a partida do processo, em vez de cair no provisório. Uma foto enviada com uma autorização emitida até 10 minutos antes do pedido pode chegar depois do apagamento: só a regra de ciclo de vida do armazenamento a remove.
 - **Tabela nova com dados do aluno:** inclua-a em `write.erase_account` por uma migração que substitua a função. Se ela estiver em `read`, inclua-a em `eraseReadModels`. O teste de integração falha se uma tabela com `user_id` ficar de fora.
 
