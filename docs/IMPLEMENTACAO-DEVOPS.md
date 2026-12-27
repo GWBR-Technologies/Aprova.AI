@@ -839,7 +839,7 @@ O fluxo `.github/workflows/mobile-build.yml` enfileira builds manualmente ou ao 
 
 ### 12.3 Lojas
 
-As contas existem (D12). Pontos que dependem do produto e bloqueiam a publicação: `bundleIdentifier` e `package` (permanentes), política de privacidade em URL pública (pode ficar no domínio, em `https://<seu-domínio>/privacidade`, fora desta documentação), formulário de segurança de dados e rótulos de privacidade (incluindo envio do texto da redação ao provedor de IA), conta de teste para a revisão e os requisitos de teste fechado do Google Play para contas novas †. Use TestFlight e teste interno do Google Play antes da produção.
+As contas existem (D12). O identificador do app é `com.gwbrtechnologies.aprovaai` (`bundleIdentifier` e `package`, permanentes depois da publicação). Pontos que dependem do produto e bloqueiam a publicação: política de privacidade em URL pública (pode ficar no domínio, em `https://<seu-domínio>/privacidade`, fora desta documentação), formulário de segurança de dados e rótulos de privacidade (incluindo envio do texto da redação ao provedor de IA), conta de teste para a revisão e os requisitos de teste fechado do Google Play para contas novas †. Use TestFlight e teste interno do Google Play antes da produção.
 
 ### 12.4 Atualizações OTA (opcional)
 
@@ -1051,7 +1051,7 @@ Os marcos `F#` e `B#` referem-se aos guias do Front-End e do Back-End.
 | Destino externo gratuito dos backups | Equipe de DevOps | D6 |
 | Confirmação da isenção de ociosidade em conta Pay As You Go | Equipe, com o suporte da Oracle | Avaliação de risco (§4.3) |
 | Preço de Workers e Key Value configurável no Render | Equipe, na consulta ao provedor | Migração (§16) |
-| `bundleIdentifier`, `package`, política de privacidade e conta de teste das lojas | Produto | D7 |
+| Política de privacidade e conta de teste das lojas | Produto | D7 |
 | Fonte, preço e comissões do Premium; LGPD | Produto e jurídico | Go-live |
 
 ## 21. Estado da implementação e desvios
@@ -1069,7 +1069,7 @@ Atualizado em 27/12/2026. A camada de DevOps foi implementada no repositório; e
 | D4 | `backend-image.yml`, `promote-production.yml` e `deploy.sh` | `actionlint` sem erros; decisão do `deploy.sh` testada com stubs de `docker` (primeira subida, nada a fazer, imagem nova, API que não fica saudável) | Ambiente `production` com revisores, variável `API_BASE_URL`, visibilidade do pacote no GHCR; medição de deploy e rollback |
 | D5 | `infra/observability/` (Alloy, `alerts.yml`, painel) e exportadores no Compose | Em 27/12/2026: `alloy validate` (1.21.3) e `promtool check rules` sem erros; métricas e logs chegaram a um Prometheus e a um Loki locais; **não testado no Grafana Cloud** | Conta e token do Grafana Cloud; verificações do Synthetic Monitoring; carregar `alerts.yml` e importar o painel; definir `AI_MONTHLY_BUDGET_USD` (sem ele o alerta de custo não dispara) |
 | D6 | `backup.sh`, `restore-drill.sh`, `restore-roles.sql` e temporizador | Em 27/12/2026, contra a pilha local e com chave `age` descartável: backup cifrado; restauração com conteúdo idêntico (15 tabelas, contagem e `md5`); simulado em 3 s (base de teste, arquivo de 36 KB); chave errada falha; cópia externa por `rclone` para um destino local, com sucesso e com falha; R3 ensaiado na própria pilha e num segundo projeto com banco vazio (o trecho por SSH não foi testado) | Escolher e testar o destino externo; gerar o par de chaves real; medir a duração com volume real; temporizador numa VM |
-| D7 | `eas.json` e `mobile-build.yml` | `actionlint` e JSON válidos | `bundleIdentifier`, `package` e `projectId` em `app.json` (produto e F8); `EXPO_TOKEN`; variável `EXPO_PUBLIC_API_URL` no EAS; credenciais de loja e Firebase |
+| D7 | `eas.json` e `mobile-build.yml` | `actionlint` e JSON válidos | `com.gwbrtechnologies.aprovaai` como `bundleIdentifier` e `package`, e o `projectId`, em `app.json` (F8); `EXPO_TOKEN`; variável `EXPO_PUBLIC_API_URL` no EAS; credenciais de loja e Firebase |
 
 ### 21.2 Desvios do guia
 
@@ -1103,7 +1103,7 @@ Este capítulo reúne o que **só o responsável pelo projeto** consegue fazer, 
 
 | # | Passo | O que libera | Depende de |
 | --- | --- | --- | --- |
-| 1 | Escolher `bundleIdentifier` e `package` | Login, push e builds | — |
+| 1 | Escolher `bundleIdentifier` e `package` (**feito**) | Login, push e builds | — |
 | 2 | GitHub: levar `development` para `master`, proteger os ramos e criar os ambientes | CI obrigatório, imagem do backend, promoção | — |
 | 3 | Identificadores de login no Google e na Apple | A API sobe e o login funciona | 1 |
 | 4 | Oracle: conta, rede e VM | Servidor | — |
@@ -1116,7 +1116,7 @@ Este capítulo reúne o que **só o responsável pelo projeto** consegue fazer, 
 
 ### 22.2 Identificadores do app (passo 1)
 
-Escolha **uma vez** o identificador do app, no formato de domínio invertido, por exemplo `br.com.<sua-empresa>.aprovaai`. Use o mesmo valor como `bundleIdentifier` (iOS) e `package` (Android). Depois de publicado nas lojas ele não muda. Avise a equipe: quem cuida do app grava o valor no `app.json`, junto com `ios.usesAppleSignIn` e o plugin de login do Google, que ainda não estão lá.
+**Escolhido em 27/12/2026:** `com.gwbrtechnologies.aprovaai`, o mesmo valor para `bundleIdentifier` (iOS) e `package` (Android). Depois de publicado nas lojas ele não muda. Quem cuida do app grava o valor no `app.json`, junto com `ios.usesAppleSignIn`. O plugin de login do Google só entra depois que o cliente iOS do passo 3 existir, porque precisa do identificador invertido dele: confira se os três estão lá antes do primeiro build.
 
 ### 22.3 GitHub (passo 2)
 
@@ -1133,17 +1133,17 @@ Ambientes com revisores e restrição de ramo, proteção de ramos e Actions sã
 
 ### 22.4 Identificadores de login (passo 3)
 
-A API **não sobe** sem `GOOGLE_CLIENT_IDS` e `APPLE_CLIENT_ID`.
+A API **não sobe** sem `GOOGLE_CLIENT_IDS` e `APPLE_CLIENT_ID`. O segundo já vem preenchido em `common.env`.
 
 **Google** (Google Cloud Console → *Google Auth Platform*):
 
 1. Criar um projeto; preencher a marca (nome, e-mail de suporte) e o público **externo**.
 2. Publicar como **In production**. Em *Testing* só entram até 100 pessoas cadastradas. Peça apenas os escopos básicos (`openid`, e-mail, perfil); nome e logotipo na tela de consentimento podem exigir verificação.
 3. Criar o cliente **Web**. O identificador dele vai em `GOOGLE_CLIENT_IDS` (servidor) e em `EXPO_PUBLIC_GOOGLE_CLIENT_ID` (app). O *client secret* desse cliente não é usado: não copie para lugar nenhum.
-4. Criar o cliente **Android** com o `package` e a impressão **SHA-1** da chave que assina o build (a do EAS aparece em `eas credentials`, depois do passo 9). Após o primeiro envio ao Google Play, crie **outro** cliente Android com a SHA-1 da assinatura do Play (*Versão → Configuração → Integridade do app*).
-5. Criar o cliente **iOS** com o `bundleIdentifier`. O identificador invertido (`com.googleusercontent.apps.<id>`) vai no plugin de login do `app.json` (`iosUrlScheme`). Se o primeiro login no iPhone for recusado por audiência, acrescente o identificador iOS em `GOOGLE_CLIENT_IDS`, separado por vírgula.
+4. Criar o cliente **Android** com o `package` `com.gwbrtechnologies.aprovaai` e a impressão **SHA-1** da chave que assina o build (a do EAS aparece em `eas credentials`, depois do passo 9). Após o primeiro envio ao Google Play, crie **outro** cliente Android com a SHA-1 da assinatura do Play (*Versão → Configuração → Integridade do app*).
+5. Criar o cliente **iOS** com o `bundleIdentifier` `com.gwbrtechnologies.aprovaai`. O identificador invertido (`com.googleusercontent.apps.<id>`) vai no plugin de login do `app.json` (`iosUrlScheme`). Se o primeiro login no iPhone for recusado por audiência, acrescente o identificador iOS em `GOOGLE_CLIENT_IDS`, separado por vírgula.
 
-**Apple** (developer.apple.com → *Certificates, Identifiers & Profiles → Identifiers*): criar o App ID com o `bundleIdentifier` e ligar **Sign in with Apple** e **Push Notifications**. `APPLE_CLIENT_ID` é o próprio `bundleIdentifier`. O app usa só o login nativo do iOS, então não precisa de *Services ID* nem de chave `.p8` de login.
+**Apple** (developer.apple.com → *Certificates, Identifiers & Profiles → Identifiers*): criar o App ID `com.gwbrtechnologies.aprovaai` e ligar **Sign in with Apple** e **Push Notifications**. `APPLE_CLIENT_ID` é o próprio `bundleIdentifier`. O app usa só o login nativo do iOS, então não precisa de *Services ID* nem de chave `.p8` de login.
 
 Esses identificadores são públicos.
 
@@ -1206,7 +1206,7 @@ Por fim: rodar o `bootstrap-host.sh` de novo, promover a primeira imagem (*Actio
 1. Criar a conta (ou organização) no Expo e rodar `eas init`; o `projectId` gerado é público e entra no `app.json`.
 2. Criar um *access token* e gravá-lo como `EXPO_TOKEN` no ambiente `mobile` do GitHub. É **segredo**.
 3. Criar as variáveis do EAS, por ambiente (`eas env:create`): `EXPO_PUBLIC_API_URL` e `EXPO_PUBLIC_GOOGLE_CLIENT_ID`. São públicas: tudo que começa com `EXPO_PUBLIC_` vai dentro do app.
-4. **Android (push):** criar o projeto no Firebase, adicionar o app com o `package` e baixar o `google-services.json`. O `.gitignore` do projeto o ignora; quem cuida do app decide como entregá-lo ao build. Gerar a chave da conta de serviço (**segredo**) e carregá-la só no EAS (`eas credentials`, chave FCM V1).
+4. **Android (push):** criar o projeto no Firebase, adicionar o app com o `package` `com.gwbrtechnologies.aprovaai` e baixar o `google-services.json`. O `.gitignore` do projeto o ignora; quem cuida do app decide como entregá-lo ao build. Gerar a chave da conta de serviço (**segredo**) e carregá-la só no EAS (`eas credentials`, chave FCM V1).
 5. **iOS (push):** no primeiro build, deixe o EAS criar e guardar a chave do APNs. Exige a conta paga da Apple, que já existe.
 6. **Lojas:** política de privacidade em URL pública e conta de teste para a revisão. Se a conta do Google Play for **pessoal** e criada depois de 13/11/2023, a produção só é liberada após teste fechado com pelo menos 12 pessoas por 14 dias seguidos.
 
