@@ -81,8 +81,9 @@ export type EssayUploadTicket = {
 Regras do servidor:
 
 - A chave do objeto é montada pelo servidor, com o `userId` do token: `essays/{userId}/{essayId}/{page}`. O app nunca informa nem recebe a chave.
-- A política assinada fixa a chave exata, `Content-Type: image/jpeg`, o intervalo de tamanho e a validade de 10 minutos.
-- Recusa com `PREMIUM_REQUIRED` ou `ESSAY_QUOTA_EXCEEDED` antes de assinar, para o aluno não enviar fotos que não poderão ser corrigidas. Isso não reserva cota.
+- A política assinada fixa a chave exata, `Content-Type: image/jpeg`, o tamanho exato informado em `sizeBytes` e a validade de 10 minutos.
+- A autorização continua valendo depois do `202`, então o próprio aluno ainda pode trocar uma página, por outra do mesmo tamanho, até o Worker lê-la. A brecha é aceita: só alcança a foto dele, não muda tema nem cota, e a transcrição mostra o que foi lido.
+- Recusa com `PREMIUM_REQUIRED`, `ESSAY_QUOTA_EXCEEDED` ou, quando o consentimento existir, `CONSENT_REQUIRED` antes de assinar, para o aluno não enviar fotos que não poderão ser corrigidas. Isso não reserva cota.
 - Recusa com `VALIDATION_FAILED` se o `essayId` já foi submetido, para as páginas não mudarem depois do envio.
 
 ### 3.3 Comando `SubmitEssay`
@@ -100,8 +101,9 @@ O campo `text` deixa de existir. É uma mudança incompatível: como não há se
 Ordem no handler:
 
 1. Se o `commandId` já foi aceito com o mesmo payload, devolve o mesmo `202` sem olhar o armazenamento (as imagens podem já ter sido apagadas).
-2. Confere, fora de transação, se cada página existe e respeita o tamanho. Faltando alguma, responde `ESSAY_PAGES_MISSING` com `details.missingPages`. Com o armazenamento fora do ar, responde `503` e o outbox tenta de novo.
-3. Numa única transação: confere o tema, o plano e o consentimento, reserva a cota, grava a redação com `themeId`, a versão do tema e `pageCount`, e grava `EssaySubmitted` no outbox.
+2. Confere o plano, o consentimento, a cota e o limite diário antes de olhar o armazenamento. Sem isso, quem não é Premium, e por isso não enviou página nenhuma, receberia `ESSAY_PAGES_MISSING`.
+3. Confere, fora de transação, se cada página existe e respeita o tamanho. Faltando alguma, responde `ESSAY_PAGES_MISSING` (`409`) com `details.missingPages`. Com o armazenamento fora do ar, responde `503` e o outbox tenta de novo.
+4. Numa única transação: confere o tema, repete as conferências do passo 2, reserva a cota, grava a redação com `themeId`, a versão do tema e `pageCount`, e grava `EssaySubmitted` no outbox.
 
 O evento `EssaySubmitted` não muda: continua levando só identificadores.
 
@@ -117,7 +119,7 @@ Todos são limites técnicos, configuráveis no servidor, e não regras de prova
 | `ESSAY_TRANSCRIPT_MAX_CHARS` | 10.000 | Substitui `ESSAY_MAX_CHARS`. Folga de cerca de três vezes sobre uma redação longa de uma página. |
 | `ESSAY_DAILY_SUBMISSIONS` | 10 | Freio contra envios repetidos que falham e devolvem a cota, mas custam uma chamada de IA. |
 
-O app confere páginas e tamanho antes de enfileirar e explica o limite ao aluno.
+O limite diário vale para as últimas 24 horas. Acima dele, a resposta é `RATE_LIMITED` com `details.dailyLimit`, o que a separa do limite de requisições. O app confere páginas e tamanho antes de enfileirar e explica o limite ao aluno.
 
 ### 3.5 Idempotência
 
@@ -149,7 +151,14 @@ type Transcription = {
 ```
 
 3. Valida a saída e guarda o texto. Depois chama `AiPort.correctEssay` com a transcrição e o tema.
-4. Grava o resultado, publica `EssayCorrected` e apaga as imagens.
+4. Grava o resultado, publica `EssayCorrected` e apaga as imagens. Se o evento for entregue de novo e a redação já estiver em um estado final, o Worker não processa nada, mas repete a exclusão, que não tem efeito se as imagens já não existem. Isso cobre a queda entre gravar o resultado e apagar.
+
+Falhas:
+
+- Foto ilegível ou sem texto (`IMAGE_UNREADABLE`, `NO_ESSAY_TEXT`) publica `EssayCorrectionFailed`, mas **não** vai para a `dead-letter`: ela dispara alerta de operação, e aqui o aluno resolve com outra foto. É uma exceção à regra de falha permanente do §6 da arquitetura.
+- Arquivo que não é JPEG encerra com `IMAGE_UNREADABLE`.
+- Página que sumiu do armazenamento encerra com `PROCESSING_FAILED`.
+- Transcrição acima de `ESSAY_TRANSCRIPT_MAX_CHARS` conta como saída inválida da IA.
 
 Regras da transcrição:
 
@@ -170,12 +179,12 @@ O modelo `gpt-6.1-terra` aceita imagem como entrada ([documentação](https://de
 
 ```ts
 type EssayViewAdditions = {
-  themeId: string;
+  themeId: string | null; // null só em redações anteriores à foto
   transcript: string | null; // preenchida quando concluída
 };
 ```
 
-O aluno vê a transcrição junto da correção, para conferir se o texto foi lido certo. Ele não pode editá-la antes da correção, porque isso reintroduziria a redação digitada.
+A coluna do tema nasce opcional, porque a regra do guia é expandir e depois contrair. O aluno vê a transcrição junto da correção, para conferir se o texto foi lido certo. Ele não pode editá-la antes da correção, porque isso reintroduziria a redação digitada.
 
 ### 3.9 Erros
 
@@ -183,9 +192,9 @@ O aluno vê a transcrição junto da correção, para conferir se o texto foi li
 | --- | --- | --- | --- |
 | Envio de página e `SubmitEssay` | `PREMIUM_REQUIRED`, `ESSAY_QUOTA_EXCEEDED` | Não | Mensagens atuais; mantém as fotos. |
 | Envio de página e `SubmitEssay` | `VALIDATION_FAILED` | Não | Mensagem de limite ou de envio já feito. |
-| `SubmitEssay` | `ESSAY_PAGES_MISSING` | Sim | Reenvia as páginas indicadas e envia um comando novo. |
-| `SubmitEssay` | `CONSENT_REQUIRED` | Sim | Pede o consentimento (ver privacidade). |
-| `SubmitEssay` | `RATE_LIMITED` | Não | Informa o limite diário. |
+| `SubmitEssay` | `ESSAY_PAGES_MISSING` (`409`) | Sim | Reenvia as páginas indicadas e envia um comando novo. |
+| Envio de página e `SubmitEssay` | `CONSENT_REQUIRED` | Sim | Pede o consentimento (ver privacidade). |
+| `SubmitEssay` | `RATE_LIMITED` com `details.dailyLimit` | Não | Informa o limite diário, mantém as fotos e não repete o envio em seguida. |
 | `GetEssay.failure` | `IMAGE_UNREADABLE` | Sim | "Não conseguimos ler a folha. Fotografe de novo, com boa luz." |
 | `GetEssay.failure` | `NO_ESSAY_TEXT` | Sim | "Não encontramos texto na foto." |
 | `GetEssay.failure` | `AI_REJECTED`, `AI_INVALID_OUTPUT`, `PROCESSING_FAILED` | Não | Mensagens atuais. |
@@ -262,9 +271,13 @@ Especificados, sem implementação.
 | 11 | Foto borrada | Transcrição | `IMAGE_UNREADABLE`, cota devolvida, imagens apagadas. |
 | 12 | Folha em branco | Transcrição | `NO_ESSAY_TEXT`, cota devolvida. |
 | 13 | Correção falha uma vez depois de transcrever | Nova tentativa | Não transcreve de novo. |
-| 14 | Evento entregue duas vezes | Worker | Um resultado e uma exclusão de imagens. |
+| 14 | Evento entregue duas vezes | Worker | Um resultado; a segunda entrega só repete a exclusão das imagens, sem efeito. |
 | 15 | Falha ao apagar as imagens | Fim do processamento | A correção é concluída; a regra de ciclo de vida apaga depois. |
 | 16 | Queda de rede na página 2 de 3 | Outbox retoma | A página 1 não se duplica; o comando só sai com as três. |
+| 17 | Usuário sem Premium e sem páginas enviadas | `SubmitEssay` | `PREMIUM_REQUIRED`, e não `ESSAY_PAGES_MISSING`. |
+| 18 | Worker cai depois de gravar o resultado e antes de apagar | Nova entrega | As imagens são apagadas; o resultado não muda. |
+
+Os casos 9 e 10 dependem do modelo real. Os testes automatizados só provam que o texto passa sem alteração; o comportamento da IA precisa ser medido antes de liberar o envio.
 
 ## 6. Pendências
 
