@@ -12,6 +12,9 @@ export const SIGNED_IN_ROUTES = [
   '(foco)/pomodoro-config',
   '(foco)/metodo-5217',
   '(foco)/flowtime',
+  '(entrada)/onboarding',
+  '(planejamento)/cronograma',
+  '(planejamento)/objetivo-nota',
 ] as const;
 
 /**
@@ -19,9 +22,6 @@ export const SIGNED_IN_ROUTES = [
  * desenvolvimento, para que nenhum número fictício chegue a um aluno.
  */
 export const DEV_ONLY_ROUTES = [
-  '(entrada)/onboarding',
-  '(planejamento)/cronograma',
-  '(planejamento)/objetivo-nota',
   '(questoes)/questao',
   '(questoes)/resultado-simulado',
   '(questoes)/fila-revisao',

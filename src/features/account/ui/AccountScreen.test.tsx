@@ -3,10 +3,11 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { Alert } from 'react-native';
 
 import type { EntitlementsView } from '@contracts/queries/get-entitlements.query';
+import type { StudyProfileView } from '@contracts/queries/get-study-profile.query';
 
 import { AccountScreen } from './AccountScreen';
 
-const mockSignOut = jest.fn(async () => undefined);
+const mockSignOut = jest.fn(async (_pushToken?: string) => undefined);
 const mockCountPending = jest.fn<Promise<number>, [string]>();
 const mockDiscardAll = jest.fn(async (_userId: string) => undefined);
 const mockApiGet = jest.fn<Promise<unknown>, [string]>();
@@ -16,7 +17,7 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, back: jest.fn(), replace: jest.fn(), canGoBack: () => true }),
 }));
 jest.mock('@/core/api/http', () => ({
-  session: { signOut: () => mockSignOut() },
+  session: { signOut: (pushToken?: string) => mockSignOut(pushToken) },
   apiGet: (path: string) => mockApiGet(path),
 }));
 jest.mock('@/core/api/use-session', () => ({
@@ -25,7 +26,9 @@ jest.mock('@/core/api/use-session', () => ({
 jest.mock('@/core/outbox/instance', () => ({
   countPendingCommands: (userId: string) => mockCountPending(userId),
   discardAllCommands: (userId: string) => mockDiscardAll(userId),
+  listOutbox: async () => [],
 }));
+jest.mock('@/core/events/push-registration', () => ({ registeredPushToken: () => 'ExponentPushToken[abc]' }));
 jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
 
 const premium: EntitlementsView = {
@@ -34,6 +37,18 @@ const premium: EntitlementsView = {
   essayQuota: { limit: 4, used: 1, resetsAt: '2026-11-01T03:00:00Z' },
 };
 const free: EntitlementsView = { plan: 'FREE', asOf: '2026-10-31T12:00:00Z', essayQuota: null };
+const profile: StudyProfileView = {
+  targetExam: 'fuvest',
+  examHorizon: null,
+  examHorizonSetAt: null,
+  dailyStudyMinutes: null,
+  hardestArea: null,
+  scoreGoals: { enem: null, fuvest: 720, unicamp: null },
+  pushEnabled: null,
+  dailyReminderEnabled: null,
+  pomodoro: null,
+  asOf: '2026-10-31T12:00:00Z',
+};
 
 let client: QueryClient;
 
@@ -55,7 +70,7 @@ beforeEach(() => {
   mockDiscardAll.mockClear();
   mockPush.mockClear();
   mockApiGet.mockReset();
-  mockApiGet.mockResolvedValue(premium);
+  mockApiGet.mockImplementation(async (path) => (path === '/v1/me/study-profile' ? profile : premium));
 });
 
 afterEach(() => {
@@ -73,7 +88,7 @@ describe('AccountScreen', () => {
   });
 
   it('no plano gratuito não promete redações ilimitadas nem oferece planos fora da prévia', async () => {
-    mockApiGet.mockResolvedValue(free);
+    mockApiGet.mockImplementation(async (path) => (path === '/v1/me/study-profile' ? profile : free));
     await renderAccount();
 
     expect(screen.getByText('Plano gratuito')).toBeOnTheScreen();
@@ -82,7 +97,12 @@ describe('AccountScreen', () => {
   });
 
   it('oferece nova tentativa quando o plano não carrega', async () => {
-    mockApiGet.mockRejectedValueOnce(new Error('rede'));
+    let failures = 1;
+    mockApiGet.mockImplementation(async (path) => {
+      if (path === '/v1/me/study-profile') return profile;
+      if (failures-- > 0) throw new Error('rede');
+      return premium;
+    });
     await renderAccount(false, false);
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Tentar de novo' }));
@@ -90,21 +110,22 @@ describe('AccountScreen', () => {
     expect(await screen.findByText('Plano Premium')).toBeOnTheScreen();
   });
 
-  it('fora da prévia não mostra dados de exemplo nem entradas sem backend', async () => {
+  it('mostra o vestibular e o objetivo do perfil, sem dados de exemplo', async () => {
     await renderAccount(false);
 
-    expect(screen.getByRole('button', { name: 'Métodos de foco' })).toBeOnTheScreen();
-    expect(screen.queryByText('Objetivo de nota')).not.toBeOnTheScreen();
-    expect(screen.queryByText('Cronograma de estudo')).not.toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: 'Vestibular principal, Fuvest' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Objetivo de nota, 720 pontos' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Cronograma de estudo' })).toBeOnTheScreen();
+    expect(screen.queryByText('Conquistas')).not.toBeOnTheScreen();
     expect(screen.queryByText(/Ana Souza|750 pontos/)).not.toBeOnTheScreen();
   });
 
-  it('na prévia abre as telas com dados de exemplo', async () => {
+  it('na prévia também oferece as conquistas', async () => {
     await renderAccount(true);
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Cronograma de estudo' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Conquistas' }));
 
-    expect(mockPush).toHaveBeenCalledWith('/cronograma');
+    expect(mockPush).toHaveBeenCalledWith('/conquistas');
   });
 
   it('sai direto quando não há envios pendentes', async () => {
@@ -115,6 +136,8 @@ describe('AccountScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Sair da conta' }));
 
     await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1));
+    // O servidor para de avisar este aparelho sobre a conta que saiu.
+    expect(mockSignOut).toHaveBeenCalledWith('ExponentPushToken[abc]');
     expect(alert).not.toHaveBeenCalled();
     expect(mockDiscardAll).not.toHaveBeenCalled();
   });
