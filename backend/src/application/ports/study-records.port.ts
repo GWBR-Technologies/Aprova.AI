@@ -1,3 +1,4 @@
+import type { FocusMethod } from '@contracts/commands/record-routine-progress.command.ts';
 import type { MockExamStatus } from '@contracts/queries/get-mock-exam-result.query.ts';
 
 type StudyRecord = { id: string; userId: string; commandId: string; payload: Record<string, unknown> };
@@ -6,8 +7,19 @@ export interface QuestionAnswerRepository {
   insert(answer: StudyRecord & { answeredAt: Date }): Promise<void>;
 }
 
+export type FocusSessionRecord = {
+  id: string;
+  userId: string;
+  method: FocusMethod;
+  startedAt: Date;
+  focusSeconds: number;
+  breakSeconds: number;
+  completed: boolean;
+};
+
 export interface RoutineProgressRepository {
-  insert(progress: StudyRecord & { recordedAt: Date }): Promise<void>;
+  insert(session: FocusSessionRecord & { recordedAt: Date }): Promise<void>;
+  find(id: string): Promise<FocusSessionRecord | null>;
 }
 
 export type MockExamRecord = {

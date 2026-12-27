@@ -21,6 +21,8 @@ const envelopeSchema = z.object({
   type: z.enum([
     'QuestionAnswered',
     'RoutineProgressRecorded',
+    'StudyProfileUpdated',
+    'StudyScheduleSaved',
     'EssaySubmitted',
     'EssayCorrected',
     'EssayCorrectionFailed',
