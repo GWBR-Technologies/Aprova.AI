@@ -1,6 +1,6 @@
 # Especificação: redação enviada por foto
 
-**Estado:** proposta. Só vale depois de aprovada; o que for aprovado passa para `contracts/` e para `docs/ARQUITETURA.md`.
+**Estado:** aprovada em parte, em 27/12/2026: o contrato do envio, as bibliotecas `@aws-sdk/client-s3`, `@aws-sdk/s3-presigned-post` e `expo-file-system`, a foto apagada depois da correção e a foto ilegível sem consumir a cota. O restante continua como proposta, inclusive o provedor de armazenamento, os limites do §3.4 marcados sem aprovação, o limiar de palavras ilegíveis e a regra de ciclo de vida.
 **Data:** 27/12/2026.
 **Documentos relacionados:** [correção de redação](correcao-redacao.md), [questões e simulados](questoes-e-simulados.md) e [privacidade](privacidade-e-exclusao-de-conta.md).
 
@@ -17,6 +17,7 @@ Ela responde aos pontos do §18.6 de `docs/IMPLEMENTACAO-FRONTEND.md`.
 | A redação é enviada por foto da folha manuscrita, com transcrição e correção pela IA. | 02/11/2026 |
 | A foto é a **única** forma de envio. Não há redação digitada. | 27/12/2026 |
 | A correção é exclusiva do Premium, limitada a **5 por mês**. | 27/12/2026 |
+| A foto é apagada depois da correção, e a foto ilegível não consome a cota. | 27/12/2026 |
 | Os temas vêm de provas anteriores, organizados pelo vestibular que o aluno escolhe. | 27/12/2026 |
 
 ## 3. Desenho do envio (SDD)
@@ -136,7 +137,7 @@ O limite diário vale para as últimas 24 horas. Acima dele, a resposta é `RATE
 - A cota é **reservada no `202`**, como hoje.
 - Toda falha permanente, inclusive de imagem ilegível ou sem texto, devolve a cota na mesma transação que grava a falha. O resultado `TOO_SHORT` também devolve (ver correção).
 - No máximo 10 envios por mês terminam sem consumir a cota (aprovado em 27/12/2026; a regra está no §10 da correção).
-- O limite diário de envios (§3.4) conta os envios aceitos, tenham falhado ou não. `[PRECISA ESCLARECER: se o produto prefere consumir a cota quando a foto é ilegível]`
+- O limite diário de envios (§3.4) conta os envios aceitos, tenham falhado ou não.
 
 ### 3.7 Processamento
 
@@ -208,7 +209,7 @@ Os textos são sugestões. O app nunca mostra a mensagem do provedor.
 ### 3.10 Segurança e retenção
 
 - O bucket é privado, sem leitura pública. O acesso do servidor usa uma credencial exclusiva para ele.
-- A aplicação **apaga as imagens quando a redação chega a um estado final**, concluída ou com falha. `[PRECISA ESCLARECER: prazo de retenção, decisão do produto e do jurídico. Alternativas: guardar por 30 dias para o aluno rever a folha, ou até a exclusão da conta]`
+- A aplicação **apaga as imagens quando a redação chega a um estado final**, concluída ou com falha (aprovado em 27/12/2026). O aluno não revê a folha depois.
 - Uma regra de ciclo de vida apaga o que sobrar (páginas enviadas sem `SubmitEssay` ou falha ao apagar) depois de **30 dias**. O prazo precisa ser maior que o tempo máximo de espera na fila: com a fila parada, um prazo curto apagaria imagens antes da correção.
 - O envio não é liberado no app enquanto o Worker não consumir a fila.
 - Excluir a conta apaga o prefixo `essays/{userId}/`.
@@ -224,13 +225,13 @@ Os textos são sugestões. O app nunca mostra a mensagem do provedor.
 | App | Guardar as fotos até o `202`; enviar as páginas antes do comando, retomando pelo outbox; escolher o tema; remover a redação digitada; mostrar a transcrição. |
 | Infraestrutura | Bucket, credencial, regra de ciclo de vida e variáveis. |
 
-Dependências novas, todas ainda sem aprovação:
+Dependências novas:
 
-| Dependência | Para quê | Alternativa sem ela |
+| Dependência | Para quê | Situação |
 | --- | --- | --- |
-| `@aws-sdk/client-s3` e `@aws-sdk/s3-presigned-post` (Apache-2.0), no backend | Assinar o POST e ler e apagar objetos. | Assinar com SigV4 usando `node:crypto`: menos dependências, mais código de segurança para manter. |
-| `expo-file-system`, no app | Guardar as fotos fora do cache até o `202` e apagá-las depois. | Manter no cache; o sistema pode apagá-las antes do envio. |
-| `expo-image-manipulator`, no app | Reduzir a foto antes do envio, se o tamanho de captura não bastar. | Escolher um tamanho de captura menor na câmera. |
+| `@aws-sdk/client-s3` e `@aws-sdk/s3-presigned-post` (Apache-2.0), no backend | Assinar o POST e ler e apagar objetos. | Aprovadas em 27/12/2026. |
+| `expo-file-system`, no app | Guardar as fotos fora do cache até o `202` e apagá-las depois. | Aprovada em 27/12/2026. |
+| `expo-image-manipulator`, no app | Reduzir a foto antes do envio, se o tamanho de captura não bastar. | **Não aprovada.** Sem ela, escolhe-se um tamanho de captura menor na câmera. |
 
 ## 4. Modelo de domínio (DDD)
 
@@ -287,8 +288,7 @@ Os casos 9 e 10 dependem do modelo real. Os testes automatizados só provam que 
 
 | Pendência | Quem decide |
 | --- | --- |
-| Prazo de retenção das imagens e da transcrição | Produto e jurídico |
-| Consumir ou não a cota quando a foto é ilegível | Produto |
-| Limites do §3.4 e o limiar de palavras ilegíveis | Produto e backend |
-| Dependências do §3.11 | Produto |
+| Prazo de retenção da transcrição | Produto e jurídico |
+| Limites do §3.4 ainda sem aprovação e o limiar de palavras ilegíveis | Produto e backend |
+| Provedor de armazenamento e a conta | Produto |
 | Precisão e custo da transcrição | Backend, com medição |

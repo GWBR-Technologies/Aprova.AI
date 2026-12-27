@@ -127,7 +127,7 @@ Um comando ou uma consulta só existe no código depois de entrar nestas tabelas
 | --- | --- | --- | --- | --- |
 | `AnswerQuestion` | `POST /v1/commands/answer-question` | Registra uma resposta. Os campos do payload seguem em aberto. | `QuestionAnswered` | Inicial |
 | `RecordRoutineProgress` | `POST /v1/commands/record-routine-progress` | Registra uma sessão de foco (`method`, `startedAt`, `focusSeconds`, `breakSeconds`, `completed`). | `RoutineProgressRecorded` | Inicial; payload aprovado em 27/12/2026 |
-| `SubmitEssay` | `POST /v1/commands/submit-essay` | Envia uma redação, com a regra de Premium e cota. O contrato atual leva texto; a redação passa a ser enviada só por foto (§14). | `EssaySubmitted` | Inicial |
+| `SubmitEssay` | `POST /v1/commands/submit-essay` | Envia uma redação, com a regra de Premium e cota. Leva o tema e o número de fotos, sem texto (§14). | `EssaySubmitted` | Inicial; envio por foto aprovado em 27/12/2026 |
 | `CompleteMockExam` | `POST /v1/commands/complete-mock-exam` | Conclui um simulado. Além de `mockExamId`, os campos seguem em aberto. | `MockExamCompleted` | Inicial |
 | `UpdateStudyProfile` | `POST /v1/commands/update-study-profile` | Atualização parcial do perfil de estudo e das configurações do Pomodoro. | `StudyProfileUpdated` | Aprovado em 27/12/2026 |
 | `SaveStudySchedule` | `POST /v1/commands/save-study-schedule` | Substitui o cronograma inteiro. | `StudyScheduleSaved` | Aprovado em 27/12/2026 |
@@ -154,6 +154,8 @@ Um comando ou uma consulta só existe no código depois de entrar nestas tabelas
 | `GetContentAsset` | `GET /v1/content-assets/{assetId}` | Imagem de uma questão ou tema publicado. | Proposta |
 | `GetEssayThemeList` | `GET /v1/essay-themes` | Temas de redação publicados. | Proposta |
 | `GetEssayTheme` | `GET /v1/essay-themes/{themeId}` | Um tema de redação. | Proposta |
+
+O envio de cada foto é autorizado por `POST /v1/essay-uploads`, que responde na hora com um endereço assinado e também fica fora do modelo de comandos (aprovado em 27/12/2026).
 
 A autenticação (`login`, `refresh` e `logout` em `/v1/auth`) fica fora do modelo de comandos, porque devolve resposta síncrona. O `logout` aceita o campo opcional `pushToken`, que remove o aparelho da conta. Proposta, a aprovar no merge: durante a exclusão de uma conta, `login` e `refresh` respondem `409` com `ACCOUNT_DELETING`, e comandos e envio de fotos respondem `401`.
 
@@ -280,7 +282,7 @@ A fila `notifications` foi aprovada em 27/12/2026. O Worker envia o aviso pelo p
 
 ### 8.1 Envio de redação
 
-O diagrama mostra o contrato atual, em texto. Com o envio só por foto (§14), entram antes do comando o envio das imagens e, no Worker, a transcrição; o fluxo está proposto em [`specs/redacao-por-foto.md`](specs/redacao-por-foto.md).
+O diagrama mostra só o núcleo do fluxo. Com o envio por foto, entram antes do comando o envio das imagens e, no Worker, a transcrição; o fluxo está em [`specs/redacao-por-foto.md`](specs/redacao-por-foto.md).
 
 ```mermaid
 sequenceDiagram
@@ -544,7 +546,7 @@ Cada item abaixo exige decisão antes de qualquer implementação que dependa de
 | Comando `RegisterPushToken`, consulta `GetEssayList` e fila `notifications` | Push e histórico de redações. | Aprovados em 27/12/2026 e registrados nos §4 e §6. |
 | Perfil de estudo, cronograma e sessões de foco | Dados salvos por aluno. | Aprovados em 27/12/2026 (§4 e §5). As sessões de foco ficam em `write.focus_sessions`, que substitui `write.routine_progress`; a tabela antiga deixa de receber linhas e sua remoção fica para uma migração posterior. Lembretes, XP, sequência e conquistas seguem sem regra. |
 | LGPD: base legal, retenção e exclusão | Dados enviados à IA e guardados no servidor. | Parcial: em 27/12/2026 foram aprovados o consentimento antes da primeira foto e a exclusão de conta, que apaga os dados e deixa os backups expirarem em cerca de três meses. Em aberto: base legal, demais prazos, idade mínima, página de exclusão na web e parecer jurídico. |
-| Redação enviada como imagem, com transcrição e correção pela IA | `SubmitEssay` (hoje `text`), armazenamento do arquivo, `AiPort` com visão, custo da IA, LGPD (a foto é dado pessoal) e o estado do app. | Decidido pelo produto em 02/11/2026. Em 27/12/2026 decidiu-se que a foto é a única forma de envio, sem redação digitada. Contrato, armazenamento e Worker ainda não definidos; proposta em [`specs/redacao-por-foto.md`](specs/redacao-por-foto.md). O app já tem a captura local da foto. |
+| Redação enviada como imagem, com transcrição e correção pela IA | `SubmitEssay` (hoje `text`), armazenamento do arquivo, `AiPort` com visão, custo da IA, LGPD (a foto é dado pessoal) e o estado do app. | Decidido pelo produto em 02/11/2026. Em 27/12/2026 decidiu-se que a foto é a única forma de envio, sem redação digitada. Aprovados em 27/12/2026 o contrato, as bibliotecas e a foto apagada depois da correção ([`specs/redacao-por-foto.md`](specs/redacao-por-foto.md)). Em aberto: provedor e conta de armazenamento e os limites do envio. |
 | Executor de testes e integração contínua | Seção 12. | Decidido para o backend: Vitest e scripts `lint` e `typecheck` em `backend/`. Aprovado no app (P7 e P8): `jest-expo`, Testing Library e ESLint, com scripts `lint`, `typecheck` e `test` na raiz. GitHub Actions aguarda aprovação. |
 
 ## 15. Guias de implementação

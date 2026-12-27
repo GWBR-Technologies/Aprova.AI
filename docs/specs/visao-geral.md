@@ -6,7 +6,7 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 
 | Especificação | Tema | Estado |
 | --- | --- | --- |
-| [Redação por foto](redacao-por-foto.md) | Envio, limites, cota, transcrição e retenção | Proposta |
+| [Redação por foto](redacao-por-foto.md) | Envio, limites, cota, transcrição e retenção | Contrato, bibliotecas e retenção da foto aprovados; limites e provedor em aberto |
 | [Correção de redação](correcao-redacao.md) | Rubrica, resultado, validação e custo | Aprovada para o Enem; Fuvest e validação da amostra em aberto |
 | [Questões e simulados](questoes-e-simulados.md) | Acervo, licença, carga, gabarito e nota | Acervo e decisões aprovados; contratos propostos |
 | [Privacidade e exclusão de conta](privacidade-e-exclusao-de-conta.md) | Inventário, consentimento, exclusão e retenção | Consentimento e exclusão aprovados; o resto depende do produto e de parecer jurídico |
@@ -22,6 +22,7 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | Temas e questões de provas anteriores, começando pelo Enem. | 27/12/2026 |
 | Só se publica conteúdo com uso liberado; o simulado mostra acertos. | 27/12/2026 |
 | O aluno autoriza o uso da IA antes da primeira foto. | 27/12/2026 |
+| Envio por foto como especificado: a foto é apagada depois da correção, e a ilegível não consome a cota. | 27/12/2026 |
 | Excluir a conta apaga os dados do aluno; os backups expiram em cerca de três meses. | 27/12/2026 |
 | A correção começa pelo Enem: cinco competências de 0 a 200, total de 0 a 1000. | 27/12/2026 |
 | Texto de até 7 linhas não gasta a cota; no máximo 10 envios com falha por mês. | 27/12/2026 |
@@ -31,8 +32,7 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | Pendência | Quem decide | Onde | O que trava |
 | --- | --- | --- | --- |
 | Validação da amostra e rubrica da Fuvest | Produto | [Correção](correcao-redacao.md) §13 | Liberação da correção real e temas da Fuvest |
-| Prazo de retenção das fotos | Produto e jurídico | [Foto](redacao-por-foto.md) §6 | Envio de fotos em produção |
-| Cota quando a foto é ilegível, limites e dependências do envio | Produto | [Foto](redacao-por-foto.md) §6 | Envio de fotos |
+| Provedor e conta de armazenamento, limites do envio e retenção da transcrição | Produto e jurídico | [Foto](redacao-por-foto.md) §6 | Envio de fotos em produção |
 | Parecer sobre o Enem e autorizações da Fuvest e da Comvest | Jurídico e bancas | [Questões](questoes-e-simulados.md) §3 | Primeira carga de conteúdo |
 | Idade mínima, anúncios, página de exclusão na web, demais prazos e transferência internacional | Produto e jurídico | [Privacidade](privacidade-e-exclusao-de-conta.md) §8 | Publicação nas lojas |
 | Assinatura, preço e ativação do Premium | Produto | Fora destas especificações | Venda do Premium |
@@ -40,7 +40,7 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 
 ## Ordem sugerida
 
-1. Retenção das fotos e implementação do consentimento, porque travam o envio.
+1. Conta de armazenamento, porque trava o envio das fotos.
 2. Envio por foto e rubrica do Enem, para fechar a primeira redação corrigida.
 3. Licença, carga e simulados.
 4. Exclusão de conta, antes de qualquer publicação nas lojas.

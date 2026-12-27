@@ -35,7 +35,7 @@ Inclui o que já está implementado e à espera de merge. E-mail e nome **não**
 | --- | --- | --- |
 | Token de renovação | Armazenamento seguro | Logout |
 | Comandos pendentes (e o texto, hoje) | SQLite | O corpo é apagado após o `202` |
-| Fotos da redação | Cache (proposta: arquivos do app) | Após o envio (proposta) |
+| Fotos da redação | Arquivos do app | Após o envio confirmado |
 
 ### 1.3 Com terceiros
 
@@ -157,7 +157,7 @@ A loja do Google pede uma página fora do app. Como não há e-mail guardado, a 
 
 | Dado | Opções | Recomendação técnica |
 | --- | --- | --- |
-| Fotos | Apagar após corrigir; 30 dias; até excluir a conta | Apagar após corrigir |
+| Fotos | Apagar após corrigir; 30 dias; até excluir a conta | Apagar após corrigir (**aprovado em 27/12/2026**) |
 | Transcrição e resultado | 12 meses; até excluir a conta | Até excluir a conta, porque o histórico é parte do produto |
 | Tokens de renovação expirados ou revogados | Manter; limpar | Limpar 30 dias depois |
 | `command_log`, outbox publicado, eventos processados | Manter; limpar | Limpar depois de 90 dias. `[PRECISA ESCLARECER: prazo compatível com reenvios do app]` |
