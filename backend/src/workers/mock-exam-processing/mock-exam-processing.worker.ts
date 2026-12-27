@@ -13,7 +13,9 @@ type Deps = { uow: UnitOfWork; logger: Logger; now: () => Date; newId: () => str
  */
 export function makeMockExamProcessor(deps: Deps): MessageHandler {
   return async ({ message, jobId, attemptsMade, maxAttempts }) => {
-    if (message.type !== 'MockExamCompleted') throw new PermanentFailure(`Evento inesperado: ${message.type}`);
+    if (message.type !== 'MockExamCompleted' && message.type !== 'MockExamRegradeRequested') {
+      throw new PermanentFailure(`Evento inesperado: ${message.type}`);
+    }
     try {
       const graded = await deps.uow.run(async (tx) => {
         if (!(await tx.processedEvents.claim(CONSUMER, message.eventId))) return false;

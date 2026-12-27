@@ -101,7 +101,7 @@ describe.skipIf(!url)('integração do acervo', () => {
         if (pending.length === 0) return seen;
         for (const { id, message } of pending) {
           const delivery = { jobId: 'j', message, attemptsMade: 0, maxAttempts: 5 };
-          if (message.type === 'MockExamCompleted') await grade(delivery);
+          if (message.type === 'MockExamCompleted' || message.type === 'MockExamRegradeRequested') await grade(delivery);
           await project(delivery);
           seen.push(message.type);
           await uow.run((tx) => tx.outbox.markPublished([id], now()));
@@ -212,7 +212,7 @@ describe.skipIf(!url)('integração do acervo', () => {
 
       const report = await release(paperFile([...first.slice(0, 2), questionFile(2, key('C'))], { ...languages, contentVersion: 2 }));
       expect(report.recalculating).toBe(1);
-      await work();
+      expect(await work()).toEqual(['ExamPaperPublished', 'MockExamRegradeRequested', 'MockExamProcessed']);
       expect(await result()).toMatchObject({ correct: 1, recalculated: true, paper: { version: 2 }, wrong: [{ questionId: common, answerKeyVersion: 2 }] });
 
       const keys = await db.select().from(answerKeys).where(eq(answerKeys.questionId, common)).orderBy(asc(answerKeys.version));

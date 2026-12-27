@@ -5,7 +5,7 @@ import { gradeMockExam } from '../../domain/mock-exam/grade-mock-exam.ts';
 import type { Tx } from '../ports/unit-of-work.port.ts';
 import { toExamPaper } from '../queries/get-exam-paper-list.handler.ts';
 
-import type { MockExamCompleted } from '@contracts/events/mock-exam.event.ts';
+import type { MockExamCompleted, MockExamRegradeRequested } from '@contracts/events/mock-exam.event.ts';
 import type { MockExamResult } from '@contracts/queries/get-mock-exam-result.query.ts';
 
 const outcomeOf = ({ correct, total, byArea, annulled, wrong }: MockExamResult) => ({ correct, total, byArea, annulled, wrong });
@@ -14,7 +14,7 @@ const outcomeOf = ({ correct, total, byArea, annulled, wrong }: MockExamResult) 
  * Corrige com o gabarito vigente e publica MockExamProcessed. Também refaz a correção de um simulado
  * já concluído quando o gabarito muda; nesse caso, só grava e avisa se o resultado for outro.
  */
-export async function gradeCompletedMockExam(tx: Tx, event: MockExamCompleted, now: Date, newId: () => string): Promise<boolean> {
+export async function gradeCompletedMockExam(tx: Tx, event: MockExamCompleted | MockExamRegradeRequested, now: Date, newId: () => string): Promise<boolean> {
   const exam = await tx.mockExams.lock(event.payload.mockExamId);
   if (!exam) return false;
   const { paperId, foreignLanguage, answers, startedAt, finishedAt } = exam.payload;

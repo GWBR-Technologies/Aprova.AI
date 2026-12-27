@@ -130,11 +130,11 @@ export function makePublishContentHandler(deps: Deps) {
       payload: { paperId: saved.id },
     });
 
-    // Gabarito corrigido: os simulados concluídos voltam à fila de correção com o mesmo evento da
-    // conclusão. O Worker refaz a conta e só avisa o aluno quando o resultado muda.
+    // Gabarito corrigido: os simulados concluídos voltam à fila de correção. O evento é próprio, porque a
+    // conclusão acontece uma vez só. O Worker refaz a conta e só avisa o aluno quando o resultado muda.
     const outdated = correctOptionChanged ? await tx.library.completedMockExams(saved.id) : [];
     for (const { id, userId, version } of outdated) {
-      await tx.outbox.add({ ...eventOf(id, version, at, operationId), type: 'MockExamCompleted', payload: { mockExamId: id, userId } });
+      await tx.outbox.add({ ...eventOf(id, version, at, operationId), type: 'MockExamRegradeRequested', payload: { mockExamId: id, userId } });
     }
     return { id: saved.id, held, complete, published: released.length, recalculating: outdated.length };
   }

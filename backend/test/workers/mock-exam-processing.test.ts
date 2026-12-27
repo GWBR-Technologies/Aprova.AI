@@ -27,7 +27,7 @@ const processedEvents = () => store.state.outbox.filter((r) => r.message.type ==
 async function deliver() {
   const process = makeMockExamProcessor({ ...deps, logger: pino({ level: 'silent' }) });
   for (const { message } of [...store.state.outbox]) {
-    if (message.type === 'MockExamCompleted') await process({ jobId: 'j', message, attemptsMade: 0, maxAttempts: 5 });
+    if (message.type === 'MockExamCompleted' || message.type === 'MockExamRegradeRequested') await process({ jobId: 'j', message, attemptsMade: 0, maxAttempts: 5 });
   }
 }
 
@@ -69,7 +69,7 @@ describe('simulado', () => {
     await deliver();
     const { message } = store.state.outbox[0] ?? {};
     if (message?.type !== 'MockExamCompleted') throw new Error('evento de conclusão ausente');
-    const again = () => store.uow.run((tx) => tx.outbox.add({ ...message, eventId: randomUUID(), correlationId: randomUUID() }));
+    const again = () => store.uow.run((tx) => tx.outbox.add({ ...message, type: 'MockExamRegradeRequested', eventId: randomUUID(), correlationId: randomUUID() }));
 
     await again();
     await deliver();

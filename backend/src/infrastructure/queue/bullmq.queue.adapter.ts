@@ -31,6 +31,7 @@ const envelopeSchema = z.object({
     'EssayCorrected',
     'EssayCorrectionFailed',
     'MockExamCompleted',
+    'MockExamRegradeRequested',
     'MockExamProcessed',
     'MessageDeadLettered',
   ]),
