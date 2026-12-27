@@ -118,7 +118,7 @@ flowchart TB
 
 ### Catálogo de comandos e consultas
 
-Um comando ou uma consulta só existe depois de entrar nestas tabelas e ter o contrato aprovado em `contracts/`. Os itens marcados como aprovados em 27/12/2026 têm implementação que ainda aguarda o merge.
+Um comando ou uma consulta só existe no código depois de entrar nestas tabelas e ter o contrato aprovado em `contracts/`. Os itens com situação "Proposta" ainda não foram aprovados. Os itens marcados como aprovados em 27/12/2026 têm implementação que ainda aguarda o merge.
 
 | Comando | Rota | Efeito | Evento | Situação |
 | --- | --- | --- | --- | --- |
