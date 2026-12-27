@@ -78,7 +78,7 @@ function HomeWithoutData() {
           <View style={styles.flex}>
             <AppText variant="bodyStrong">Redação</AppText>
             <AppText variant="caption" tone="muted">
-              Escreva e acompanhe a sua correção
+              Fotografe a sua redação e acompanhe a correção
             </AppText>
           </View>
           <ChevronRight size={16} color={Colors.inkMuted} />

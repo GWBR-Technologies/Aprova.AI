@@ -37,7 +37,7 @@ export function ReviewQueueScreen() {
           </Card>
         ) : null}
         {itens.map((item) => (
-          <Card key={item.id} padding={13} onPress={() => router.push('/questao')} accessibilityLabel={`${item.titulo}, ${item.materia}, errada em ${item.erradaEm}`}>
+          <Card key={item.id} padding={13} onPress={() => router.navigate('/estudo')} accessibilityLabel={`${item.titulo}, ${item.materia}, errada em ${item.erradaEm}`}>
             <View style={styles.row}>
               <View style={styles.cross}>
                 <X size={15} color={Colors.error} strokeWidth={2.4} />

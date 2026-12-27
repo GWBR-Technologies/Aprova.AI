@@ -1,15 +1,3 @@
-export type Tema = { id: string; nome: string; respondidas: number; acerto: number | null };
-
-export const materiaAtual = { nome: 'Matemática', respondidas: 128, acerto: 54 } as const;
-
-export const temas: readonly Tema[] = [
-  { id: 't1', nome: 'Funções', respondidas: 40, acerto: 48 },
-  { id: 't2', nome: 'Razão e proporção', respondidas: 36, acerto: 61 },
-  { id: 't3', nome: 'Estatística e probabilidade', respondidas: 28, acerto: 57 },
-  { id: 't4', nome: 'Geometria plana', respondidas: 24, acerto: 58 },
-  { id: 't5', nome: 'Matrizes e determinantes', respondidas: 0, acerto: null },
-];
-
 export const revisaoConteudo = {
   materia: 'Matemática',
   tema: 'Funções do 1º grau',
