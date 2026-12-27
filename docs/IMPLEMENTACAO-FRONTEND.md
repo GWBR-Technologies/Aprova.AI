@@ -885,6 +885,7 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | Limites de 4 páginas e 8 MiB, e o formato de `url` e `fields` | Produto e Back-End | O app repete os limites do servidor; o formato fica isolado em `core/api/upload.ts` |
 | Imagens da proposta | Back-End | Não há rota para baixar o arquivo: o app mostra a descrição publicada e o endereço da prova |
 | `expo-file-system` | Aprovação | Sem ela as fotos ficam no cache e não são apagadas pelo app |
+| Exclusão de conta (`request-account-deletion`) | Back-End | A tela explica o que se perde; o botão de excluir fica desabilitado até existir o contrato. É exigência das lojas antes de publicar |
 | Aprovação de P1 e P9 | Produto | Sem Sentry |
 | Campos de `AnswerQuestion` e `CompleteMockExam`; formato de `GetPerformanceSummary`, `GetMockExamHistory` e `GetMockExamResult`; limites de texto; regras de lembrete, XP e conquistas | Produto | As telas de questões, simulados, desempenho e conquistas existem só em desenvolvimento |
 | Logo final | Design | O monograma usa a cursiva do sistema |
