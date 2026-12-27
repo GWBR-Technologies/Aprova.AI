@@ -792,6 +792,7 @@ O outbox guarda o evento uma vez; o relay decide a quais filas ele vai. A tabela
 | `EssaySubmitted` | `essay-correction`, `projections` |
 | `EssayCorrected`, `EssayCorrectionFailed` | `projections`, `notifications` |
 | `MockExamCompleted` | `mock-exam-processing`, `projections` |
+| `MockExamRegradeRequested` | `mock-exam-processing` |
 | `MockExamProcessed` | `projections`, `notifications` |
 | `StudyProfileUpdated`, `StudyScheduleSaved` | `projections` |
 | Mensagem técnica `MessageDeadLettered` | `dead-letter` |
@@ -969,11 +970,11 @@ Limites conhecidos:
 
 ### 9.8 Worker de simulados (`mock-exam-processing`)
 
-Consome `MockExamCompleted`, corrige com o gabarito vigente e publica `MockExamProcessed`. O `eventId` entra em `processed_events` na mesma transação do resultado.
+Consome `MockExamCompleted` e `MockExamRegradeRequested`, corrige com o gabarito vigente e publica `MockExamProcessed`. O `eventId` entra em `processed_events` na mesma transação do resultado.
 
 - O resultado é o número de acertos, e não uma nota oficial ou estimada. Questão em branco conta como erro.
 - Questão anulada vale o ponto na Fuvest e sai do total nos demais vestibulares.
-- Quando a publicação de uma versão nova muda alguma resposta certa, os simulados concluídos daquela prova voltam à fila com outro `MockExamCompleted`. O Worker só grava e avisa se o resultado mudar.
+- Quando a publicação de uma versão nova muda alguma resposta certa, os simulados concluídos daquela prova voltam à fila com `MockExamRegradeRequested`, porque a conclusão acontece uma vez só. O Worker só grava e avisa se o resultado mudar. `MockExamProcessed` pode, então, se repetir: um projetor de desempenho substitui o resultado, em vez de somar.
 - O Worker bloqueia a linha da prova (`FOR SHARE`) para que um gabarito novo não entre no meio da correção.
 - Na última tentativa, o evento é copiado uma vez para a `dead-letter`, e o simulado continua em processamento para o reconciliador do §8.4 republicar.
 
