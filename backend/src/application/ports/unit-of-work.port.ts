@@ -1,3 +1,4 @@
+import type { AccountDeletionRepository, AccountRepository } from './account.port.ts';
 import type { RefreshTokenRepository, UserRepository } from './auth.port.ts';
 import type { CommandLogRepository } from './command-log.port.ts';
 import type { ContentReadModelWriter } from './content-read-models.port.ts';
@@ -29,6 +30,8 @@ export type Tx = {
   mockExams: MockExamRepository;
   studyProfiles: StudyProfileRepository;
   studySchedules: StudyScheduleRepository;
+  accounts: AccountRepository;
+  accountDeletions: AccountDeletionRepository;
   users: UserRepository;
   refreshTokens: RefreshTokenRepository;
   pushTokens: PushTokenRepository;

@@ -13,4 +13,5 @@ export interface CommandLogRepository {
   /** Resposta já confirmada para este comando, sem reivindicar nada; null quando ele ainda não foi aceito. */
   find(userId: string, cmd: CommandEnvelope<unknown>, type: CommandType): Promise<CommandAccepted | null>;
   complete(userId: string, commandId: string, response: CommandAccepted): Promise<void>;
+  deleteReceivedBefore(before: Date): Promise<number>;
 }

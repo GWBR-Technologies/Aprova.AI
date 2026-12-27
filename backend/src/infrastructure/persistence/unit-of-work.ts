@@ -1,6 +1,7 @@
 import { DrizzleQueryError } from 'drizzle-orm';
 
 import type { Tx, UnitOfWork } from '../../application/ports/unit-of-work.port.ts';
+import { accountDeletionRepository, accountRepository } from './account.repository.ts';
 import { refreshTokenRepository, userRepository } from './auth.repository.ts';
 import { commandLogRepository } from './command-log.repository.ts';
 import { contentReadModelWriter } from './content-read-models.repository.ts';
@@ -33,6 +34,8 @@ function bind(db: Executor): Tx {
     mockExams: mockExamRepository(db),
     studyProfiles: studyProfileRepository(db),
     studySchedules: studyScheduleRepository(db),
+    accounts: accountRepository(db),
+    accountDeletions: accountDeletionRepository(db),
     users: userRepository(db),
     refreshTokens: refreshTokenRepository(db),
     pushTokens: pushTokenRepository(db),

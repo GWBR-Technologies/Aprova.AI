@@ -15,6 +15,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import type { OutboxMessage } from '../../application/messages.ts';
+import type { PendingRevocation } from '../../application/ports/account.port.ts';
 import type { AiStep } from '../../application/ports/essay-store.port.ts';
 import { read, users, write } from './schema-base.ts';
 import { essayThemes } from './schema-content.ts';
@@ -199,7 +200,7 @@ export const aiUsage = write.table(
   'ai_usage',
   {
     id: bigserial('id', { mode: 'number' }).primaryKey(),
-    essayId: uuid('essay_id').notNull(),
+    essayId: uuid('essay_id'), // nulo depois da exclusão da conta: o custo fica, sem vínculo
     step: text('step').$type<AiStep>().notNull().default('correction'), // as linhas antigas são todas de correção
     attempt: integer('attempt').notNull(),
     model: text('model').notNull(),
@@ -212,6 +213,14 @@ export const aiUsage = write.table(
   },
   (t) => [check('ai_usage_step_check', sql`${t.step} IN ('transcription', 'correction')`)],
 );
+
+// Registro mínimo de cada exclusão. Permite refazê-la se um backup anterior for restaurado (§13.3 do guia).
+export const accountDeletions = write.table('account_deletions', {
+  accountHash: bytea('account_hash').primaryKey(), // SHA-256 do users.id
+  requestedAt: timestamptz('requested_at').notNull(),
+  completedAt: timestamptz('completed_at'),
+  revocation: jsonb('revocation').$type<PendingRevocation>(), // só até o acesso ser revogado no provedor de login
+});
 
 // O token é a chave: um aparelho avisa só a última conta que entrou nele.
 export const pushTokens = write.table(
