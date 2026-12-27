@@ -144,7 +144,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   level: { alignItems: 'center', marginBottom: 22 },
   levelIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
-  levelTitle: { fontSize: 18 },
+  levelTitle: { fontSize: 18, lineHeight: 24 },
   levelBar: { alignSelf: 'stretch', marginHorizontal: 32, marginTop: 10 },
   streakHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
   week: { flexDirection: 'row', justifyContent: 'space-between' },

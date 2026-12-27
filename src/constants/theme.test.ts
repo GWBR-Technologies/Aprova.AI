@@ -1,4 +1,4 @@
-import { Colors, Vestibulares } from './theme';
+import { Colors, Typography, Vestibulares } from './theme';
 
 function luminance(hex: string) {
   const channels = [1, 3, 5].map((i) => {
@@ -57,5 +57,13 @@ describe('contraste dos tokens (WCAG AA, texto normal 4,5:1)', () => {
 
   it('documenta que o texto branco sobre o coral do Design System não passa em AA', () => {
     expect(contrast(Colors.onPrimary, Colors.accent)).toBeLessThan(4.5);
+  });
+});
+
+describe('entrelinha dos títulos em Poppins', () => {
+  const headings = Object.entries(Typography).filter(([, style]) => style.fontFamily.startsWith('Poppins'));
+
+  it.each(headings)('%s não corta acentos de maiúsculas', (_name, style) => {
+    expect(style.lineHeight / style.fontSize).toBeGreaterThanOrEqual(1.25);
   });
 });

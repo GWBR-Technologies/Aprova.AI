@@ -1,5 +1,5 @@
 import { Button } from './Button';
-import { Pause, Volume2 } from './icons';
+import { Square, Volume2 } from './icons';
 
 export type ListenButtonProps = { speaking: boolean; onPress: () => void; label: string };
 
@@ -9,9 +9,9 @@ export function ListenButton({ speaking, onPress, label }: ListenButtonProps) {
     <Button
       size="sm"
       variant="tonal"
-      icon={speaking ? Pause : Volume2}
-      label={speaking ? 'Pausar' : 'Ouvir'}
-      accessibilityLabel={speaking ? `Pausar leitura: ${label}` : `Ouvir ${label}`}
+      icon={speaking ? Square : Volume2}
+      label={speaking ? 'Parar' : 'Ouvir'}
+      accessibilityLabel={speaking ? `Parar leitura: ${label}` : `Ouvir ${label}`}
       onPress={onPress}
     />
   );

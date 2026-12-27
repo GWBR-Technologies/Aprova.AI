@@ -37,6 +37,8 @@ export function QuestionScreen() {
 
   const confirmar = () => setEstado(escolhida === questao.correta ? 'correta' : 'incorreta');
   const proxima = () => {
+    lerEnunciado.stop();
+    lerExplicacao.stop();
     setEscolhida(null);
     setEstado('respondendo');
     setNumero((valor) => Math.min(valor + 1, questao.total));

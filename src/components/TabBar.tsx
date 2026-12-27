@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from './AppText';
 import { Book, Clock, FileText, House, User, type LucideIcon } from './icons';
-import { Colors, Elevation, FocusOutline, MinTouchTarget, Spacing } from '@/constants/theme';
+import { Colors, Elevation, FocusOutline, Fonts, MinTouchTarget, Spacing } from '@/constants/theme';
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
@@ -81,6 +81,6 @@ const styles = StyleSheet.create({
     borderWidth: 4,
     borderColor: Colors.surfaceRaised,
   },
-  selected: { fontWeight: '700' },
+  selected: { fontFamily: Fonts.bold },
   focused: FocusOutline,
 });

@@ -9,8 +9,8 @@ import { ProgressBar } from '@/components/ProgressBar';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Toggle } from '@/components/Toggle';
-import { BookOpen, MessageCircle, Pause, Play } from '@/components/icons';
-import { Colors, MinTouchTarget, Radius } from '@/constants/theme';
+import { BookOpen, MessageCircle, Play, Square } from '@/components/icons';
+import { Colors, Fonts, MinTouchTarget, Radius } from '@/constants/theme';
 import { useReadAloud } from '@/hooks/use-read-aloud';
 import { revisaoConteudo as c } from '@/mocks/estudo';
 
@@ -19,7 +19,7 @@ export function ContentReviewScreen() {
   const [autoplay, setAutoplay] = useState(true);
   const [lido, setLido] = useState(false);
   const leitura = useReadAloud([...c.paragrafos, c.exemplo].join(' '));
-  const Icone = leitura.speaking ? Pause : Play;
+  const Icone = leitura.speaking ? Square : Play;
 
   return (
     <Screen
@@ -30,7 +30,7 @@ export function ContentReviewScreen() {
         <View style={styles.audio}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={leitura.speaking ? 'Pausar leitura' : 'Ouvir conteúdo em voz alta'}
+            accessibilityLabel={leitura.speaking ? 'Parar leitura' : 'Ouvir conteúdo em voz alta'}
             onPress={leitura.toggle}
             style={styles.play}>
             <Icone size={16} color={Colors.primary} fill={Colors.primary} />
@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
   audioTitle: { marginBottom: 8 },
   autoplay: { flexDirection: 'row', alignItems: 'center', marginVertical: 12, paddingHorizontal: 2 },
   readRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6, marginBottom: 20 },
-  link: { fontWeight: '600' },
+  link: { fontFamily: Fonts.semiBold },
   paragraph: { marginBottom: 16 },
   exampleTitle: { marginBottom: 6 },
   ask: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 20, minHeight: MinTouchTarget },

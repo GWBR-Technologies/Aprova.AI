@@ -1,6 +1,6 @@
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 
-import { Colors } from '@/constants/theme';
+import { Colors, Fonts } from '@/constants/theme';
 
 export type ChartPoint = { label: string; value: number };
 
@@ -32,12 +32,12 @@ export function LineChart({ points, min, max, accessibilityLabel }: LineChartPro
         <Circle key={c.label} cx={c.x} cy={c.y} r={index === last ? 5.5 : 4.5} fill={index === last ? Colors.accent : Colors.primary} />
       ))}
       {coords.map((c, index) => (
-        <SvgText key={`v-${c.label}`} x={c.x} y={c.y - 11} fontSize={11} fontWeight="700" textAnchor="middle" fill={index === last ? Colors.primary : Colors.inkMuted}>
+        <SvgText key={`v-${c.label}`} x={c.x} y={c.y - 11} fontSize={11} fontFamily={Fonts.bold} textAnchor="middle" fill={index === last ? Colors.primary : Colors.inkMuted}>
           {String(c.value)}
         </SvgText>
       ))}
       {coords.map((c) => (
-        <SvgText key={`l-${c.label}`} x={c.x} y={HEIGHT - 4} fontSize={11} textAnchor="middle" fill={Colors.inkMuted}>
+        <SvgText key={`l-${c.label}`} x={c.x} y={HEIGHT - 4} fontSize={11} fontFamily={Fonts.medium} textAnchor="middle" fill={Colors.inkMuted}>
           {c.label}
         </SvgText>
       ))}

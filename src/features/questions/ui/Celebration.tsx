@@ -59,6 +59,6 @@ const styles = StyleSheet.create({
   confetti: { position: 'absolute', width: 8, height: 8, borderRadius: 4, opacity: 0.8 },
   burst: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
   circle: { width: 46, height: 46, borderRadius: 23, backgroundColor: Colors.success, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 19, marginBottom: 10 },
+  title: { fontSize: 19, lineHeight: 25, marginBottom: 10 },
   chips: { flexDirection: 'row', gap: 8 },
 });

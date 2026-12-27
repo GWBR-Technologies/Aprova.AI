@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   hero: { backgroundColor: Colors.primary, paddingHorizontal: 24, paddingTop: 14, paddingBottom: 26, alignItems: 'center', gap: 8 },
   close: { alignSelf: 'flex-end' },
-  heroTitle: { fontSize: 22, marginTop: 6 },
+  heroTitle: { fontSize: 22, lineHeight: 28, marginTop: 6 },
   benefits: { gap: 14, marginBottom: 22 },
   benefit: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   price: { marginTop: 14, borderColor: Colors.primary, borderWidth: 1.5, gap: 4 },

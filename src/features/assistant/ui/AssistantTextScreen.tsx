@@ -9,7 +9,7 @@ import { Notice } from '@/components/Notice';
 import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
 import { Mic, Send, X } from '@/components/icons';
-import { Colors, MinTouchTarget, Radius } from '@/constants/theme';
+import { Colors, Fonts, MinTouchTarget, Radius } from '@/constants/theme';
 import { conversaExemplo, sugestoes, type Mensagem } from '@/mocks/assistente';
 
 type Modo = 'voz' | 'texto';
@@ -124,7 +124,7 @@ const styles = StyleSheet.create({
   suggestion: { minHeight: MinTouchTarget, justifyContent: 'center', paddingHorizontal: 12, borderRadius: Radius.pill, backgroundColor: Colors.primaryTint },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 22, backgroundColor: Colors.surfaceRaised, borderTopWidth: 1, borderTopColor: Colors.border },
   mic: { width: MinTouchTarget, height: MinTouchTarget, borderRadius: Radius.pill, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center' },
-  input: { flex: 1, minHeight: MinTouchTarget, borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.pill, paddingHorizontal: 16, fontSize: 14.5, backgroundColor: Colors.surface, color: Colors.ink },
+  input: { flex: 1, minHeight: MinTouchTarget, borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.pill, paddingHorizontal: 16, fontFamily: Fonts.regular, fontSize: 14.5, backgroundColor: Colors.surface, color: Colors.ink },
   send: { width: MinTouchTarget, height: MinTouchTarget, borderRadius: Radius.pill, backgroundColor: Colors.accent, alignItems: 'center', justifyContent: 'center' },
   sendOff: { opacity: 0.5 },
 });

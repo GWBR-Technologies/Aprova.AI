@@ -86,31 +86,39 @@ export const MinTouchTarget = Platform.OS === 'ios' ? 44 : 48;
 
 export const MaxContentWidth = 640;
 
-// Poppins e Inter são a escolha do Design System, mas os pacotes de fonte ainda não foram
-// aprovados como dependência; até lá o app usa a fonte do sistema com os mesmos pesos.
-// `script` é a cursiva do sistema usada no monograma até a logo ser vetorizada.
+// Poppins nos títulos e Inter no corpo (Design System). Cada peso é uma família própria, porque no
+// Android `fontWeight` não troca o arquivo de uma fonte carregada pelo app. Os arquivos são
+// carregados em `constants/fonts.ts`; `script` é a cursiva do sistema usada no monograma até a
+// logo ser vetorizada.
 export const Fonts = {
-  heading: undefined,
-  body: undefined,
+  headingSemiBold: 'Poppins_600SemiBold',
+  headingBold: 'Poppins_700Bold',
+  regular: 'Inter_400Regular',
+  medium: 'Inter_500Medium',
+  semiBold: 'Inter_600SemiBold',
+  bold: 'Inter_700Bold',
   script: Platform.select({ ios: 'Snell Roundhand', default: 'cursive' }),
 } as const;
 
+// A entrelinha da Poppins é de pelo menos 1,25 do corpo, para não cortar o acento das maiúsculas.
+// Números grandes ficam em Inter: a Poppins não tem algarismos de largura fixa, e o cronômetro
+// mudaria de largura a cada segundo.
 export const Typography = {
-  title: { fontSize: 28, lineHeight: 34, fontWeight: '700' },
-  section: { fontSize: 20, lineHeight: 26, fontWeight: '600' },
-  screenTitle: { fontSize: 18, lineHeight: 24, fontWeight: '700' },
-  subsection: { fontSize: 15, lineHeight: 20, fontWeight: '700' },
-  body: { fontSize: 16, lineHeight: 24, fontWeight: '400' },
-  bodyStrong: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
-  reading: { fontSize: 16, lineHeight: 26, fontWeight: '400' },
-  label: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
-  caption: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
-  tiny: { fontSize: 11, lineHeight: 15, fontWeight: '500' },
-  tag: { fontSize: 11, lineHeight: 14, fontWeight: '700', letterSpacing: 0.3 },
-  button: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
-  display: { fontSize: 36, lineHeight: 42, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  number: { fontSize: 20, lineHeight: 26, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  timer: { fontSize: 52, lineHeight: 62, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  title: { fontSize: 28, lineHeight: 36, fontFamily: Fonts.headingBold },
+  section: { fontSize: 20, lineHeight: 26, fontFamily: Fonts.headingSemiBold },
+  screenTitle: { fontSize: 18, lineHeight: 24, fontFamily: Fonts.headingBold },
+  subsection: { fontSize: 15, lineHeight: 20, fontFamily: Fonts.headingBold },
+  body: { fontSize: 16, lineHeight: 24, fontFamily: Fonts.regular },
+  bodyStrong: { fontSize: 16, lineHeight: 24, fontFamily: Fonts.semiBold },
+  reading: { fontSize: 16, lineHeight: 26, fontFamily: Fonts.regular },
+  label: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.semiBold },
+  caption: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.medium },
+  tiny: { fontSize: 11, lineHeight: 15, fontFamily: Fonts.medium },
+  tag: { fontSize: 11, lineHeight: 14, fontFamily: Fonts.bold, letterSpacing: 0.3 },
+  button: { fontSize: 16, lineHeight: 22, fontFamily: Fonts.semiBold },
+  display: { fontSize: 36, lineHeight: 42, fontFamily: Fonts.bold, fontVariant: ['tabular-nums'] },
+  number: { fontSize: 20, lineHeight: 26, fontFamily: Fonts.bold, fontVariant: ['tabular-nums'] },
+  timer: { fontSize: 52, lineHeight: 62, fontFamily: Fonts.bold, fontVariant: ['tabular-nums'] },
 } satisfies Record<string, TextStyle>;
 
 export type TypographyVariant = keyof typeof Typography;

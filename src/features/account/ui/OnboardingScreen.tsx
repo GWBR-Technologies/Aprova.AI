@@ -114,7 +114,7 @@ export function OnboardingScreen() {
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 22, marginTop: 24, marginBottom: 6 },
+  title: { fontSize: 22, lineHeight: 28, marginTop: 24, marginBottom: 6 },
   help: { marginBottom: 20 },
   options: { gap: 10 },
   selected: { borderColor: Colors.primary, borderWidth: 2 },

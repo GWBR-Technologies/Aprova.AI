@@ -1,6 +1,6 @@
-import { StyleSheet, Text, type TextProps, type TextStyle } from 'react-native';
+import { Text, type TextProps, type TextStyle } from 'react-native';
 
-import { Colors, Fonts, Typography, type TypographyVariant } from '@/constants/theme';
+import { Colors, Typography, type TypographyVariant } from '@/constants/theme';
 
 type Tone =
   | 'default'
@@ -51,18 +51,11 @@ export function AppText({
       {...rest}
       accessibilityRole={accessibilityRole ?? (isHeading ? 'header' : undefined)}
       style={[
-        styles.base,
         Typography[variant],
         { color: color ?? toneColor[tone] },
-        isHeading && styles.heading,
         align ? { textAlign: align } : null,
         style,
       ]}
     />
   );
 }
-
-const styles = StyleSheet.create({
-  base: { fontFamily: Fonts.body },
-  heading: { fontFamily: Fonts.heading },
-});

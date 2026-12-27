@@ -1,8 +1,10 @@
 import { QueryClientProvider } from '@tanstack/react-query';
+import { useFonts } from 'expo-font';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
+import { FontAssets } from '@/constants/fonts';
 import { DEV_ONLY_ROUTES, SIGNED_IN_ROUTES, SIGNED_OUT_ROUTES } from '@/constants/routes';
 import { Colors } from '@/constants/theme';
 import { session } from '@/core/api/http';
@@ -18,6 +20,7 @@ export default function RootLayout() {
   const state = useSessionState();
   const userId = state.status === 'signedIn' ? state.userId : null;
   const router = useRouter();
+  const [fontsLoaded, fontError] = useFonts(FontAssets);
 
   useEffect(() => {
     void session.restore();
@@ -45,8 +48,9 @@ export default function RootLayout() {
     };
   }, [userId, router]);
 
-  // A sessão é restaurada do SecureStore sem rede; até lá não há o que mostrar.
-  if (state.status === 'loading') return null;
+  // A sessão é restaurada do SecureStore sem rede e as fontes vêm do próprio app; até lá não há o
+  // que mostrar. Se uma fonte falhar, o app abre com a do sistema em vez de travar.
+  if (state.status === 'loading' || (!fontsLoaded && !fontError)) return null;
 
   return (
     <QueryClientProvider client={queryClient}>
