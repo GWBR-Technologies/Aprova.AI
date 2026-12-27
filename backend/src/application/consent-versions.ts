@@ -12,3 +12,6 @@ export const CONSENT_VERSIONS: ConsentVersions = { essay_ai: 'provisorio-1' };
 
 export const isConsentValid = (consent: ConsentRecord | null, requiredVersion: string) =>
   consent !== null && consent.granted && consent.version === requiredVersion;
+
+/** Para o que já foi enviado com aceite válido: só a revogação interrompe, e não uma versão nova do texto. */
+export const isConsentRevoked = (consent: ConsentRecord | null) => consent !== null && !consent.granted;
