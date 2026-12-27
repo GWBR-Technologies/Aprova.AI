@@ -759,7 +759,8 @@ Nenhuma foto sai do aparelho antes do aceite: sem ele, o pedido de envio de pág
 - `RecordConsent` (`POST /v1/commands/record-consent`) acrescenta um aceite ou uma revogação a `write.consents`. O histórico nunca é alterado: os papéis da API e do Worker não têm `UPDATE` nessa tabela.
 - Só se aceita a versão em vigor do texto. Revogar vale sempre.
 - As versões exigidas ficam em `application/consent-versions.ts`. A atual, `provisorio-1`, é um marcador até o texto da tela ser definido. Mudar o valor invalida os aceites anteriores.
-- Revogar impede novos envios; o que já foi aceito é concluído.
+- Revogar impede novos envios e interrompe os que estão na fila (proposta, ainda sem aprovação). O Worker confere o último registro antes de cada chamada à IA. Se for uma revogação, encerra a redação como `CONSENT_REVOKED`, devolve a cota e apaga as fotos e a transcrição. O envio conta no teto de 10 sem gasto de cota (§1.6).
+- Só a revogação interrompe. Uma versão nova do texto não afeta o que foi enviado com aceite válido, e quem autoriza de novo antes da chamada segue normalmente. Uma chamada já em andamento não é cancelada, e o que já foi corrigido permanece.
 
 ## 8. Outbox transacional e relay
 
@@ -916,7 +917,7 @@ Se nada for devolvido, o evento já foi processado: o processador termina com su
 | --- | --- | --- |
 | Transitório | Tempo limite, `429`, `5xx` da IA; banco ou armazenamento indisponível; saída da IA inválida nas primeiras tentativas | Lançar o erro comum; o BullMQ repete com o backoff |
 | Permanente | Payload inválido; conteúdo rejeitado pela IA; página ausente no armazenamento; saída fora do esquema depois das tentativas | Executar o tratamento de falha final (abaixo) e lançar `UnrecoverableError` |
-| Foto que não serve | Folha ilegível, sem texto ou arquivo que não é JPEG | Gravar a falha e devolver a cota, **sem** `dead-letter`: o aluno resolve com outra foto, e a operação não precisa ser alertada |
+| Depende só do aluno | Folha ilegível, sem texto ou arquivo que não é JPEG; autorização da IA revogada | Gravar a falha e devolver a cota, **sem** `dead-letter`: a operação não precisa ser alertada |
 | Tentativas esgotadas | A última tentativa também falhou | Mesmo tratamento de falha final |
 
 Tratamento de falha final, numa **única transação**: marcar a entidade como `failed` com `failure_code`, devolver a cota (§7.2), inserir no outbox o evento `...Failed` e inserir no outbox a mensagem técnica `MessageDeadLettered` com o contexto do erro (job, tentativas, mensagem), que o relay roteia para a fila `dead-letter`. Só depois disso o processador lança `UnrecoverableError` para que o BullMQ encerre o job como falho sem novas tentativas. Como o tratamento é um passo explícito do código, ele não depende de recurso específico da versão do BullMQ.
@@ -963,6 +964,8 @@ Limites conhecidos:
 7. Validar a saída com `zod` e montar o resultado (§10.4). Inválida: erro transitório; nas tentativas finais, falha permanente (§9.5).
 8. Numa transação: gravar `result`, `prompt_version`, `model`, `status = 'completed'`, `version = 2`, devolver a cota se for `TOO_SHORT`, e inserir no outbox o `EssayCorrected` (`aggregateVersion = 2`).
 9. Apagar as fotos. Se a exclusão falhar, a correção vale do mesmo jeito, e a regra de ciclo de vida do armazenamento apaga o que sobrar.
+
+Logo antes de cada chamada à IA, nos passos 3 e 5, o Worker confere se a autorização foi revogada (§7.6).
 
 O armazenamento e a IA são chamados **fora de transação**, cada chamada de IA com tempo limite próprio e `AbortSignal`.
 
@@ -1277,7 +1280,7 @@ Executor proposto: Vitest (P7). Os testes de integração leem `DATABASE_URL` e 
 | Devolução da cota | Falha permanente devolve 1 e o contador nunca fica negativo |
 | Outbox e relay | Linha gravada com a transação; relay publica uma vez por fila de destino; queda após publicar gera duplicata absorvida; reconciliador republica uma redação `processing` cujo job sumiu do Redis |
 | BullMQ (integração) | `jobId` duplicado ignorado; retry com backoff; `UnrecoverableError` encerra sem repetir; `dead-letter` recebe a mensagem; processador idempotente por `eventId` |
-| Worker de correção | Com um `AiPort` falso e determinístico (um dublê de teste, não dado de produto): sucesso, erro transitório seguido de sucesso, saída inválida em cada passo, falha permanente, foto que não serve, texto de até 7 linhas, reentrega que só apaga as fotos |
+| Worker de correção | Com um `AiPort` falso e determinístico (um dublê de teste, não dado de produto): sucesso, erro transitório seguido de sucesso, saída inválida em cada passo, falha permanente, foto que não serve, autorização revogada antes de cada chamada, texto de até 7 linhas, reentrega que só apaga as fotos |
 | Nota do Enem | Escala, competências exatas, motivo de zero, soma do servidor, trecho inexistente descartado |
 | Projeções | Evento antigo ignorado; evento repetido não duplica contador; `asOf` atualizado |
 | API | Cada status e `code` do §1.7; `404` de `GetEssay`; um usuário não lê a redação de outro; tokens inválidos e expirados; limite de taxa |
@@ -1380,7 +1383,7 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 - **Configuração do Vitest.** Os imports de `@contracts/*` são só de tipo e somem antes da execução, então os testes não precisam do alias. O `vitest.config.ts` só desliga a execução de arquivos em paralelo, porque os testes de integração recriam os esquemas do mesmo banco de teste.
 - **Regras de camada no lint.** O `eslint.config.js` aplica as regras do §4.1 com `no-restricted-imports`. `application` e `workers` usam só portas (`QueuePort`, `Logger`, `AiPort`); BullMQ, pino e o SDK da OpenAI ficam em `infrastructure`.
 - **`NOT_FOUND` no `ErrorCode`.** O `404` de `GetEssay` (§1.7) precisava de um código, que foi adicionado em `contracts/api-error.ts`. O §1.7 dos guias de Front-End e DevOps deve receber a mesma linha.
-- **Códigos de falha da redação.** São `IMAGE_UNREADABLE`, `NO_ESSAY_TEXT`, `AI_REJECTED`, `AI_INVALID_OUTPUT` e `PROCESSING_FAILED` (`EssayFailureCode` em `contracts/queries/get-essay.query.ts`). `GetEssay` expõe só o código, nunca o erro do provedor.
+- **Códigos de falha da redação.** São `IMAGE_UNREADABLE`, `NO_ESSAY_TEXT`, `CONSENT_REVOKED`, `AI_REJECTED`, `AI_INVALID_OUTPUT` e `PROCESSING_FAILED` (`EssayFailureCode` em `contracts/queries/get-essay.query.ts`). `GetEssay` expõe só o código, nunca o erro do provedor.
 - **Identificadores reutilizados.** Um `essayId` ou `mockExamId` já usado por outro comando é recusado com `400 VALIDATION_FAILED`, e a transação inteira é desfeita (a cota volta).
 - **Respostas e rotina.** `AnswerQuestion` e `RecordRoutineProgress` usam o `commandId` como identificador do registro, porque um comando registra um fato. `answered_at` e `recorded_at` vêm do `issuedAt`, porque o aluno pode ter agido offline. A tolerância a relógio absurdo continua com o produto (§12.2).
 - **Projeções leem o write store.** Os projetores de `essay_view` e `mock_exam_view` carregam o estado atual do agregado e aplicam a versão dele. Assim, o resultado da correção não passa pelo Redis e um evento atrasado não regride a linha.
@@ -1483,6 +1486,7 @@ Aprovados pelo responsável pelo produto em 27/12/2026: envio só por foto, 5 co
 
 - **Mudança incompatível.** `SubmitEssay` perdeu o campo `text`. Como não há servidor em produção, o contrato foi trocado no mesmo lugar: app e backend precisam entrar juntos.
 - **Migração `0005_essay_photo_and_consents`.** Cria `write.consents` e acrescenta colunas. As novas colunas de tema e páginas aceitam nulo por causa das redações anteriores. As falhas antigas são marcadas como cota devolvida.
+- **Revogação com redação na fila.** A regra do §7.6 e o código `CONSENT_REVOKED` ainda esperam aprovação.
 - **Janela de 10 minutos.** A autorização de envio continua válida depois do `202`, então uma página ainda pode ser trocada até o Worker ler. Aceito pela especificação.
 - **`schema-base.ts`.** `write`, `read` e `users` saíram de `schema.ts` para que os arquivos de esquema referenciem uns aos outros sem ciclo de imports.
 
@@ -1505,7 +1509,7 @@ A reversão **apaga os consentimentos registrados** e o tema de cada redação. 
 
 Validação em `backend/`, com PostgreSQL 18 e Redis 8.2 descartáveis:
 
-- `typecheck` e `lint` sem erros; 226 testes passando, dos quais 38 de integração.
+- `typecheck` e `lint` sem erros; 233 testes passando, dos quais 39 de integração.
 - A `0005` foi aplicada sobre um banco na `0004` com redações, desfeita e reaplicada. O esquema ficou igual em cada ponto, e nenhuma redação se perdeu.
 - A API e o Worker subiram como processos. O pedido de envio de página respondeu, em sequência, `PREMIUM_REQUIRED`, `CONSENT_REQUIRED` e, depois do aceite, `503` por falta do armazenamento.
 
