@@ -10,6 +10,7 @@ import { useEssayScreenState, useOutboxOfResource } from '../queries/use-essay.q
 import { entitlementsQueryKey } from '../queries/query-keys';
 import { useEssayAccess } from '../queries/use-essay-quota.query';
 import { EssayStatusCard } from './EssayStatusCard';
+import { PushPrompt } from './PushPrompt';
 
 export type EssayStatusScreenProps = {
   essayId: string;
@@ -50,6 +51,7 @@ function Status({ userId, essayId, onEditAndResend, onClose }: EssayStatusScreen
           void discarding.then(onClose);
         }}
       />
+      {state.kind === 'received' || state.kind === 'processing' ? <PushPrompt userId={userId} /> : null}
     </Screen>
   );
 }
