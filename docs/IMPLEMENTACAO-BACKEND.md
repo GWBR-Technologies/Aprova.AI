@@ -178,7 +178,7 @@ export type SubmitEssayPayload = {
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados, `asOf` |
 | `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | `status` e resultado consolidado, `asOf` |
 
-O formato do `result` da redação depende da rubrica (em aberto) e não é definido aqui. O estado `received` do app é do **outbox local** (a API respondeu `202`); no servidor, uma redação aceita já está `processing`, e logo depois do `202` a consulta pode devolver `404` porque a projeção é assíncrona. O app trata esse `404` transitório como “em processamento”.
+O `result` da redação é o `EssayResult` de `contracts/queries/essay-result.ts` (§10.4). O estado `received` do app é do **outbox local** (a API respondeu `202`); no servidor, uma redação aceita já está `processing`, e logo depois do `202` a consulta pode devolver `404` porque a projeção é assíncrona. O app trata esse `404` transitório como “em processamento”.
 
 **Erros.** Toda resposta de erro tem o mesmo corpo, que nunca expõe detalhes internos:
 
@@ -1028,6 +1028,8 @@ Cada versão é um arquivo em `infrastructure/ai/prompts`, com instruções, for
 - a posição de cada trecho na transcrição; comentário com trecho que não existe nela é descartado;
 - a regra das 7 linhas, sem contar as copiadas. O título conta.
 
+**Limite conhecido:** quando o tema é publicado sem os textos de apoio (`supportTextsOmitted`), a cópia deles não é detectada. A IA é avisada de que existem outros textos, mas não os vê. A regra das 7 linhas e as notas da C2 e da C3 podem sair mais altas do que deveriam.
+
 Zero na C2 anula a redação na cartilha, então a saída que traz esse zero sem o motivo é inválida.
 
 **Identificação fora do espaço destinado não zera a nota.** Na prova, nome, assinatura ou rubrica fora do lugar é motivo de nota zero. No app, o aluno fotografa a própria folha, sem um espaço oficial para se identificar. Por isso a transcrição deixa de fora o nome e outros dados do aluno, e a correção não vê nem penaliza a identificação. O mesmo vale para desenhos, que a transcrição não carrega.
@@ -1096,13 +1098,16 @@ Se o projetor atrasa, a consulta devolve um `asOf` antigo e a interface sinaliza
 | `POST /v1/auth/login`, `/v1/auth/refresh`, `/v1/auth/logout` | Autenticação | HTTP síncrono, não são comandos (§13) |
 | `POST /v1/commands/answer-question` | Comando | `202` |
 | `POST /v1/commands/record-routine-progress` | Comando | `202` |
-| `POST /v1/commands/submit-essay` | Comando | `202` ou `403` (Premium e cota) |
+| `POST /v1/essay-uploads` | Autorização de envio | `200`; síncrono, não é comando (§7.5) |
+| `POST /v1/commands/submit-essay` | Comando | `202`; as recusas estão no §7.1 |
+| `POST /v1/commands/record-consent` | Comando | `202`; aceite ou revogação (§7.6) |
 | `POST /v1/commands/complete-mock-exam` | Comando | `202` |
 | `POST /v1/commands/update-study-profile` | Comando | `202`; atualização parcial, com pelo menos um campo |
 | `POST /v1/commands/save-study-schedule` | Comando | `202`; substitui o cronograma inteiro |
 | `POST /v1/commands/register-push-token` | Comando técnico | `202` |
 | `GET /v1/essays/{essayId}`, `/v1/me/essays` | Consulta | Com `asOf` |
 | `GET /v1/me/entitlements`, `/v1/me/performance`, `/v1/me/mock-exams`, `/v1/mock-exams/{id}` | Consulta | Com `asOf` |
+| `GET /v1/me/consents` | Consulta | Lê do write store (§14) |
 | `GET /v1/me/study-profile` | Consulta | `200` com campos nulos quando não há perfil |
 | `GET /v1/me/study-schedule` | Consulta | `200` com listas vazias quando não há cronograma |
 | `GET /v1/me/focus-summary` | Consulta | Totais de hoje, por método e no geral |
@@ -1474,7 +1479,7 @@ Com a frente de perfil, cronograma e foco (migração `0003_study_profile_schedu
 
 ### 21.6 Redação por foto, consentimento e correção do Enem (27/12/2026)
 
-Aprovados pelo responsável pelo produto em 27/12/2026: envio só por foto, 5 correções por mês, consentimento antes da primeira foto, critérios e notas do Enem, texto de até 7 linhas sem gasto da cota e teto de 10 envios com falha por mês. A especificação técnica da foto (limites, prazo das imagens e armazenamento) ainda espera a resposta dele.
+Aprovados pelo responsável pelo produto em 27/12/2026: envio só por foto, 5 correções por mês, consentimento antes da primeira foto, critérios e notas do Enem, texto de até 7 linhas sem gasto da cota e teto de 10 envios com falha por mês. A especificação técnica da foto (limites, prazo das imagens e armazenamento) ainda espera aprovação.
 
 - **Mudança incompatível.** `SubmitEssay` perdeu o campo `text`. Como não há servidor em produção, o contrato foi trocado no mesmo lugar: app e backend precisam entrar juntos.
 - **Migração `0005_essay_photo_and_consents`.** Cria `write.consents` e acrescenta colunas. As novas colunas de tema e páginas aceitam nulo por causa das redações anteriores. As falhas antigas são marcadas como cota devolvida.
