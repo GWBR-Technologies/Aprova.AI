@@ -654,7 +654,7 @@ Antes de criar qualquer tela, leia o percurso afetado, os componentes reutilizá
 | Entrada | Lê `GetEntitlements`. Plano `FREE`: mostra `PremiumGate`, com a oferta definida pelo produto. Plano `PREMIUM`: mostra “Restam N de 5 correções neste mês. Renova em dd/mm” (com `limit`, `used` e `resetsAt` do servidor; o app não fixa o número). |
 | Cota zerada | Temas e propostas continuam visíveis; o botão de enviar fica desabilitado, com “Você usou as 5 correções deste mês. Renova em dd/mm.” como motivo acessível. |
 | Tema | `GET /v1/essay-themes?exam=enem` (só o Enem tem correção) e `GET /v1/essay-themes/:themeId`, com instruções, textos de apoio, crédito e o endereço da prova oficial. |
-| Aceite | Antes da primeira foto, `GET /v1/me/consents`. Sem aceite vigente, a tela explica o que é enviado e grava `record-consent`. O app só aceita a versão do texto que ele mostra. Em Configurações, o aluno vê a situação e revoga: as redações que esperam envio param (ficam com as fotos) e novas ficam bloqueadas até outro aceite. |
+| Aceite | Antes da primeira foto, `GET /v1/me/consents`. Sem aceite vigente, a tela explica o que é enviado e grava `record-consent`. O app só aceita a versão do texto que ele mostra. Em Configurações, o aluno vê a situação e revoga: as redações que esperam envio param (ficam com as fotos), o servidor interrompe as que aguardam correção e novas ficam bloqueadas até outro aceite. |
 | Foto | Até 4 páginas de até 8 MiB, em JPEG, com tirar outra e remover. |
 | Envio | `submitEssay` grava no outbox, que envia as páginas e depois o comando. Estados do §6.5. A confirmação “Redação recebida com sucesso!” aparece só após o `202`. |
 | Rejeição | As fotos são preservadas. `ESSAY_QUOTA_EXCEEDED` mostra quando renova; `CONSENT_REQUIRED` leva ao aceite; `503` deixa o envio na fila. |
@@ -927,6 +927,6 @@ Decidido pelo produto: a foto é a única forma de envio (27/12/2026). O app seg
 2. **Aceite.** Antes da primeira foto, a tela explica o que é enviado, para quem, para quê e por quanto tempo fica.
 3. **Foto.** Até 4 páginas, revisadas no aparelho. A tela pede para não escrever nome nem outro dado pessoal na folha, porque a foto vai para o provedor de IA.
 4. **Envio.** O outbox envia cada página (`POST /v1/essay-uploads` e o POST no armazenamento) e depois o comando. Uma foto apagada do aparelho, ou um limite de envios atingido, encerra o envio com o motivo, sem repetir sozinho.
-5. **Acompanhamento.** `IMAGE_UNREADABLE` e `NO_ESSAY_TEXT` pedem outra foto, com o mesmo tema.
+5. **Acompanhamento.** `IMAGE_UNREADABLE` e `NO_ESSAY_TEXT` pedem outra foto, com o mesmo tema. `CONSENT_REVOKED` (o aceite foi retirado antes do fim da correção) não é problema da foto: a tela explica, diz que a cota não foi gasta e leva à foto, que pede o aceite de novo.
 
 Se o `202` se perder, a repetição encontra a recusa “redação já enviada” no pedido de página e envia o comando mesmo assim, que o servidor confirma pelo `commandId`.
