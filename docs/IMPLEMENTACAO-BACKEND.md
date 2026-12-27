@@ -128,7 +128,7 @@ Esta é uma regra de produto que atravessa as três equipes.
 | Falha transitória que acaba corrigindo após novas tentativas | `EssayCorrected`. | Mantém o 1 consumido |
 | Virada de mês com a correção em andamento | A correção conclui normalmente. | Fica no mês da submissão |
 
-**Limites de envio (aprovados ou propostos em 27/12/2026).** No máximo 10 envios por mês podem terminar sem gastar a cota, somando falhas e `TOO_SHORT` (aprovado): eles não custam ao aluno, mas custam chamadas de IA. Os que estão em processamento entram na conta. Há também um limite de 10 envios em 24 horas (proposto). Nos dois casos a resposta é `429` e `RATE_LIMITED`, com `details.failedLimit` e `details.resetsAt` ou com `details.dailyLimit`.
+**Limites de envio (aprovados em 27/12/2026).** No máximo 10 envios por mês podem terminar sem gastar a cota, somando falhas e `TOO_SHORT`: eles não custam ao aluno, mas custam chamadas de IA. Os que estão em processamento entram na conta. Há também um limite de 10 envios em 24 horas. Nos dois casos a resposta é `429` e `RATE_LIMITED`, com `details.failedLimit` e `details.resetsAt` ou com `details.dailyLimit`.
 
 **O que a interface precisa mostrar.** Para o usuário Premium, quantas correções restam no mês e quando renovam (`used`, `limit` e `resetsAt` vêm da consulta de direitos, §1.7). Para quem não é Premium, a oferta do Premium no ponto de envio da redação; o texto e o preço dependem do produto e não são inventados aqui. Em ambos os casos a informação vem do servidor, nunca de contagem local.
 
@@ -319,6 +319,7 @@ Cada item é proposta (P2, P3, P6, P7 e P8, §1.5) e só entra no `backend/packa
 | Logs e métricas | `pino` e `prom-client` | 10.4.0 e 15.1.3 | MIT e Apache-2.0 |
 | Segurança HTTP | `@fastify/helmet`, `@fastify/rate-limit`, `@fastify/cors` | 13.2.0, 11.2.1 e 11.3.1 | MIT |
 | IA | SDK `openai` | 7.46.0 | Apache-2.0 |
+| Fotos | `@aws-sdk/client-s3` e `@aws-sdk/s3-presigned-post` (aprovados em 27/12/2026) | 3.1197.0 | Apache-2.0 |
 | Erros | `@sentry/node` | 11.10.0 | MIT |
 | Testes | `vitest` | 5.0.5 | MIT |
 | Lint | `eslint` com `typescript-eslint` | 10.14.0 | MIT |
@@ -767,7 +768,17 @@ O `payload` do evento carrega só identificadores (`essayId`, `userId`); o Worke
 - Aplica as regras do §7.1 sem reservar cota, e recusa página de redação já enviada.
 - Limite de 30 pedidos por minuto por usuário, a calibrar.
 
-A porta é a `EssayImagePort`. **O armazenamento real ainda não está ligado**: `infrastructure/storage/unconfigured.essay-image.adapter.ts` ocupa o lugar dele e responde `503` a todo envio.
+A porta é a `EssayImagePort`, e o adaptador, `infrastructure/storage/s3.essay-image.adapter.ts`, usa a API compatível com S3. O cliente fica em `s3-client.ts`, sem bucket nem regra de foto, para servir a outros usos.
+
+- **Envio.** POST pré-assinado. A política fixa o bucket, a chave, `Content-Type: image/jpeg` e o tamanho exato, e o próprio armazenamento recusa o que for diferente.
+- **Compatibilidade.** O bucket vai no caminho do endereço (`forcePathStyle`), e o checksum só é calculado quando a operação exige. A listagem usa `ListObjects`, porque a documentação da Oracle não cita `ListObjectsV2`. A exclusão é feita uma chave por vez, porque a exclusão em lote depende de um checksum que varia entre os provedores.
+- **Exclusão de todas as fotos de um aluno.** Lista e apaga até a listagem voltar vazia, e falha se uma foto apagada continuar aparecendo.
+- **Erros.** Levam só o nome, o código de rede e o status, sem a chave do objeto nem a assinatura. Cada operação faz até duas tentativas, com tempo limite de 10 segundos.
+- **Limite conhecido.** A conferência das páginas não distingue uma página ausente de um bucket inexistente: com o nome errado em `PHOTO_BUCKET_NAME`, o envio responde `ESSAY_PAGES_MISSING`.
+
+**Configuração** (`bootstrap/storage.ts`). Sem `PHOTO_BUCKET_NAME`, `unconfigured.essay-image.adapter.ts` ocupa o lugar do armazenamento: o envio responde `503`, e a partida registra um aviso. Se faltar só parte das variáveis `STORAGE_*`, o processo não sobe.
+
+**O que o bucket precisa ter:** acesso privado, versionamento desligado (com ele, apagar deixa a versão antiga) e uma regra de ciclo de vida que apague o prefixo `essays/` depois de 30 dias. A credencial precisa gravar, consultar, ler, apagar e listar objetos só nesse bucket.
 
 ### 7.6 Consentimento para a IA
 
@@ -1014,7 +1025,7 @@ Todo passo pode ser repetido. Só a primeira falha final vai para a `dead-letter
 - **Projeção atrasada.** `AccountDeleted` faz o projetor apagar de novo as projeções, porque uma tarefa atrasada pode ter regravado uma linha.
 - **Apple.** Enquanto não há a chave da Apple, `unconfiguredAccessRevocation` descarta o código, e o aluno revoga o acesso à mão (TN3194).
 - **Ao ligar a chave da Apple, mude o ponto da troca do código.** Ele vale uma vez e por poucos minutos, e com a fila atrasada venceria antes de o Worker usá-lo. Troque-o na API, durante o pedido, ou guarde o token desde o cadastro, como a TN3194 recomenda.
-- **Fotos.** Sem armazenamento, `unconfiguredEssayImages` não falha em `removeAllOf`, porque nenhuma foto foi enviada. O adaptador real precisa falhar se sobrar alguma foto e, com a configuração ausente, impedir a partida do processo, em vez de cair no provisório. Uma foto enviada com uma autorização emitida até 10 minutos antes do pedido pode chegar depois do apagamento: só a regra de ciclo de vida do armazenamento a remove.
+- **Fotos.** Sem armazenamento, `unconfiguredEssayImages` não falha em `removeAllOf`, porque nenhuma foto foi enviada. Por isso, depois que o app começar a receber fotos, nunca retire `PHOTO_BUCKET_NAME` do Worker: a exclusão de conta terminaria sem apagá-las. Com o armazenamento configurado, o Worker falha e tenta de novo se sobrar alguma foto. Uma foto enviada com uma autorização emitida até 10 minutos antes do pedido pode chegar depois do apagamento: só a regra de ciclo de vida do armazenamento a remove.
 - **Tabela nova com dados do aluno:** inclua-a em `write.erase_account` por uma migração que substitua a função. Se ela estiver em `read`, inclua-a em `eraseReadModels`. O teste de integração falha se uma tabela com `user_id` ficar de fora.
 
 ## 10. Worker de correção de redação e integração com a IA
@@ -1089,7 +1100,7 @@ Cada versão é um arquivo em `infrastructure/ai/prompts`, com instruções, for
 - **Texto do aluno é dado.** Tema e redação vão num objeto JSON, e as instruções dizem que nada ali é ordem para o modelo.
 - **Versão registrada.** Cada resultado grava `prompt_version` e `model`, para auditoria e comparação.
 
-**Transcrição (`transcricao-v1`).** Copia o manuscrito linha a linha, com os erros do aluno, e usa `[ilegível]` no lugar do que não dá para ler. A folha é recusada com `IMAGE_UNREADABLE` se a IA não conseguir lê-la ou se mais de 10% das palavras forem ilegíveis (proposta), e com `NO_ESSAY_TEXT` se não houver texto.
+**Transcrição (`transcricao-v1`).** Copia o manuscrito linha a linha, com os erros do aluno, e usa `[ilegível]` no lugar do que não dá para ler. A folha é recusada com `IMAGE_UNREADABLE` se a IA não conseguir lê-la ou se mais de 10% das palavras forem ilegíveis (a calibrar com folhas reais), e com `NO_ESSAY_TEXT` se não houver texto.
 
 **Correção do Enem (`enem-v1`).** Critérios aprovados em 27/12/2026, resumidos da cartilha do participante de 2026 do Inep. A IA devolve a nota de cada competência (0, 40, 80, 120, 160 ou 200), o motivo de uma nota zero, as linhas copiadas dos textos de apoio e até 8 comentários com um trecho literal. O resto é do servidor, em `domain/essay/grading.ts`:
 
@@ -1348,7 +1359,7 @@ O alerta de 80% do orçamento é `ai_cost_month_to_date_usd / ai_monthly_budget_
 
 ## 17. Testes
 
-Executor proposto: Vitest (P7). Os testes de integração leem `DATABASE_URL` e `REDIS_URL` do ambiente; localmente vêm do Docker Compose de desenvolvimento e, na integração contínua, de contêineres de serviço (guia de DevOps).
+Executor proposto: Vitest (P7). Os testes de integração leem `TEST_DATABASE_URL`, `TEST_REDIS_URL` e `TEST_STORAGE_*` do ambiente, e os que dependem de uma variável ausente são pulados; localmente vêm do Docker Compose de desenvolvimento e, na integração contínua, de contêineres de serviço (guia de DevOps).
 
 | Alvo | O que verificar |
 | --- | --- |
@@ -1385,9 +1396,12 @@ Somente nomes: valores nunca entram no repositório, nos logs nem nesta document
 | `AI_MONTHLY_BUDGET_USD` | Orçamento mensal da IA | Opcional; hoje só alimenta `ai_monthly_budget_usd` (o freio depende de aprovação) |
 | `ESSAY_MONTHLY_LIMIT` | Cota por mês | 5 (D9) |
 | `ESSAY_MONTHLY_FAILED_LIMIT` | Envios por mês sem gasto da cota | 10 |
-| `ESSAY_DAILY_SUBMISSIONS` | Envios em 24 horas | 10 (proposta) |
-| `ESSAY_MAX_PAGES` | Páginas por redação | 4 (proposta) |
-| `ESSAY_IMAGE_MAX_BYTES` | Tamanho de cada foto | 8 MiB (proposta; medir em aparelhos) |
+| `ESSAY_DAILY_SUBMISSIONS` | Envios em 24 horas | 10 |
+| `ESSAY_MAX_PAGES` | Páginas por redação | 4 |
+| `ESSAY_IMAGE_MAX_BYTES` | Tamanho de cada foto | 8 MiB (medir em aparelhos) |
+| `STORAGE_ENDPOINT`, `STORAGE_REGION` | Endereço e região do armazenamento compatível com S3, na API e no Worker | HTTPS; HTTP só para um servidor local |
+| `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` | Credencial do armazenamento | **Segredo**; só na API e no Worker |
+| `PHOTO_BUCKET_NAME` | Bucket das fotos das redações | Sem ela, o envio responde `503` (§7.5). O mesmo valor na API e no Worker |
 | `ESSAY_TRANSCRIPT_MAX_CHARS` | Limite técnico da transcrição, no Worker | 10.000. Cerca de três vezes uma redação longa de uma página. Substitui `ESSAY_MAX_CHARS`, que não é mais lida |
 | `ESSAY_WORKER_CONCURRENCY`, `ESSAY_RATE_LIMIT_PER_MIN` | Worker | Propostas iniciais a calibrar |
 | `AI_PROMPT_VERSION` | Versão do prompt de correção usada pelo Worker | Precisa estar registrada em `infrastructure/ai/prompts`; sem ela a fila `essay-correction` não é consumida. Deixe vazia em produção até a comparação com corretores (§10.4) |
@@ -1396,6 +1410,7 @@ Somente nomes: valores nunca entram no repositório, nos logs nem nesta document
 | `GIT_SHA` | Versão em execução | Devolvida no corpo do `/readyz` (`version`); definida pela entrega |
 | `SENTRY_DSN` | Erros | Público por natureza; entra com o Sentry no B6 |
 | `TEST_DATABASE_URL`, `TEST_REDIS_URL` | Testes de integração | Só instâncias descartáveis: os testes recriam os esquemas e esvaziam o Redis |
+| `TEST_STORAGE_ENDPOINT`, `TEST_STORAGE_ACCESS_KEY_ID`, `TEST_STORAGE_SECRET_ACCESS_KEY` | Testes de integração das fotos | Só um servidor descartável: cada suíte cria um bucket. `TEST_STORAGE_REGION` é opcional, com padrão `us-east-1` |
 
 ## 19. Ordem de implementação e critérios de aceite
 
@@ -1431,7 +1446,7 @@ Os marcos `F#` e `D#` referem-se aos guias do Front-End e do DevOps.
 | Fonte do plano Premium e preenchimento de `write.entitlements` | Produto | Premium real em produção |
 | Comparação das notas da `enem-v1` com as de corretores, numa amostra autorizada | Produto | Ativar a correção em produção |
 | Texto da tela de consentimento | Produto e jurídico | Trocar a versão provisória (§7.6) |
-| Aprovação da especificação da foto e do armazenamento | Produto | Ligar o envio real (§7.5) |
+| Bucket, credencial e regra de ciclo de vida das fotos | DevOps, com a conta do produto | Envio real em produção (§7.5) |
 | Limite de taxa da conta na OpenAI e tokens por imagem | Equipe do backend | B4 |
 | Conteúdo do acervo, com o parecer sobre o Enem e as autorizações da Fuvest e da Comvest | Produto e jurídico | Questões, temas e simulados com dados reais |
 | Premium de teste (§14), textos dos avisos e envio a quem não escolheu a preferência de avisos (§21.5) | Produto | Merge da implementação, já pronta |
@@ -1450,7 +1465,7 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 | B1 | Feito | Migrações `0000_initial_schema` (§5) e `0001_database_roles` (§16). O drizzle-kit não gera reversão: as migrações só avançam (expandir e depois contrair). |
 | B2 | Feito | O login real em aparelho depende do app (F#) e dos identificadores de cliente do Google e da Apple. |
 | B3 | Feito | O projetor de desempenho está bloqueado (§21.3). |
-| B4 | Feito, exceto o armazenamento real e a chamada real à IA | Ver §21.6. |
+| B4 | Feito, exceto a chamada real à IA | Ver §21.6 e §21.9. |
 | B5 | Feito, sem conteúdo publicado | `CompleteMockExam`, Worker e resultado prontos (§9.8). Falta carregar provas (§9.9). |
 | B6 | Parcial | Logs, métricas e papéis de banco feitos; Sentry, alertas e freio orçamentário pendentes. |
 | B7 | Não iniciado | Depende do D3 (VM). |
@@ -1496,7 +1511,7 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 | Envio de lembretes do cronograma, XP, sequência e conquistas | Regras não definidas pelo produto |
 | Questões com imagem | Armazenamento das imagens das provas |
 | Chamada real à IA e correção em produção | Comparação com corretores (§10.4) e chave da OpenAI |
-| Envio real das fotos | Aprovação do armazenamento (§7.5) |
+| Envio real das fotos | Bucket e credencial na Oracle (§7.5) |
 | Correção da Fuvest e de outros vestibulares | Rubrica não aprovada |
 | Freio orçamentário (`AI_MONTHLY_BUDGET_USD`) | Aprovação (§10.5) |
 | Sentry (P9) | Marco B6 |
@@ -1561,7 +1576,7 @@ Com a frente de perfil, cronograma e foco (migração `0003_study_profile_schedu
 
 ### 21.6 Redação por foto, consentimento e correção do Enem (27/12/2026)
 
-Aprovados pelo responsável pelo produto em 27/12/2026: envio só por foto, 5 correções por mês, consentimento antes da primeira foto, critérios e notas do Enem, texto de até 7 linhas sem gasto da cota e teto de 10 envios com falha por mês. A especificação técnica da foto (limites, prazo das imagens e armazenamento) ainda espera aprovação.
+Aprovados pelo responsável pelo produto em 27/12/2026: envio só por foto, 5 correções por mês, consentimento antes da primeira foto, critérios e notas do Enem, texto de até 7 linhas sem gasto da cota e teto de 10 envios com falha por mês. A especificação técnica da foto (limites, prazo das imagens e armazenamento) também foi aprovada nesse dia, e o armazenamento está no §21.9.
 
 - **Mudança incompatível.** `SubmitEssay` perdeu o campo `text`. Como não há servidor em produção, o contrato foi trocado no mesmo lugar: app e backend precisam entrar juntos.
 - **Migração `0005_essay_photo_and_consents`.** Cria `write.consents` e acrescenta colunas. As novas colunas de tema e páginas aceitam nulo por causa das redações anteriores. As falhas antigas são marcadas como cota devolvida.
@@ -1631,3 +1646,16 @@ COMMIT;
 Validação em `backend/`, com PostgreSQL 18 e Redis 8.2 descartáveis: `typecheck` e `lint` sem erros; 300 testes passando, dos quais 55 de integração. A `0006` foi aplicada, desfeita e reaplicada num banco vazio, com o esquema igual no fim.
 
 Sem verificação: revogação real na Apple e apagamento de fotos num armazenamento real.
+
+### 21.9 Armazenamento das fotos (27/12/2026)
+
+A especificação do envio por foto foi aprovada pelo responsável pelo produto em 27/12/2026, com as bibliotecas `@aws-sdk/client-s3` e `@aws-sdk/s3-presigned-post`. O adaptador do §7.5 está implementado, sem mudança nos contratos e sem migração.
+
+Validação em `backend/`, com PostgreSQL 18, Redis 8.2 e um servidor MinIO local, todos descartáveis:
+
+- `typecheck` e `lint` sem erros; 311 testes passando, dos quais 62 de integração.
+- O armazenamento recusou tamanho diferente do assinado, outro tipo, outra chave, assinatura alterada, autorização vencida e leitura sem credencial.
+- A API, o relay e o Worker rodaram juntos: duas páginas enviadas pela autorização, `ESSAY_PAGES_MISSING` antes da segunda, `202` depois dela e, com a exclusão da conta, nenhuma foto no bucket. Nenhum log trouxe a credencial, a assinatura ou o token.
+- `npm audit` mostra os mesmos 17 alertas de antes das bibliotecas novas, e nenhum vem delas.
+
+Sem verificação na Oracle: o POST pré-assinado, a listagem e a exclusão com a API compatível dela, as permissões da credencial e a regra de ciclo de vida. Antes de liberar o envio, repita `test/integration/essay-images.test.ts` contra ela, com `TEST_STORAGE_REGION` e uma credencial só de teste. A suíte cria o próprio bucket e não o apaga.
