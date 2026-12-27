@@ -10,6 +10,8 @@ import type { Tx, UnitOfWork } from '../../src/application/ports/unit-of-work.po
 import { quotaPeriod, startOfNextPeriod } from '../../src/domain/essay/quota-period.ts';
 import { canonicalJson } from '../../src/infrastructure/persistence/canonical-json.ts';
 
+import { bindStudy, emptyStudyState, studyReadStoreOf, type StudyState } from './study-memory-store.ts';
+
 import type { CommandAccepted } from '@contracts/commands/command-envelope.ts';
 import type { Plan } from '@contracts/queries/get-entitlements.query.ts';
 
@@ -26,10 +28,11 @@ type State = {
   quota: Map<string, number>;
   aiUsage: AiUsageRecord[];
   questionAnswers: { id: string; payload: Record<string, unknown>; answeredAt: Date }[];
-  routineProgress: { id: string; payload: Record<string, unknown>; recordedAt: Date }[];
+  study: StudyState;
   mockExams: Map<string, MockExamRecord & { payload: Record<string, unknown> }>;
   users: Map<string, string>;
   refreshTokens: (StoredRefreshToken & { token: string })[];
+  pushTokens: Map<string, string>;
   essayView: Map<string, EssayViewRow>;
   mockExamView: Map<string, MockExamViewRow>;
   performance: Map<string, { data: Record<string, unknown>; asOf: Date }>;
@@ -45,10 +48,11 @@ const emptyState = (): State => ({
   quota: new Map(),
   aiUsage: [],
   questionAnswers: [],
-  routineProgress: [],
+  study: emptyStudyState(),
   mockExams: new Map(),
   users: new Map(),
   refreshTokens: [],
+  pushTokens: new Map(),
   essayView: new Map(),
   mockExamView: new Map(),
   performance: new Map(),
@@ -192,11 +196,7 @@ function bind(s: State, now: () => Date): Tx {
         s.questionAnswers.push(answer);
       },
     },
-    routineProgress: {
-      async insert(progress) {
-        s.routineProgress.push(progress);
-      },
-    },
+    ...bindStudy(s.study, now),
     mockExams: {
       async insert(exam) {
         if (s.mockExams.has(exam.id)) return false;
@@ -233,6 +233,17 @@ function bind(s: State, now: () => Date): Tx {
         for (const t of s.refreshTokens) if (t.familyId === familyId && !t.revokedAt) t.revokedAt = at;
       },
     },
+    pushTokens: {
+      async register(userId, token) {
+        s.pushTokens.set(token, userId);
+      },
+      async listByUser(userId) {
+        return [...s.pushTokens].filter(([, owner]) => owner === userId).map(([token]) => token);
+      },
+      async remove(userId, tokens) {
+        for (const token of tokens) if (s.pushTokens.get(token) === userId) s.pushTokens.delete(token);
+      },
+    },
     readModels: {
       async upsertEssayView(row) {
         const current = s.essayView.get(row.essayId);
@@ -267,6 +278,12 @@ export function memoryStore(now: () => Date = () => new Date()) {
       const row = state.essayView.get(essayId);
       return row && row.userId === userId ? row : null;
     },
+    async essays(userId, page) {
+      return [...state.essayView.values()]
+        .filter((r) => r.userId === userId && (!page.before || r.createdAt < page.before))
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .slice(0, page.limit);
+    },
     async performanceSummary(userId) {
       return state.performance.get(userId) ?? null;
     },
@@ -285,6 +302,7 @@ export function memoryStore(now: () => Date = () => new Date()) {
   return {
     uow,
     reads,
+    studyReads: studyReadStoreOf(() => state.study),
     /** Acesso direto ao estado confirmado, para montar cenários e verificar efeitos. */
     get state() {
       return state;

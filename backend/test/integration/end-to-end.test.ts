@@ -66,7 +66,7 @@ describe.skipIf(!dbUrl || !redisUrl)('ponta a ponta: envio e correção de reda�
     await db.insert(entitlements).values({ userId, plan: 'PREMIUM' });
     const essayId = randomUUID();
 
-    const { accepted } = await makeSubmitEssayHandler({ uow, now: () => new Date(), newId: randomUUID, monthlyLimit: 4 })(userId, {
+    const { accepted } = await makeSubmitEssayHandler({ uow, now: () => new Date(), newId: randomUUID, monthlyLimit: 5 })(userId, {
       commandId: randomUUID(),
       issuedAt: new Date().toISOString(),
       payload: { essayId, text: 'Texto de teste.' },

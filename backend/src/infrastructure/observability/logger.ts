@@ -12,6 +12,10 @@ const redactPaths = [
   '*.refreshToken',
   'accessToken',
   '*.accessToken',
+  'token',
+  '*.token',
+  'pushToken',
+  '*.pushToken',
 ];
 
 export function createLogger(service: string, level = 'info') {

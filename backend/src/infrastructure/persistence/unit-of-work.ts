@@ -1,3 +1,5 @@
+import { DrizzleQueryError } from 'drizzle-orm';
+
 import type { Tx, UnitOfWork } from '../../application/ports/unit-of-work.port.ts';
 import { refreshTokenRepository, userRepository } from './auth.repository.ts';
 import { commandLogRepository } from './command-log.repository.ts';
@@ -6,7 +8,10 @@ import { entitlementRepository } from './entitlement.repository.ts';
 import { aiUsageRepository, essayQuotaRepository, essayRepository } from './essay.repository.ts';
 import { outboxRepository } from './outbox.repository.ts';
 import { processedEventsRepository } from './processed-events.repository.ts';
+import { pushTokenRepository } from './push-token.repository.ts';
 import { readModelWriter } from './read-models.repository.ts';
+import { studyProfileRepository, studyScheduleRepository } from './study-plan.repository.ts';
+import { studyReadModelWriter } from './study-read-models.repository.ts';
 import { mockExamRepository, questionAnswerRepository, routineProgressRepository } from './study-records.repository.ts';
 
 function bind(db: Executor): Tx {
@@ -21,14 +26,35 @@ function bind(db: Executor): Tx {
     questionAnswers: questionAnswerRepository(db),
     routineProgress: routineProgressRepository(db),
     mockExams: mockExamRepository(db),
+    studyProfiles: studyProfileRepository(db),
+    studySchedules: studyScheduleRepository(db),
     users: userRepository(db),
     refreshTokens: refreshTokenRepository(db),
+    pushTokens: pushTokenRepository(db),
     readModels: readModelWriter(db),
+    studyReadModels: studyReadModelWriter(db),
   };
+}
+
+/**
+ * A mensagem do Drizzle inclui os parâmetros da consulta, entre eles o texto da redação e o token de
+ * push, e iria inteira para o log. Aqui sobram só o motivo e o código do Postgres e o SQL sem valores.
+ */
+function withoutQueryParams(err: unknown): unknown {
+  if (!(err instanceof DrizzleQueryError)) return err;
+  const { cause } = err;
+  const code = cause && 'code' in cause && typeof cause.code === 'string' ? cause.code : undefined;
+  return Object.assign(new Error(`Falha no banco: ${cause?.message ?? 'motivo desconhecido'}`), { code, query: err.query });
 }
 
 export function drizzleUnitOfWork(db: Database): UnitOfWork {
   return {
-    run: (work) => db.transaction((tx) => work(bind(tx))),
+    async run(work) {
+      try {
+        return await db.transaction((tx) => work(bind(tx)));
+      } catch (err) {
+        throw withoutQueryParams(err);
+      }
+    },
   };
 }

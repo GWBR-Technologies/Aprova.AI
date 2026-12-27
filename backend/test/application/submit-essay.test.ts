@@ -9,7 +9,7 @@ import { memoryStore } from '../support/memory-store.ts';
 function setup(at = '2026-10-31T12:00:00Z') {
   let now = new Date(at);
   const store = memoryStore(() => now);
-  const submit = makeSubmitEssayHandler({ uow: store.uow, now: () => now, newId: randomUUID, monthlyLimit: 4 });
+  const submit = makeSubmitEssayHandler({ uow: store.uow, now: () => now, newId: randomUUID, monthlyLimit: 5 });
   const command = (essayId = randomUUID()) => ({
     commandId: randomUUID(),
     issuedAt: now.toISOString(),
@@ -48,14 +48,14 @@ describe('SubmitEssay', () => {
     });
   });
 
-  it('recusa Premium com 4 usos informando limite, uso e renovação', async () => {
+  it('recusa Premium com 5 usos informando limite, uso e renovação', async () => {
     const { store, submit, command } = setup();
     store.setPlan('user-1', 'PREMIUM');
-    store.state.quota.set('user-1|2026-10', 4);
+    store.state.quota.set('user-1|2026-10', 5);
 
     const error = await submit('user-1', command()).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(EssayQuotaExceeded);
-    expect(error instanceof EssayQuotaExceeded && error.details).toEqual({ limit: 4, used: 4, resetsAt: '2026-11-01T03:00:00.000Z' });
+    expect(error instanceof EssayQuotaExceeded && error.details).toEqual({ limit: 5, used: 5, resetsAt: '2026-11-01T03:00:00.000Z' });
     expect(store.state.essays.size).toBe(0);
   });
 
@@ -76,13 +76,13 @@ describe('SubmitEssay', () => {
   it('conta a cota no mês de São Paulo na virada de 31/10 para 01/11', async () => {
     const { store, submit, command, setNow } = setup('2026-11-01T02:59:00Z');
     store.setPlan('user-1', 'PREMIUM');
-    store.state.quota.set('user-1|2026-10', 3);
+    store.state.quota.set('user-1|2026-10', 4);
 
     await submit('user-1', command());
     setNow('2026-11-01T03:00:00Z');
     await submit('user-1', command());
 
-    expect(store.state.quota.get('user-1|2026-10')).toBe(4);
+    expect(store.state.quota.get('user-1|2026-10')).toBe(5);
     expect(store.state.quota.get('user-1|2026-11')).toBe(1);
   });
 

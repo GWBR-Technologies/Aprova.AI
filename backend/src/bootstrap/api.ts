@@ -9,13 +9,21 @@ import { makeRefreshHandler } from '../application/auth/refresh.handler.ts';
 import { makeAnswerQuestionHandler } from '../application/commands/answer-question.handler.ts';
 import { makeCompleteMockExamHandler } from '../application/commands/complete-mock-exam.handler.ts';
 import { makeRecordRoutineProgressHandler } from '../application/commands/record-routine-progress.handler.ts';
+import { makeRegisterPushTokenHandler } from '../application/commands/register-push-token.handler.ts';
+import { makeSaveStudyScheduleHandler } from '../application/commands/save-study-schedule.handler.ts';
 import { makeSubmitEssayHandler } from '../application/commands/submit-essay.handler.ts';
+import { makeUpdateStudyProfileHandler } from '../application/commands/update-study-profile.handler.ts';
 import { EssayQuotaExceeded, PremiumRequired } from '../application/errors.ts';
 import { makeGetEntitlementsHandler } from '../application/queries/get-entitlements.handler.ts';
 import { makeGetEssayHandler } from '../application/queries/get-essay.handler.ts';
+import { makeGetEssayListHandler } from '../application/queries/get-essay-list.handler.ts';
+import { makeGetFocusSummaryHandler } from '../application/queries/get-focus-summary.handler.ts';
 import { makeGetMockExamHistoryHandler } from '../application/queries/get-mock-exam-history.handler.ts';
 import { makeGetMockExamResultHandler } from '../application/queries/get-mock-exam-result.handler.ts';
 import { makeGetPerformanceSummaryHandler } from '../application/queries/get-performance-summary.handler.ts';
+import { makeGetStudyProfileHandler } from '../application/queries/get-study-profile.handler.ts';
+import { makeGetStudyScheduleHandler } from '../application/queries/get-study-schedule.handler.ts';
+import { localDay } from '../domain/study/local-day.ts';
 import { jwtAccessTokens } from '../infrastructure/auth/jwt.access-token.adapter.ts';
 import { oidcIdentityProvider } from '../infrastructure/auth/oidc.identity-provider.adapter.ts';
 import { createLogger } from '../infrastructure/observability/logger.ts';
@@ -23,6 +31,7 @@ import { createMetrics, startMetricsServer } from '../infrastructure/observabili
 import { createDatabase } from '../infrastructure/persistence/database.ts';
 import { entitlementRepository } from '../infrastructure/persistence/entitlement.repository.ts';
 import { readStore } from '../infrastructure/persistence/read-models.repository.ts';
+import { studyReadStore } from '../infrastructure/persistence/study-read-models.repository.ts';
 import { drizzleUnitOfWork } from '../infrastructure/persistence/unit-of-work.ts';
 import { createProducerConnection } from '../infrastructure/queue/connections.ts';
 import { intEnv, optionalEnv, requireEnv, requirePositiveInt } from './env.ts';
@@ -38,10 +47,11 @@ const db = createDatabase(requireEnv('DATABASE_URL'));
 const redis = createProducerConnection(requireEnv('REDIS_URL'), logger);
 const uow = drizzleUnitOfWork(db);
 const reads = readStore(db);
+const studyReads = studyReadStore(db);
 const now = () => new Date();
 
 const essayMaxChars = requirePositiveInt('ESSAY_MAX_CHARS');
-const monthlyLimit = intEnv('ESSAY_MONTHLY_LIMIT', 4);
+const monthlyLimit = intEnv('ESSAY_MONTHLY_LIMIT', 5);
 const accessTokens = jwtAccessTokens({
   secret: requireEnv('JWT_SECRET'),
   issuer: requireEnv('JWT_ISSUER'),
@@ -79,6 +89,9 @@ const app = await buildServer({
     answerQuestion: makeAnswerQuestionHandler(commandDeps),
     recordRoutineProgress: makeRecordRoutineProgressHandler(commandDeps),
     completeMockExam: makeCompleteMockExamHandler(commandDeps),
+    updateStudyProfile: makeUpdateStudyProfileHandler(commandDeps),
+    saveStudySchedule: makeSaveStudyScheduleHandler(commandDeps),
+    registerPushToken: makeRegisterPushTokenHandler(commandDeps),
     submitEssay: async (userId, cmd) => {
       try {
         return await submitEssay(userId, cmd);
@@ -92,9 +105,13 @@ const app = await buildServer({
   queries: {
     getEntitlements: makeGetEntitlementsHandler({ entitlements: entitlementRepository(db), now, monthlyLimit }),
     getEssay: makeGetEssayHandler({ reads }),
+    getEssayList: makeGetEssayListHandler({ reads, now }),
     getPerformanceSummary: makeGetPerformanceSummaryHandler({ reads }),
     getMockExamHistory: makeGetMockExamHistoryHandler({ reads, now }),
     getMockExamResult: makeGetMockExamResultHandler({ reads }),
+    getStudyProfile: makeGetStudyProfileHandler({ reads: studyReads, now }),
+    getStudySchedule: makeGetStudyScheduleHandler({ reads: studyReads, now }),
+    getFocusSummary: makeGetFocusSummaryHandler({ reads: studyReads, now, dayOf: localDay }),
   },
 });
 

@@ -4,7 +4,10 @@ import type { EntitlementPort } from './entitlement.port.ts';
 import type { AiUsageRepository, EssayQuotaRepository, EssayRepository } from './essay-store.port.ts';
 import type { OutboxRepository } from './outbox.port.ts';
 import type { ProcessedEventsRepository } from './processed-events.port.ts';
+import type { PushTokenRepository } from './push-token.port.ts';
 import type { ReadModelWriter } from './read-models.port.ts';
+import type { StudyProfileRepository, StudyScheduleRepository } from './study-plan.port.ts';
+import type { StudyReadModelWriter } from './study-read-models.port.ts';
 import type { MockExamRepository, QuestionAnswerRepository, RoutineProgressRepository } from './study-records.port.ts';
 
 /** Repositórios ligados a uma única transação do banco. */
@@ -19,9 +22,13 @@ export type Tx = {
   questionAnswers: QuestionAnswerRepository;
   routineProgress: RoutineProgressRepository;
   mockExams: MockExamRepository;
+  studyProfiles: StudyProfileRepository;
+  studySchedules: StudyScheduleRepository;
   users: UserRepository;
   refreshTokens: RefreshTokenRepository;
+  pushTokens: PushTokenRepository;
   readModels: ReadModelWriter;
+  studyReadModels: StudyReadModelWriter;
 };
 
 export interface UnitOfWork {

@@ -4,22 +4,26 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 
+import type { makeRegisterPushTokenHandler } from '../application/commands/register-push-token.handler.ts';
 import type { makeSubmitEssayHandler } from '../application/commands/submit-essay.handler.ts';
 import { Unauthenticated } from '../application/errors.ts';
 import type { makeGetEntitlementsHandler } from '../application/queries/get-entitlements.handler.ts';
 import type { makeGetEssayHandler } from '../application/queries/get-essay.handler.ts';
+import type { makeGetEssayListHandler } from '../application/queries/get-essay-list.handler.ts';
 import type { makeGetMockExamHistoryHandler } from '../application/queries/get-mock-exam-history.handler.ts';
 import type { makeGetMockExamResultHandler } from '../application/queries/get-mock-exam-result.handler.ts';
 import type { makeGetPerformanceSummaryHandler } from '../application/queries/get-performance-summary.handler.ts';
 import { registerErrorHandler } from './errors.ts';
 import { type AuthHandlers, registerAuthRoutes } from './routes/auth.routes.ts';
 import { registerEssayCommands } from './routes/commands/essay.commands.ts';
+import { registerPushTokenCommands } from './routes/commands/push-token.commands.ts';
 import { registerStudyCommands, type StudyCommandHandlers } from './routes/commands/study.commands.ts';
 import { registerHealthRoutes } from './routes/health.routes.ts';
 import { registerEntitlementsRoutes } from './routes/queries/entitlements.routes.ts';
 import { registerEssayRoutes } from './routes/queries/essays.routes.ts';
 import { registerMockExamRoutes } from './routes/queries/mock-exams.routes.ts';
 import { registerPerformanceRoutes } from './routes/queries/performance.routes.ts';
+import { registerStudyRoutes, type StudyQueryHandlers } from './routes/queries/study.routes.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -41,10 +45,14 @@ export type ApiDeps = {
   /** Recebe a latência de cada resposta; a composição a liga às métricas. */
   observeRequest?: (sample: { method: string; route: string; status: number; seconds: number }) => void;
   auth: AuthHandlers;
-  commands: StudyCommandHandlers & { submitEssay: ReturnType<typeof makeSubmitEssayHandler> };
-  queries: {
+  commands: StudyCommandHandlers & {
+    submitEssay: ReturnType<typeof makeSubmitEssayHandler>;
+    registerPushToken: ReturnType<typeof makeRegisterPushTokenHandler>;
+  };
+  queries: StudyQueryHandlers & {
     getEntitlements: ReturnType<typeof makeGetEntitlementsHandler>;
     getEssay: ReturnType<typeof makeGetEssayHandler>;
+    getEssayList: ReturnType<typeof makeGetEssayListHandler>;
     getPerformanceSummary: ReturnType<typeof makeGetPerformanceSummaryHandler>;
     getMockExamHistory: ReturnType<typeof makeGetMockExamHistoryHandler>;
     getMockExamResult: ReturnType<typeof makeGetMockExamResultHandler>;
@@ -101,10 +109,12 @@ export async function buildServer(deps: ApiDeps): Promise<FastifyInstance> {
       });
       registerStudyCommands(scope, deps.commands);
       registerEssayCommands(scope, deps.commands.submitEssay, deps.essayMaxChars);
+      registerPushTokenCommands(scope, deps.commands.registerPushToken);
       registerEntitlementsRoutes(scope, deps.queries.getEntitlements);
-      registerEssayRoutes(scope, deps.queries.getEssay);
+      registerEssayRoutes(scope, deps.queries);
       registerPerformanceRoutes(scope, deps.queries.getPerformanceSummary);
       registerMockExamRoutes(scope, deps.queries);
+      registerStudyRoutes(scope, deps.queries);
     },
     { prefix: '/v1' },
   );

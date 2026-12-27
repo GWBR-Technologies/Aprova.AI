@@ -9,6 +9,7 @@ import type { OutboxMessage } from '../../src/application/messages.ts';
 import type { QueueName, QueuePort } from '../../src/application/ports/queue.port.ts';
 import { makeProjectionsProcessor } from '../../src/workers/projections/projections.worker.ts';
 import { relayOnce } from '../../src/workers/relay/outbox-relay.ts';
+import { ROUTES } from '../../src/workers/relay/routes.ts';
 import { memoryStore } from '../support/memory-store.ts';
 
 const logger = pino({ level: 'silent' });
@@ -42,6 +43,27 @@ describe('relay do outbox', () => {
     expect(queue.published.map((p) => p.queue)).toEqual(['mock-exam-processing', 'projections']);
     expect(queue.published[0]?.jobId).toBe(`MockExamCompleted_${cmd.payload.mockExamId}_${cmd.commandId}`);
     await expect(relayOnce({ uow: store.uow, queue: queue.port, now: () => new Date() })).resolves.toBe(0);
+  });
+
+  it('leva os eventos de conclusão também para a fila notifications', () => {
+    const notified = Object.entries(ROUTES).filter(([, queues]) => queues.includes('notifications'));
+    expect(notified.map(([type]) => type)).toEqual(['EssayCorrected', 'EssayCorrectionFailed', 'MockExamProcessed']);
+  });
+
+  it('duas falhas do mesmo agregado chegam à dead-letter com jobIds diferentes', async () => {
+    const store = memoryStore();
+    const ids = { aggregateId: randomUUID(), aggregateVersion: 2, correlationId: randomUUID(), causationId: randomUUID() };
+    const base = { ...ids, version: 1, occurredAt: '2026-10-31T12:00:00.000Z' };
+    const original = { ...base, eventId: randomUUID(), type: 'MockExamProcessed' as const, payload: { mockExamId: ids.aggregateId, userId: 'user-1' } };
+    await store.uow.run(async (tx) => {
+      for (const queue of ['mock-exam-processing', 'notifications']) {
+        await tx.outbox.add({ ...base, eventId: randomUUID(), type: 'MessageDeadLettered', payload: { queue, jobId: 'j', attempts: 5, error: 'x', original } });
+      }
+    });
+    const queue = fakeQueue();
+    await relayOnce({ uow: store.uow, queue: queue.port, now: () => new Date() });
+
+    expect(new Set(queue.published.map((p) => p.jobId)).size).toBe(2);
   });
 
   it('mantém o lote pendente e registra a falha quando a fila está fora do ar', async () => {
