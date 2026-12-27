@@ -14,9 +14,11 @@ export type ScreenHeaderProps = {
   icon?: LucideIcon;
   leading?: 'back' | 'close' | 'none';
   right?: ReactNode;
+  /** Substitui o retorno padrão do roteador. */
+  onBack?: () => void;
 };
 
-export function ScreenHeader({ title, subtitle, icon, leading = 'back', right }: ScreenHeaderProps) {
+export function ScreenHeader({ title, subtitle, icon, leading = 'back', right, onBack }: ScreenHeaderProps) {
   const router = useRouter();
 
   return (
@@ -26,7 +28,7 @@ export function ScreenHeader({ title, subtitle, icon, leading = 'back', right }:
           icon={leading === 'close' ? X : ChevronLeft}
           accessibilityLabel={leading === 'close' ? 'Fechar' : 'Voltar'}
           // Aberta por link direto, não há tela anterior: volta para o Início.
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
         />
       ) : null}
       {icon ? <IconChip icon={icon} /> : null}
