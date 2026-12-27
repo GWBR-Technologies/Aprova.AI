@@ -1,10 +1,10 @@
 import { Tabs } from 'expo-router';
-import { Book, Clock, FileText, House, User, type LucideIcon } from 'lucide-react-native';
 import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from './AppText';
+import { Book, Clock, FileText, House, User, type LucideIcon } from './icons';
 import { Colors, Elevation, FocusOutline, MinTouchTarget, Spacing } from '@/constants/theme';
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];

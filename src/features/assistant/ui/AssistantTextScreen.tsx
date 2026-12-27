@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { Mic, Send, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
@@ -9,6 +8,7 @@ import { IconButton } from '@/components/IconButton';
 import { Notice } from '@/components/Notice';
 import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
+import { Mic, Send, X } from '@/components/icons';
 import { Colors, MinTouchTarget, Radius } from '@/constants/theme';
 import { conversaExemplo, sugestoes, type Mensagem } from '@/mocks/assistente';
 

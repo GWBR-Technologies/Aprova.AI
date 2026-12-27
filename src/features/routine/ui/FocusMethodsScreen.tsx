@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { Clock } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
@@ -7,6 +6,7 @@ import { Card } from '@/components/Card';
 import { Chip } from '@/components/Chip';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { Clock } from '@/components/icons';
 import { Colors, Radius } from '@/constants/theme';
 import { usoRecente } from '@/mocks/foco';
 

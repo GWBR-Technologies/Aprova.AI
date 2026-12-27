@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { Award, Book, CircleCheck, FileText, Flame, Share2, Star, type LucideIcon } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
@@ -10,6 +9,7 @@ import { Ring } from '@/components/Ring';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { StatBox } from '@/components/StatBox';
+import { Award, Book, CircleCheck, FileText, Flame, Share2, Star, type LucideIcon } from '@/components/icons';
 import { Colors, Radius } from '@/constants/theme';
 import { badges, desafioSemana, type Badge } from '@/mocks/conquistas';
 import { semana, usuario } from '@/mocks/usuario';

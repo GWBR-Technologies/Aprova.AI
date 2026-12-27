@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { CircleCheck, TriangleAlert } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
@@ -10,6 +9,7 @@ import { Ring } from '@/components/Ring';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { StatBox } from '@/components/StatBox';
+import { CircleCheck, TriangleAlert } from '@/components/icons';
 import { Colors } from '@/constants/theme';
 import { resultadoSimulado as r } from '@/mocks/simulados';
 

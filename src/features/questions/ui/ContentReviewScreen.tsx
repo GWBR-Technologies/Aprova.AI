@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { BookOpen, MessageCircle, Pause, Play } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -10,6 +9,7 @@ import { ProgressBar } from '@/components/ProgressBar';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Toggle } from '@/components/Toggle';
+import { BookOpen, MessageCircle, Pause, Play } from '@/components/icons';
 import { Colors, MinTouchTarget, Radius } from '@/constants/theme';
 import { useReadAloud } from '@/hooks/use-read-aloud';
 import { revisaoConteudo as c } from '@/mocks/estudo';

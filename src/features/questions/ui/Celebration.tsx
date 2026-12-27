@@ -1,9 +1,9 @@
-import { Check } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 
 import { AppText } from '@/components/AppText';
 import { Chip } from '@/components/Chip';
+import { Check } from '@/components/icons';
 import { Colors, Elevation } from '@/constants/theme';
 
 type Props = { titulo: string; xp: number; streak: number };

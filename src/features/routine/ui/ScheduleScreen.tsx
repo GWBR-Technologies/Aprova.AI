@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { Calendar, Plus } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -8,6 +7,7 @@ import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { Calendar, Plus } from '@/components/icons';
 import { Colors, MinTouchTarget, Radius, Vestibulares } from '@/constants/theme';
 import { blocosIniciais, diasIniciais, diasSemana, type Bloco } from '@/mocks/cronograma';
 

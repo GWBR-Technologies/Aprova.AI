@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { Book, ChevronRight } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
@@ -9,6 +8,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { ProgressBar } from '@/components/ProgressBar';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { Book, ChevronRight } from '@/components/icons';
 import { Colors, MinTouchTarget, Vestibulares } from '@/constants/theme';
 import { materiaAtual, temas } from '@/mocks/estudo';
 

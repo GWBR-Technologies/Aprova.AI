@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { Check, Clock, MessageCircle, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -12,6 +11,7 @@ import { IconButton } from '@/components/IconButton';
 import { ListenButton } from '@/components/ListenButton';
 import { ProgressBar } from '@/components/ProgressBar';
 import { Screen } from '@/components/Screen';
+import { Check, Clock, MessageCircle, X } from '@/components/icons';
 import { Colors, MinTouchTarget, Radius, Vestibulares } from '@/constants/theme';
 import { formatClock, useCountdown } from '@/hooks/use-countdown';
 import { useReadAloud } from '@/hooks/use-read-aloud';

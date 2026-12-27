@@ -72,7 +72,7 @@ Variantes de `Typography` (tamanho/peso): `title` 28/700, `section` 20/600, `scr
 | `Brand` | Monograma, wordmark e crédito da GWBR Technologies |
 | `TabBar` | Cinco destinos, com o Início no centro e elevado |
 
-Ícones: `lucide-react-native`. Não use outra família nem emoji no lugar de ícone.
+Ícones: `lucide-react-native`, sempre importados de `src/components/icons.ts`, que traz um módulo por ícone (o índice da biblioteca leva todos para o app, e o lint recusa esse import). Não use outra família nem emoji no lugar de ícone.
 
 ## 6. Navegação
 

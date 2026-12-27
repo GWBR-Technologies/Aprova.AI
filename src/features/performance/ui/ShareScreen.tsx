@@ -1,4 +1,3 @@
-import { Download, FileText, Flame, Share2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Share, StyleSheet, View } from 'react-native';
 
@@ -9,6 +8,7 @@ import { FilterPills } from '@/components/FilterPills';
 import { Ring } from '@/components/Ring';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { Download, FileText, Flame, Share2 } from '@/components/icons';
 import { Colors, Radius } from '@/constants/theme';
 import { resultadoRedacao } from '@/mocks/redacao';
 import { usuario } from '@/mocks/usuario';

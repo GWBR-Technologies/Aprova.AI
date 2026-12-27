@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { Book, Pause, Play, RotateCcw, Settings, SkipForward, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -10,6 +9,7 @@ import { IconButton } from '@/components/IconButton';
 import { Ring } from '@/components/Ring';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { Book, Pause, Play, RotateCcw, Settings, SkipForward, type LucideIcon } from '@/components/icons';
 import { Colors, Elevation, FocusOutline, MinTouchTarget, Radius, Spacing } from '@/constants/theme';
 import { useAnnouncement } from '@/hooks/use-announcement';
 import { formatClock, useCountdown } from '@/hooks/use-countdown';

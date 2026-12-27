@@ -1,8 +1,8 @@
-import { ChevronRight } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from './AppText';
+import { ChevronRight } from './icons';
 import { Colors, FocusOutline, MinTouchTarget, Spacing } from '@/constants/theme';
 
 export type ListRowProps = {

@@ -1,4 +1,3 @@
-import { ChevronRight } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -7,6 +6,7 @@ import { Card } from '@/components/Card';
 import { Chip } from '@/components/Chip';
 import { FilterPills } from '@/components/FilterPills';
 import { LineChart } from '@/components/LineChart';
+import { ChevronRight } from '@/components/icons';
 import { Colors, Spacing, Vestibulares, type VestibularId } from '@/constants/theme';
 import { redacoes } from '@/mocks/redacao';
 

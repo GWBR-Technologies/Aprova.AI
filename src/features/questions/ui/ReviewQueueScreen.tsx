@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { RotateCcw, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -9,6 +8,7 @@ import { Chip } from '@/components/Chip';
 import { FilterPills } from '@/components/FilterPills';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { RotateCcw, X } from '@/components/icons';
 import { Colors, Radius } from '@/constants/theme';
 import { filaDeRevisao, filaResumo } from '@/mocks/estudo';
 

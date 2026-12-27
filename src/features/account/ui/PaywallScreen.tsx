@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { Ban, Clock, FileText, Flame, UserCheck, X, type LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -13,6 +12,7 @@ import { IconChip } from '@/components/IconChip';
 import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
 import { Toggle } from '@/components/Toggle';
+import { Ban, Clock, FileText, Flame, UserCheck, X, type LucideIcon } from '@/components/icons';
 import { Colors } from '@/constants/theme';
 
 type Plano = 'mensal' | 'anual';

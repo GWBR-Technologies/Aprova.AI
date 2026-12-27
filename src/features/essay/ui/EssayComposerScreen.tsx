@@ -1,4 +1,3 @@
-import { Camera } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 
@@ -10,6 +9,7 @@ import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { Camera } from '@/components/icons';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
 import { discardCommand, getOutboxRow } from '@/core/outbox/instance';

@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { ChartLine, ChevronRight, Clock, FileText, Flame, Target, User } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
@@ -10,6 +9,7 @@ import { IconButton } from '@/components/IconButton';
 import { IconChip } from '@/components/IconChip';
 import { ProgressBar } from '@/components/ProgressBar';
 import { Screen } from '@/components/Screen';
+import { ChartLine, ChevronRight, Clock, FileText, Flame, Target, User } from '@/components/icons';
 import { Colors, MinTouchTarget, Radius } from '@/constants/theme';
 import { diaDeHojeIndex, diasDaSemana, materiaFraca, materiaForte, proximasAtividades, type Desempenho } from '@/mocks/home';
 import { semana, usuario } from '@/mocks/usuario';

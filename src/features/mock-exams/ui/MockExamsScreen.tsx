@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { Clock } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -12,6 +11,7 @@ import { FilterPills } from '@/components/FilterPills';
 import { ProgressBar } from '@/components/ProgressBar';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { Clock } from '@/components/icons';
 import { Colors } from '@/constants/theme';
 import { simulados } from '@/mocks/simulados';
 

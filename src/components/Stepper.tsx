@@ -1,7 +1,7 @@
-import { Minus, Plus, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from './AppText';
+import { Minus, Plus, type LucideIcon } from './icons';
 import { Colors, FocusOutline, MinTouchTarget, Radius, Spacing } from '@/constants/theme';
 
 export type StepperProps = {

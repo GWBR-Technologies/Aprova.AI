@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { Settings } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
@@ -8,6 +7,7 @@ import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Stepper } from '@/components/Stepper';
 import { Toggle } from '@/components/Toggle';
+import { Settings } from '@/components/icons';
 import { Colors, Radius } from '@/constants/theme';
 import { useFocusSettings, type FocusSettings } from '@/hooks/use-focus-settings';
 

@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { Flame, TriangleAlert } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
@@ -10,6 +9,7 @@ import { ProgressBar } from '@/components/ProgressBar';
 import { Ring } from '@/components/Ring';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { Flame, TriangleAlert } from '@/components/icons';
 import { Colors, Radius } from '@/constants/theme';
 import { resultadoRedacao as r } from '@/mocks/redacao';
 

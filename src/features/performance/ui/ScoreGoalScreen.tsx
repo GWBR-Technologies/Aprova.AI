@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { Target, TrendingUp } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -11,6 +10,7 @@ import { ProgressBar } from '@/components/ProgressBar';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Stepper } from '@/components/Stepper';
+import { Target, TrendingUp } from '@/components/icons';
 import { Colors, Vestibulares, type VestibularId } from '@/constants/theme';
 import { usuario } from '@/mocks/usuario';
 

@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { Settings } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 
@@ -10,6 +9,7 @@ import { Button } from '@/components/Button';
 import { ListRow } from '@/components/ListRow';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { Settings } from '@/components/icons';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { session } from '@/core/api/http';
 import { useSessionState } from '@/core/api/use-session';

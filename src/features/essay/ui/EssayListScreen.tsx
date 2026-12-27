@@ -1,5 +1,4 @@
 import { useFocusEffect } from 'expo-router';
-import { ChevronRight, FileText, Plus } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -9,6 +8,7 @@ import { Card } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { ChevronRight, FileText, Plus } from '@/components/icons';
 import { Colors, Spacing } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
 import { listOutbox } from '@/core/outbox/instance';

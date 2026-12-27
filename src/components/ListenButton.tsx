@@ -1,6 +1,5 @@
-import { Pause, Volume2 } from 'lucide-react-native';
-
 import { Button } from './Button';
+import { Pause, Volume2 } from './icons';
 
 export type ListenButtonProps = { speaking: boolean; onPress: () => void; label: string };
 

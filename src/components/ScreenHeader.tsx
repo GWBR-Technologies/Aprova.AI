@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router';
-import { ChevronLeft, X, type LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from './AppText';
 import { IconButton } from './IconButton';
 import { IconChip } from './IconChip';
+import { ChevronLeft, X, type LucideIcon } from './icons';
 import { ScreenPadding, Spacing } from '@/constants/theme';
 
 export type ScreenHeaderProps = {

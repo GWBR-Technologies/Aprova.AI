@@ -1,4 +1,3 @@
-import { Camera, FileText } from 'lucide-react-native';
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 
@@ -8,6 +7,7 @@ import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { Camera, FileText } from '@/components/icons';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 
 import { PhotoCapture, type CapturedPhoto } from './PhotoCapture';

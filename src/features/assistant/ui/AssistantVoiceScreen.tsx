@@ -1,12 +1,12 @@
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Mic, Square, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { IconButton } from '@/components/IconButton';
 import { Screen } from '@/components/Screen';
+import { Mic, Square, X } from '@/components/icons';
 import { Colors, Elevation, MinTouchTarget, Radius } from '@/constants/theme';
 import { transcricaoExemplo } from '@/mocks/assistente';
 
