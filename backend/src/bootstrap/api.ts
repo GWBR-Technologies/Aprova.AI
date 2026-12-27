@@ -9,10 +9,12 @@ import { makeRefreshHandler } from '../application/auth/refresh.handler.ts';
 import { makeAnswerQuestionHandler } from '../application/commands/answer-question.handler.ts';
 import { makeCompleteMockExamHandler } from '../application/commands/complete-mock-exam.handler.ts';
 import { makeRecordRoutineProgressHandler } from '../application/commands/record-routine-progress.handler.ts';
+import { makeRegisterPushTokenHandler } from '../application/commands/register-push-token.handler.ts';
 import { makeSubmitEssayHandler } from '../application/commands/submit-essay.handler.ts';
 import { EssayQuotaExceeded, PremiumRequired } from '../application/errors.ts';
 import { makeGetEntitlementsHandler } from '../application/queries/get-entitlements.handler.ts';
 import { makeGetEssayHandler } from '../application/queries/get-essay.handler.ts';
+import { makeGetEssayListHandler } from '../application/queries/get-essay-list.handler.ts';
 import { makeGetMockExamHistoryHandler } from '../application/queries/get-mock-exam-history.handler.ts';
 import { makeGetMockExamResultHandler } from '../application/queries/get-mock-exam-result.handler.ts';
 import { makeGetPerformanceSummaryHandler } from '../application/queries/get-performance-summary.handler.ts';
@@ -79,6 +81,7 @@ const app = await buildServer({
     answerQuestion: makeAnswerQuestionHandler(commandDeps),
     recordRoutineProgress: makeRecordRoutineProgressHandler(commandDeps),
     completeMockExam: makeCompleteMockExamHandler(commandDeps),
+    registerPushToken: makeRegisterPushTokenHandler(commandDeps),
     submitEssay: async (userId, cmd) => {
       try {
         return await submitEssay(userId, cmd);
@@ -92,6 +95,7 @@ const app = await buildServer({
   queries: {
     getEntitlements: makeGetEntitlementsHandler({ entitlements: entitlementRepository(db), now, monthlyLimit }),
     getEssay: makeGetEssayHandler({ reads }),
+    getEssayList: makeGetEssayListHandler({ reads, now }),
     getPerformanceSummary: makeGetPerformanceSummaryHandler({ reads }),
     getMockExamHistory: makeGetMockExamHistoryHandler({ reads, now }),
     getMockExamResult: makeGetMockExamResultHandler({ reads }),

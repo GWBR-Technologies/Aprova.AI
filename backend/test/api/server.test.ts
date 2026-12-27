@@ -7,9 +7,11 @@ import { buildServer, type ApiDeps } from '../../src/api/server.ts';
 import { makeAnswerQuestionHandler } from '../../src/application/commands/answer-question.handler.ts';
 import { makeCompleteMockExamHandler } from '../../src/application/commands/complete-mock-exam.handler.ts';
 import { makeRecordRoutineProgressHandler } from '../../src/application/commands/record-routine-progress.handler.ts';
+import { makeRegisterPushTokenHandler } from '../../src/application/commands/register-push-token.handler.ts';
 import { makeSubmitEssayHandler } from '../../src/application/commands/submit-essay.handler.ts';
 import { Unauthenticated } from '../../src/application/errors.ts';
 import { makeGetEssayHandler } from '../../src/application/queries/get-essay.handler.ts';
+import { makeGetEssayListHandler } from '../../src/application/queries/get-essay-list.handler.ts';
 import { makeGetMockExamHistoryHandler } from '../../src/application/queries/get-mock-exam-history.handler.ts';
 import { makeGetMockExamResultHandler } from '../../src/application/queries/get-mock-exam-result.handler.ts';
 import { makeGetPerformanceSummaryHandler } from '../../src/application/queries/get-performance-summary.handler.ts';
@@ -17,6 +19,7 @@ import { quotaPeriod } from '../../src/domain/essay/quota-period.ts';
 import { memoryStore } from '../support/memory-store.ts';
 
 import type { ApiError } from '@contracts/api-error.ts';
+import type { EssayListView } from '@contracts/queries/get-essay-list.query.ts';
 
 const tokens = { accessToken: 'a', accessTokenExpiresAt: '2026-10-31T12:15:00.000Z', refreshToken: 'r' };
 
@@ -28,6 +31,7 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore()): ApiDeps 
       recordRoutineProgress: makeRecordRoutineProgressHandler(commandDeps),
       completeMockExam: makeCompleteMockExamHandler(commandDeps),
       submitEssay: makeSubmitEssayHandler({ ...commandDeps, monthlyLimit: 4 }),
+      registerPushToken: makeRegisterPushTokenHandler(commandDeps),
     },
     essayMaxChars: 50,
     logger: pino({ level: 'silent' }),
@@ -44,6 +48,7 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore()): ApiDeps 
     queries: {
       getEntitlements: async () => ({ plan: 'FREE', essayQuota: null, asOf: '2026-10-31T12:00:00.000Z' }),
       getEssay: makeGetEssayHandler({ reads: store.reads }),
+      getEssayList: makeGetEssayListHandler({ reads: store.reads, now: () => new Date() }),
       getPerformanceSummary: makeGetPerformanceSummaryHandler({ reads: store.reads }),
       getMockExamHistory: makeGetMockExamHistoryHandler({ reads: store.reads, now: () => new Date() }),
       getMockExamResult: makeGetMockExamResultHandler({ reads: store.reads }),
@@ -236,6 +241,39 @@ describe('SubmitEssay pela API', () => {
   });
 });
 
+describe('RegisterPushToken pela API', () => {
+  const token = 'ExponentPushToken[abc-123_XYZ]';
+  const register = (payload: unknown) => ({ commandId: randomUUID(), issuedAt: '2026-10-31T12:00:00.000Z', payload });
+  const send = (payload: unknown) => ({ method: 'POST' as const, url: '/v1/commands/register-push-token', headers: auth, payload: register(payload) });
+
+  it('responde 202 e grava o token para o usuário do token de acesso', async () => {
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    const res = await app.inject(send({ token, userId: 'user-2' }));
+
+    expect(res.statusCode).toBe(202);
+    expect([...store.state.pushTokens]).toEqual([[token, 'user-1']]);
+  });
+
+  it('recusa valor fora do formato do Expo sem devolver o valor', async () => {
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    for (const invalid of ['segredo', 'ExponentPushToken[]', 'ExponentPushToken[a b]', `ExponentPushToken[${'x'.repeat(300)}]`, 1, undefined]) {
+      const res = await app.inject(send({ token: invalid }));
+      expect(res.statusCode).toBe(400);
+      expect(res.json<ApiError>()).toMatchObject({ code: 'VALIDATION_FAILED', details: { fields: ['payload.token'] } });
+      expect(res.body).not.toContain('segredo');
+    }
+    expect(store.state.pushTokens.size).toBe(0);
+  });
+
+  it('exige token de acesso', async () => {
+    const app = await buildServer(deps());
+    const res = await app.inject({ ...send({ token }), headers: {} });
+    expect(res.statusCode).toBe(401);
+  });
+});
+
 describe('GetEntitlements', () => {
   it('devolve a visão do usuário autenticado', async () => {
     const app = await buildServer(deps());
@@ -299,6 +337,52 @@ describe('consultas de leitura', () => {
     const invalid = await app.inject({ url: '/v1/essays/nao-e-uuid', headers: auth });
     expect(failed.json()).toMatchObject({ status: 'failed', result: null, failure: { code: 'AI_REJECTED' } });
     expect(invalid.statusCode).toBe(400);
+  });
+
+  it('GetEssayList pagina as redações do usuário da mais recente à mais antiga', async () => {
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    const statuses = ['completed', 'failed', 'processing'] as const;
+    for (const [i, status] of statuses.entries()) {
+      const essayId = randomUUID();
+      const createdAt = new Date(`2026-10-0${i + 1}T12:00:00Z`);
+      store.state.essayView.set(essayId, { ...view(essayId, 'user-1', status), createdAt, asOf: new Date(createdAt.getTime() + 1_000) });
+    }
+
+    const first = await app.inject({ url: '/v1/me/essays?limit=2', headers: auth });
+    const firstBody = first.json<EssayListView>();
+    expect(first.statusCode).toBe(200);
+    expect(firstBody.items).toEqual([
+      { essayId: expect.any(String), status: 'processing', failure: null, createdAt: '2026-10-03T12:00:00.000Z' },
+      { essayId: expect.any(String), status: 'failed', failure: { code: 'AI_REJECTED' }, createdAt: '2026-10-02T12:00:00.000Z' },
+    ]);
+    expect(firstBody.asOf).toBe('2026-10-03T12:00:01.000Z');
+
+    const second = await app.inject({ url: `/v1/me/essays?limit=2&before=${firstBody.nextBefore}`, headers: auth });
+    expect(second.json()).toMatchObject({ items: [{ status: 'completed', createdAt: '2026-10-01T12:00:00.000Z' }], nextBefore: null });
+    // O resultado da correção só sai por GetEssay.
+    expect(second.body).not.toContain('resumo');
+  });
+
+  it('GetEssayList não mostra redações de outro usuário e devolve a lista vazia com asOf', async () => {
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    const essayId = randomUUID();
+    store.state.essayView.set(essayId, view(essayId, 'user-2', 'completed'));
+
+    const res = await app.inject({ url: '/v1/me/essays', headers: auth });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ items: [], nextBefore: null, asOf: expect.stringMatching(/Z$/) });
+  });
+
+  it('GetEssayList recusa limite e cursor inválidos e exige token de acesso', async () => {
+    const app = await buildServer(deps());
+    for (const query of ['limit=0', 'limit=101', 'limit=abc', 'limit=1.5', 'before=ontem']) {
+      const res = await app.inject({ url: `/v1/me/essays?${query}`, headers: auth });
+      expect(res.statusCode).toBe(400);
+      expect(res.json<ApiError>().code).toBe('VALIDATION_FAILED');
+    }
+    expect((await app.inject({ url: '/v1/me/essays' })).statusCode).toBe(401);
   });
 
   it('GetPerformanceSummary devolve 404 enquanto não há projeção', async () => {
