@@ -55,9 +55,9 @@ export function createSession({ postAuth, storage }: SessionConfig) {
     setState({ status: 'signedOut', reason });
   }
 
-  async function adopt(tokens: AuthTokens, userId: string) {
+  async function adopt(tokens: AuthTokens, userId: string, provider?: IdentityProvider) {
     accessToken = tokens.accessToken;
-    stored = { userId, refreshToken: tokens.refreshToken };
+    stored = { userId, refreshToken: tokens.refreshToken, provider };
     await storage.save(stored);
     setState({ status: 'signedIn', userId });
   }
@@ -65,6 +65,7 @@ export function createSession({ postAuth, storage }: SessionConfig) {
   return {
     getState: () => state,
     getAccessToken: () => accessToken,
+    getProvider: () => stored?.provider,
 
     subscribe(listener: (next: SessionState) => void) {
       listeners.add(listener);
@@ -84,7 +85,7 @@ export function createSession({ postAuth, storage }: SessionConfig) {
       const tokens = await postAuth<AuthTokens>('/v1/auth/login', body);
       const userId = subjectOf(tokens.accessToken);
       if (!userId) throw new Error('Resposta de login sem identificação do usuário.');
-      await adopt(tokens, userId);
+      await adopt(tokens, userId, provider);
     },
 
     /**
@@ -96,7 +97,7 @@ export function createSession({ postAuth, storage }: SessionConfig) {
       const body: RefreshRequest = { refreshToken: stored.refreshToken };
       try {
         const tokens = await postAuth<AuthTokens>('/v1/auth/refresh', body);
-        await adopt(tokens, stored.userId);
+        await adopt(tokens, stored.userId, stored.provider);
         return tokens.accessToken;
       } catch (error) {
         if (error instanceof ApiRequestError && !error.retryable) {
@@ -116,6 +117,9 @@ export function createSession({ postAuth, storage }: SessionConfig) {
       }
       await endSession('none');
     },
+
+    /** A conta está em exclusão: o servidor já revogou as sessões, então não há logout a chamar. */
+    forget: () => endSession('none'),
   };
 }
 

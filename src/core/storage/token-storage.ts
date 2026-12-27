@@ -1,8 +1,12 @@
 import * as SecureStore from 'expo-secure-store';
 
+import type { IdentityProvider } from '@contracts/auth/auth';
+
 export type StoredSession = {
   userId: string;
   refreshToken: string;
+  /** Com quem o aluno entrou; a exclusão da conta orienta de forma diferente quem usou a Apple. */
+  provider?: IdentityProvider;
 };
 
 export type TokenStorage = {

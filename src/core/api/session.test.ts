@@ -45,9 +45,33 @@ describe('createSession', () => {
     await session.signIn('google', 'id-token');
 
     expect(postAuth).toHaveBeenCalledWith('/v1/auth/login', { provider: 'google', idToken: 'id-token' });
-    expect(storage.value).toEqual({ userId: 'user-1', refreshToken: 'r1' });
+    expect(storage.value).toEqual({ userId: 'user-1', refreshToken: 'r1', provider: 'google' });
     expect(session.getState()).toEqual({ status: 'signedIn', userId: 'user-1' });
     expect(session.getAccessToken()).toBe(fakeJwt('user-1'));
+  });
+
+  it('lembra com quem o aluno entrou, também depois de renovar', async () => {
+    const storage = memoryStorage({ userId: 'user-1', refreshToken: 'r1', provider: 'apple' });
+    const session = createSession({ postAuth: jest.fn(async () => tokens('user-1', 'r2')) as never, storage });
+    await session.restore();
+
+    await session.refresh();
+
+    expect(session.getProvider()).toBe('apple');
+    expect(storage.value?.provider).toBe('apple');
+  });
+
+  it('esquece a sessão de uma conta em exclusão sem chamar o logout', async () => {
+    const storage = memoryStorage({ userId: 'user-1', refreshToken: 'r1' });
+    const postAuth = jest.fn();
+    const session = createSession({ postAuth: postAuth as never, storage });
+    await session.restore();
+
+    await session.forget();
+
+    expect(postAuth).not.toHaveBeenCalled();
+    expect(storage.value).toBeNull();
+    expect(session.getState()).toEqual({ status: 'signedOut', reason: 'none' });
   });
 
   it('restaura a sessão sem chamar a rede', async () => {

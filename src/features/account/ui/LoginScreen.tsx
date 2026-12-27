@@ -7,6 +7,7 @@ import { DeveloperCredit, Wordmark } from '@/components/Brand';
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { Spacing } from '@/constants/theme';
+import { ApiRequestError } from '@/core/api/errors';
 import { session } from '@/core/api/http';
 import {
   getAppleIdToken,
@@ -16,6 +17,13 @@ import {
 } from '@/core/api/provider-sign-in';
 import { useSessionState } from '@/core/api/use-session';
 import type { IdentityProvider } from '@contracts/auth/auth';
+
+/** O `409` do login é a conta ainda em exclusão, e a mensagem do servidor já vem pronta para o aluno. */
+function failureMessage(failure: unknown): string {
+  if (failure instanceof SignInUnavailableError) return failure.message;
+  if (failure instanceof ApiRequestError && failure.status === 409 && failure.apiError) return failure.apiError.message;
+  return 'Não foi possível entrar. Verifique a conexão e tente de novo.';
+}
 
 const getIdToken: Record<IdentityProvider, () => Promise<string | null>> = {
   google: getGoogleIdToken,
@@ -40,11 +48,7 @@ export function LoginScreen() {
       // O usuário cancelou a tela do provedor: não é erro.
       if (idToken) await session.signIn(provider, idToken);
     } catch (failure) {
-      setError(
-        failure instanceof SignInUnavailableError
-          ? failure.message
-          : 'Não foi possível entrar. Verifique a conexão e tente de novo.',
-      );
+      setError(failureMessage(failure));
     } finally {
       setPending(null);
     }
