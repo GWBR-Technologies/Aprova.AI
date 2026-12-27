@@ -246,7 +246,7 @@ describe('createOutbox', () => {
     const { outbox, db, advance } = setup(async () => {
       throw new ApiRequestError({ kind: 'http', status: 400 });
     });
-    await outbox.enqueue({ userId: 'u1', route: 'r', command: envelope('c1') });
+    await outbox.enqueue({ userId: 'u1', route: 'submit-essay', command: envelope('c1') });
     await outbox.flush('u1');
     expect(await outbox.countPending('u1')).toBe(1);
 
@@ -258,6 +258,25 @@ describe('createOutbox', () => {
     advance(8 * 24 * 60 * 60_000);
     await outbox.purgeReceived();
     expect(stateOf(db, 'c9')).toBeUndefined();
+  });
+
+  it('não conta como pendência o registro do aparelho nem recusas que o aluno não resolve, e as limpa', async () => {
+    const { outbox, db, advance } = setup(async (route) => {
+      throw new ApiRequestError(route === 'register-push-token' ? { kind: 'network' } : { kind: 'http', status: 400 });
+    });
+    await outbox.enqueue({ userId: 'u1', route: 'record-routine-progress', command: envelope('c1') });
+    await outbox.flush('u1');
+    await outbox.enqueue({ userId: 'u1', route: 'register-push-token', command: envelope('c2') });
+    await outbox.flush('u1');
+
+    expect(stateOf(db, 'c1')?.state).toBe('failed');
+    expect(stateOf(db, 'c2')?.state).toBe('queued-locally');
+    expect(await outbox.countPending('u1')).toBe(0);
+
+    advance(8 * 24 * 60 * 60_000);
+    await outbox.purgeReceived();
+    expect(stateOf(db, 'c1')).toBeUndefined();
+    expect(stateOf(db, 'c2')).toBeDefined();
   });
 
   it('descarta todos os pendentes do usuário no logout confirmado', async () => {

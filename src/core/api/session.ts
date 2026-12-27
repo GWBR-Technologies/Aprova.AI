@@ -106,10 +106,11 @@ export function createSession({ postAuth, storage }: SessionConfig) {
       }
     },
 
-    async signOut() {
+    /** `pushToken` faz o servidor parar de avisar este aparelho sobre a conta que sai. */
+    async signOut(pushToken?: string) {
       const refreshToken = stored?.refreshToken;
       if (refreshToken) {
-        const body: LogoutRequest = { refreshToken };
+        const body: LogoutRequest = { refreshToken, pushToken };
         // O logout local não depende da resposta do servidor.
         await postAuth('/v1/auth/logout', body).catch(() => undefined);
       }

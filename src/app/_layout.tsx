@@ -12,6 +12,7 @@ import { connectQueryLifecycle, queryClient } from '@/core/api/query-client';
 import { useSessionState } from '@/core/api/use-session';
 import { routeForNotice } from '@/core/events/push-notice';
 import { subscribePushNotices } from '@/core/events/push-listeners';
+import { registerDevice } from '@/core/events/push-registration';
 import { startOutboxTriggers } from '@/core/outbox/triggers';
 import { handleEssayNotice } from '@/features/essay/events/essay-events';
 import { FocusSettingsProvider } from '@/hooks/use-focus-settings';
@@ -34,6 +35,8 @@ export default function RootLayout() {
       return;
     }
     const stopOutbox = startOutboxTriggers(userId);
+    // Quem já permitiu os avisos renova o token a cada entrada; a falha não atrapalha o app.
+    registerDevice(userId, { ask: false }).catch(() => undefined);
     const stopPush = subscribePushNotices({
       onReceived: (notice) => handleEssayNotice(notice, queryClient),
       onOpened: (notice) => {

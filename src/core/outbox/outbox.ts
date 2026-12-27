@@ -51,6 +51,10 @@ const BASE_DELAY_MS = 2_000;
 const MAX_DELAY_MS = 5 * 60_000;
 const JITTER_RATIO = 0.2;
 const RECEIVED_RETENTION_MS = 7 * 24 * 60 * 60_000;
+/** Comando técnico: não é trabalho do aluno e não entra no aviso de envios pendentes. */
+const SILENT_ROUTE = 'register-push-token';
+/** A recusa de uma redação fica na lista até o aluno ver; as demais recusas não têm o que ele fazer. */
+const KEPT_FAILURE_ROUTE = 'submit-essay';
 
 /** `min(2^attempts × 2 s, 5 min)` mais até 20% de sorteio, para não sincronizar aparelhos. */
 export function backoffDelayMs(attempts: number, random: () => number = Math.random): number {
@@ -309,8 +313,9 @@ export function createOutbox(config: OutboxConfig) {
     async countPending(userId: string): Promise<number> {
       await init();
       const row = await db.getFirstAsync<{ total: number }>(
-        "SELECT COUNT(*) AS total FROM outbox WHERE user_id = ? AND state IN ('queued-locally', 'sending', 'failed')",
-        [userId],
+        `SELECT COUNT(*) AS total FROM outbox WHERE user_id = ? AND route <> ?
+         AND (state IN ('queued-locally', 'sending') OR (state = 'failed' AND route = ?))`,
+        [userId, SILENT_ROUTE, KEPT_FAILURE_ROUTE],
       );
       return row?.total ?? 0;
     },
@@ -326,10 +331,13 @@ export function createOutbox(config: OutboxConfig) {
       await db.runAsync('DELETE FROM outbox WHERE user_id = ?', [userId]);
     },
 
-    /** Linhas `received` com mais de 7 dias (valor inicial a calibrar). */
+    /** Linhas `received`, e recusas que o aluno não pode resolver, com mais de 7 dias (valor inicial a calibrar). */
     async purgeReceived() {
       await init();
-      await db.runAsync("DELETE FROM outbox WHERE state = 'received' AND updated_at < ?", [now() - RECEIVED_RETENTION_MS]);
+      await db.runAsync(
+        "DELETE FROM outbox WHERE updated_at < ? AND (state = 'received' OR (state = 'failed' AND route <> ?))",
+        [now() - RECEIVED_RETENTION_MS, KEPT_FAILURE_ROUTE],
+      );
     },
   };
 }
