@@ -26,6 +26,9 @@ export function makeNotificationsProcessor(deps: Deps): MessageHandler {
     const { userId } = message.payload;
     const tokens = await deps.uow.run(async (tx) => {
       if (await tx.processedEvents.has(CONSUMER, message.eventId)) return [];
+      // Só a recusa explícita silencia. Sem escolha gravada, vale a permissão do sistema, sem a qual o
+      // aparelho nem teria registrado o token.
+      if ((await tx.studyProfiles.find(userId))?.pushEnabled === false) return [];
       const owned = await tx.pushTokens.listByUser(userId);
       // As filas projections e notifications não têm ordem entre si. A projeção é idempotente, então é
       // aplicada também aqui: quando o aviso chega, a consulta já devolve o estado novo.

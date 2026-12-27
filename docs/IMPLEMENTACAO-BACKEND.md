@@ -426,7 +426,14 @@ Só `bootstrap/` conhece adaptadores concretos: é lá que `AiPort` recebe o ada
 
 Uma instância PostgreSQL com dois esquemas (P2): `write` (estado e outbox, otimizado para gravação) e `read` (projeções, otimizadas para leitura). Handlers de comando só tocam `write`; handlers de consulta só tocam `read` (exceção em §14). Papéis de banco separados reforçam isso (§16). Migrações são SQL versionado em `backend/migrations/`, geradas com o `drizzle-kit` e aplicadas por `node src/bootstrap/migrate.ts` antes de iniciar a API.
 
-Os campos de negócio de questões, rotina e simulados **dependem do produto** e não são inventados: as tabelas correspondentes guardam o `payload` em `jsonb` até que os campos finais sejam definidos, quando passam a colunas tipadas por uma nova migração.
+Os campos de negócio de questões e simulados **dependem do produto** e não são inventados: as tabelas correspondentes guardam o `payload` em `jsonb` até que os campos finais sejam definidos, quando passam a colunas tipadas por uma nova migração.
+
+Perfil, cronograma e foco têm colunas tipadas, em `schema-study.ts` (migração `0003_study_profile_schedule_focus`):
+
+- `write.study_profiles`: uma linha por aluno; nulo é "ainda não informado". `exam_horizon_set_at` guarda quando o prazo da prova foi respondido, porque ele é relativo a esse dia.
+- `write.study_schedules` e `write.study_schedule_blocks`: o cronograma e os blocos dele. O `block_id` vem do app e só é único dentro do cronograma do aluno.
+- `write.focus_sessions`: uma linha por sessão, com `id` igual ao `commandId`. Substitui `write.routine_progress`, que continua no banco sem receber linhas; removê-la fica para uma migração de contração.
+- `read.study_profile_view`, `read.study_schedule_view` e `read.focus_daily` (chave: aluno, dia e método).
 
 ### 5.1 Esquema `write`
 
@@ -773,6 +780,7 @@ O outbox guarda o evento uma vez; o relay decide a quais filas ele vai. A tabela
 | `EssayCorrected`, `EssayCorrectionFailed` | `projections`, `notifications` |
 | `MockExamCompleted` | `mock-exam-processing`, `projections` |
 | `MockExamProcessed` | `projections`, `notifications` |
+| `StudyProfileUpdated`, `StudyScheduleSaved` | `projections` |
 | Mensagem técnica `MessageDeadLettered` | `dead-letter` |
 
 A fila `notifications`, aprovada em 27/12/2026, **precisa entrar na tabela do §6 da arquitetura junto do merge** do código que a usa.
@@ -928,7 +936,7 @@ O BullMQ 6.5.2 expõe `queue.exportPrometheusMetrics()` (verificado nas definiç
 
 Consome `EssayCorrected`, `EssayCorrectionFailed` e `MockExamProcessed` e envia o aviso pelo serviço de push do Expo, atrás de `PushPort` (`application/ports/push.port.ts`). O adaptador usa o `fetch` nativo, sem biblioteca nova. Regras conferidas na documentação do Expo em 27/12/2026: até 100 mensagens por requisição e 600 avisos por segundo por projeto.
 
-1. Se o `eventId` já foi processado ou o usuário não tem aparelho registrado, termina sem enviar.
+1. Se o `eventId` já foi processado, o usuário não tem aparelho registrado ou desligou os avisos no perfil (`push_enabled` falso), termina sem enviar. Quem nunca escolheu recebe: o aparelho só registra o token depois da permissão do sistema.
 2. Aplica a projeção do agregado (idempotente). As filas `projections` e `notifications` não têm ordem entre si; assim, quando o aviso chega, a consulta já devolve o estado novo.
 3. Envia `{ type, aggregateId, correlationId }` como dado e um texto fixo por tipo, sem nota, texto de redação ou dado pessoal. Redação usa o canal Android `essay`, criado pelo app; simulado usa o canal padrão.
 4. Registra o `eventId` só depois do envio. Uma queda no meio repete o aviso, em vez de perdê-lo; `collapseId` e `tag` fazem o repetido substituir o anterior no aparelho.
@@ -1036,6 +1044,11 @@ WHERE read.essay_view.aggregate_version < EXCLUDED.aggregate_version;
 
 - **Acumuladores** (`performance_summary`): registrar `(consumer, event_id)` em `write.processed_events` na mesma transação do incremento.
 
+Perfil, cronograma e foco:
+
+- `study_profile_view` e `study_schedule_view` são linhas por agregado, com `aggregateId` igual ao `userId`.
+- `focus_daily` é um acumulador: registra `('focus-daily', event_id)` em `write.processed_events` na mesma transação da soma. A sessão conta no dia em que começou, em `America/Sao_Paulo`.
+
 O `as_of` de cada linha é o instante da aplicação; é ele que a API devolve.
 
 ### 11.2 Consultas
@@ -1061,9 +1074,14 @@ Se o projetor atrasa, a consulta devolve um `asOf` antigo e a interface sinaliza
 | `POST /v1/commands/record-routine-progress` | Comando | `202` |
 | `POST /v1/commands/submit-essay` | Comando | `202` ou `403` (Premium e cota) |
 | `POST /v1/commands/complete-mock-exam` | Comando | `202` |
+| `POST /v1/commands/update-study-profile` | Comando | `202`; atualização parcial, com pelo menos um campo |
+| `POST /v1/commands/save-study-schedule` | Comando | `202`; substitui o cronograma inteiro |
 | `POST /v1/commands/register-push-token` | Comando técnico | `202` |
 | `GET /v1/essays/{essayId}`, `/v1/me/essays` | Consulta | Com `asOf` |
 | `GET /v1/me/entitlements`, `/v1/me/performance`, `/v1/me/mock-exams`, `/v1/mock-exams/{id}` | Consulta | Com `asOf` |
+| `GET /v1/me/study-profile` | Consulta | `200` com campos nulos quando não há perfil |
+| `GET /v1/me/study-schedule` | Consulta | `200` com listas vazias quando não há cronograma |
+| `GET /v1/me/focus-summary` | Consulta | Totais de hoje, por método e no geral |
 | `GET /healthz` | Operação | Liveness: o processo responde |
 | `GET /readyz` | Operação | Readiness: Postgres e Redis respondem |
 | `GET /metrics` | Operação | Porta interna; **nunca** exposta pelo proxy |
@@ -1340,12 +1358,18 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 - **Saídas inválidas da IA.** O limite (proposta: 2) conta as respostas da IA para a redação registradas em `ai_usage`, e não todas as tentativas. Tempos limite e erros `5xx` não consomem esse limite.
 - **Erros de configuração da OpenAI** (`401`, `403`, `404`: chave, permissão ou modelo) são tratados como transitórios. Eles não marcam a redação como recusada pelo conteúdo; se persistirem até a última tentativa, a redação termina como `PROCESSING_FAILED`, com a cota devolvida.
 
+- **Payload de `RecordRoutineProgress`.** Passou de objeto livre a sessão de foco (`method`, `startedAt`, `focusSeconds`, `breakSeconds`, `completed`). Nenhum cliente da `development` usava o comando.
+- **Atualização parcial do perfil.** O `UPDATE` só toca os campos enviados, numa única instrução, então duas atualizações simultâneas não se anulam. `null` é recusado: ausente é "não mudou".
+- **Limites técnicos do cronograma.** No máximo 100 blocos e 120 caracteres por título. Não são regra de produto. O `bodyLimit`, que deriva de `ESSAY_MAX_CHARS`, pode recusar antes um cronograma perto desses máximos.
+- **Configurações do Pomodoro** ficam no perfil, com os intervalos da tela de configuração.
+
 ### 21.3 O que continua bloqueado
 
 | Item | Bloqueio |
 | --- | --- |
 | Projetor de `performance_summary` e conteúdo de `GetPerformanceSummary` (hoje `404` até existir projeção) | Campos de desempenho definidos com o produto |
-| Campos de negócio de `AnswerQuestion`, `RecordRoutineProgress` e `CompleteMockExam` (hoje objeto JSON livre, guardado em `jsonb`) | Produto |
+| Envio de lembretes do cronograma, XP, sequência e conquistas | Regras não definidas pelo produto |
+| Campos de negócio de `AnswerQuestion` e `CompleteMockExam` (hoje objeto JSON livre, guardado em `jsonb`) | Produto |
 | Worker `mock-exam-processing` e evento `MockExamProcessed` | Regras de simulado |
 | Prompt, rubrica, esquema do resultado e chamada real à IA | Produto e documentação do `gpt-6.1-terra` |
 | Freio orçamentário (`AI_MONTHLY_BUDGET_USD`) | Aprovação (§10.5) |
@@ -1403,3 +1427,5 @@ Validação em `backend/`, com Node 24.24, PostgreSQL 18.7 e Redis 8.2.13 descar
 - A migração foi aplicada, desfeita com o SQL acima e aplicada de novo.
 - A API, o relay e o Worker foram iniciados e atenderam o registro do aparelho, o envio de redação e a lista. Uma falha forçada do banco não levou o token nem o texto para o log.
 - **Não verificado:** envio real pelo Expo. O adaptador foi testado contra um servidor local falso, porque faltam credenciais e build de desenvolvimento. `MockExamProcessed` também não tem produtor até as regras de simulado existirem.
+
+Com a frente de perfil, cronograma e foco (migração `0003_study_profile_schedule_focus`) sobre esta, no mesmo ambiente: 161 testes passando, nenhum pulado.
