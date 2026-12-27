@@ -776,7 +776,9 @@ Nenhuma foto sai do aparelho antes do aceite: sem ele, o pedido de envio de pág
 - `RecordConsent` (`POST /v1/commands/record-consent`) acrescenta um aceite ou uma revogação a `write.consents`. O histórico nunca é alterado: os papéis da API e do Worker não têm `UPDATE` nessa tabela.
 - Só se aceita a versão em vigor do texto. Revogar vale sempre.
 - As versões exigidas ficam em `application/consent-versions.ts`. A atual, `provisorio-1`, é um marcador até o texto da tela ser definido. Mudar o valor invalida os aceites anteriores.
-- Revogar impede novos envios; o que já foi aceito é concluído.
+- Revogar impede novos envios e interrompe os que estão na fila (proposta, ainda sem aprovação). O Worker confere o último registro antes de cada chamada à IA. Se for uma revogação, encerra a redação como `CONSENT_REVOKED`, devolve a cota e apaga as fotos e a transcrição. O envio conta no teto de 10 sem gasto de cota (§1.6).
+- A conta em exclusão e a falta de registro, que só acontece depois de apagar os dados do aluno, valem como revogação.
+- Fora isso, só a revogação interrompe. Uma versão nova do texto não afeta o que foi enviado com aceite válido, e quem autoriza de novo antes da chamada segue normalmente. Uma chamada já em andamento não é cancelada, e o que já foi corrigido permanece.
 
 ## 8. Outbox transacional e relay
 
@@ -795,6 +797,8 @@ O outbox guarda o evento uma vez; o relay decide a quais filas ele vai. A tabela
 | `MockExamRegradeRequested` | `mock-exam-processing` |
 | `MockExamProcessed` | `projections`, `notifications` |
 | `StudyProfileUpdated`, `StudyScheduleSaved` | `projections` |
+| `AccountDeletionRequested` | `account-deletion` |
+| `AccountDeleted` | `projections` |
 | Mensagem técnica `MessageDeadLettered` | `dead-letter` |
 
 A fila `notifications`, aprovada em 27/12/2026, **precisa entrar na tabela do §6 da arquitetura junto do merge** do código que a usa.
@@ -857,6 +861,10 @@ WHERE o.event_type = 'EssaySubmitted'
 
 A regra é a mesma para `MockExamCompleted` e `write.mock_exams`. O limite de 15 minutos é uma proposta inicial (maior que a soma dos atrasos do backoff do §9.2). A republicação é segura: se o job ainda existir, o `jobId` determinístico faz o BullMQ ignorá-lo; se não existir, ele volta à fila; e o consumidor é idempotente pelo `eventId`. As projeções perdidas são reconstruídas por um script administrativo que relê `write.*` e reaplica os eventos. Esses dois mecanismos são pré-requisito do marco B6 e do runbook de perda do Redis do guia de DevOps.
 
+O reconciliador também republica `AccountDeletionRequested` enquanto `write.account_deletions` mostrar uma exclusão sem data de conclusão ou com revogação pendente.
+
+**Limpeza periódica.** A cada hora o relay apaga: outbox publicado há 7 dias, sessões vencidas ou revogadas há 30, `command_log` e `processed_events` com mais de 90. Os prazos esperam confirmação. Ela roda no relay porque o papel dos Workers não apaga em `write`. O prazo de `command_log` precisa cobrir o reenvio mais demorado do app: depois dele, um comando repetido seria aceito como novo.
+
 ## 9. Filas BullMQ e Workers
 
 ### 9.1 Conexões
@@ -878,7 +886,7 @@ export const createWorkerConnection = (url: string) =>
 
 ### 9.2 Filas e opções padrão
 
-Filas da arquitetura (§6): `essay-correction`, `mock-exam-processing`, `projections`, `notifications` e `dead-letter`. Nomes em kebab-case.
+Filas da arquitetura (§6): `essay-correction`, `mock-exam-processing`, `projections`, `notifications`, `account-deletion` e `dead-letter`. Nomes em kebab-case.
 
 ```ts
 const defaultJobOptions = {
@@ -934,7 +942,7 @@ Se nada for devolvido, o evento já foi processado: o processador termina com su
 | --- | --- | --- |
 | Transitório | Tempo limite, `429`, `5xx` da IA; banco ou armazenamento indisponível; saída da IA inválida nas primeiras tentativas | Lançar o erro comum; o BullMQ repete com o backoff |
 | Permanente | Payload inválido; conteúdo rejeitado pela IA; página ausente no armazenamento; saída fora do esquema depois das tentativas | Executar o tratamento de falha final (abaixo) e lançar `UnrecoverableError` |
-| Foto que não serve | Folha ilegível, sem texto ou arquivo que não é JPEG | Gravar a falha e devolver a cota, **sem** `dead-letter`: o aluno resolve com outra foto, e a operação não precisa ser alertada |
+| Depende só do aluno | Folha ilegível, sem texto ou arquivo que não é JPEG; autorização da IA revogada | Gravar a falha e devolver a cota, **sem** `dead-letter`: a operação não precisa ser alertada |
 | Tentativas esgotadas | A última tentativa também falhou | Mesmo tratamento de falha final |
 
 Tratamento de falha final, numa **única transação**: marcar a entidade como `failed` com `failure_code`, devolver a cota (§7.2), inserir no outbox o evento `...Failed` e inserir no outbox a mensagem técnica `MessageDeadLettered` com o contexto do erro (job, tentativas, mensagem), que o relay roteia para a fila `dead-letter`. Só depois disso o processador lança `UnrecoverableError` para que o BullMQ encerre o job como falho sem novas tentativas. Como o tratamento é um passo explícito do código, ele não depende de recurso específico da versão do BullMQ.
@@ -992,6 +1000,22 @@ Não há rota pública para isto. `--database` repete o nome do banco de `DATABA
 
 Os nomes de quem importa e de quem revisa são informados pelo operador, e não autenticados. Questão com imagem fica de fora enquanto não houver armazenamento para as imagens das provas.
 
+### 9.10 Worker de exclusão de conta (`account-deletion`)
+
+Consome `AccountDeletionRequested`:
+
+1. Revoga o acesso no provedor de login, por `AccessRevocationPort`. O código da Apple vale uma vez só: ele é trocado por um token, que é guardado antes de ser usado, e a nova tentativa usa o token. Uma falha aqui não segura os passos seguintes.
+2. Apaga todas as fotos do aluno.
+3. Numa transação, apaga as projeções e executa `write.erase_account`, conclui o registro mínimo e publica `AccountDeleted`.
+
+Todo passo pode ser repetido. Só a primeira falha final vai para a `dead-letter`, e o reconciliador continua tentando.
+
+- **Redação na fila.** A partir do pedido, nenhuma redação da conta é enviada à IA: o Worker de correção trata a conta em exclusão como autorização retirada (§7.6). Uma chamada já em andamento termina sem gravar nada do aluno, e o custo dela é gravado sem vínculo.
+- **Projeção atrasada.** `AccountDeleted` faz o projetor apagar de novo as projeções, porque uma tarefa atrasada pode ter regravado uma linha.
+- **Apple.** Enquanto não há a chave da Apple, `unconfiguredAccessRevocation` descarta o código, e o aluno revoga o acesso à mão (TN3194).
+- **Fotos.** Sem armazenamento, `unconfiguredEssayImages` não falha em `removeAllOf`, porque nenhuma foto foi enviada. O adaptador real precisa falhar se sobrar alguma foto e, com a configuração ausente, impedir a partida do processo, em vez de cair no provisório. Uma foto enviada com uma autorização emitida até 10 minutos antes do pedido pode chegar depois do apagamento: só a regra de ciclo de vida do armazenamento a remove.
+- **Tabela nova com dados do aluno:** inclua-a em `write.erase_account` por uma migração que substitua a função. Se ela estiver em `read`, inclua-a em `eraseReadModels`. O teste de integração falha se uma tabela com `user_id` ficar de fora.
+
 ## 10. Worker de correção de redação e integração com a IA
 
 ### 10.1 Pipeline
@@ -1005,6 +1029,8 @@ Os nomes de quem importa e de quem revisa são informados pelo operador, e não 
 7. Validar a saída com `zod` e montar o resultado (§10.4). Inválida: erro transitório; nas tentativas finais, falha permanente (§9.5).
 8. Numa transação: gravar `result`, `prompt_version`, `model`, `status = 'completed'`, `version = 2`, devolver a cota se for `TOO_SHORT`, e inserir no outbox o `EssayCorrected` (`aggregateVersion = 2`).
 9. Apagar as fotos. Se a exclusão falhar, a correção vale do mesmo jeito, e a regra de ciclo de vida do armazenamento apaga o que sobrar.
+
+Logo antes de cada chamada à IA, nos passos 3 e 5, o Worker confere se a autorização foi revogada (§7.6).
 
 O armazenamento e a IA são chamados **fora de transação**, cada chamada de IA com tempo limite próprio e `AbortSignal`.
 
@@ -1148,6 +1174,7 @@ Se o projetor atrasa, a consulta devolve um `asOf` antigo e a interface sinaliza
 | `POST /v1/commands/update-study-profile` | Comando | `202`; atualização parcial, com pelo menos um campo |
 | `POST /v1/commands/save-study-schedule` | Comando | `202`; substitui o cronograma inteiro |
 | `POST /v1/commands/register-push-token` | Comando técnico | `202` |
+| `POST /v1/commands/request-account-deletion` | Comando | `202`; o reenvio devolve o mesmo `202`, mesmo depois da exclusão |
 | `GET /v1/essays/{essayId}`, `/v1/me/essays` | Consulta | Com `asOf` |
 | `GET /v1/me/entitlements`, `/v1/me/performance`, `/v1/me/mock-exams`, `/v1/mock-exams/{id}` | Consulta | Com `asOf` |
 | `GET /v1/me/consents` | Consulta | Lê do write store (§14) |
@@ -1194,6 +1221,7 @@ Um único tratador de erros traduz erros de domínio para o `ApiError` do §1.7 
 | `EssaySubmissionLimitReached` | `429` `RATE_LIMITED` com `dailyLimit` ou com `failedLimit` e `resetsAt` |
 | `EssayImagesUnavailable` | `503` `SERVICE_UNAVAILABLE` |
 | `CommandIdConflict` | `409` `COMMAND_ID_CONFLICT` |
+| `AccountDeleting` | `409` `ACCOUNT_DELETING`, no login ou na renovação de uma conta em exclusão |
 | Falha de validação | `400` `VALIDATION_FAILED` |
 | Token ausente ou inválido | `401` `UNAUTHENTICATED` |
 | Excesso de requisições | `429` `RATE_LIMITED` com `Retry-After` |
@@ -1229,7 +1257,13 @@ Recebe `{ provider, idToken }`. A API:
 
 ### 13.3 Dados pessoais
 
-O backend guarda apenas `provider`, `provider_sub` e, nas demais tabelas, `user_id`. Não guarda e-mail nem nome. A exclusão da conta e a retenção dependem da decisão de LGPD (em aberto) e não são implementadas sem ela.
+O backend guarda apenas `provider`, `provider_sub` e, nas demais tabelas, `user_id`. Não guarda e-mail nem nome.
+
+**Exclusão de conta.** `RequestAccountDeletion` põe a conta em exclusão, encerra as sessões e tira os aparelhos da lista de avisos, na mesma transação. A partir daí `acceptCommand` e a autorização de envio de fotos recusam a conta com `401`. Cada comando lê a conta com `FOR SHARE`, e assim o pedido espera os comandos em andamento. As consultas ainda respondem até o token de acesso vencer (15 minutos).
+
+Restam os custos de IA, sem vínculo, e `write.account_deletions`: SHA-256 de `users.id`, data do pedido e da conclusão. O outbox guarda os dois eventos da exclusão por até 7 dias, só com o identificador. Os jobs concluídos no Redis também só têm identificadores.
+
+**Depois de restaurar um backup:** o backup não tem as exclusões posteriores a ele. Antes de abrir a API, rode `npm run accounts:reapply-deletions -- <arquivo> --database <banco>` com o arquivo gerado por `npm run --silent accounts:export-deletions -- --database <banco>`. As contas voltam a ficar em exclusão, e o Worker refaz o apagamento. O log do Worker também registra o código de cada conta excluída, como segunda fonte.
 
 ## 14. Plano Premium: `EntitlementPort`
 
@@ -1301,13 +1335,13 @@ O alerta de 80% do orçamento é `ai_cost_month_to_date_usd / ai_monthly_budget_
 ## 16. Segurança e LGPD
 
 - **Segredos fora do repositório** (público): `OPENAI_API_KEY`, `JWT_SECRET`, senhas de banco e Redis vêm de variáveis de ambiente entregues pelo servidor; `.env` entra no `.gitignore` antes do primeiro uso.
-- **Papéis de banco com menor privilégio:** um papel para a API e o relay (gravação em `write`, leitura de `read`), outro para Workers (gravação em `write` e `read`, sem apagar em `write`, exceto token inválido em `write.push_tokens`) e outro só para migrações. O papel de consultas lê somente `read` (e `write.entitlements` e `write.essay_quota`, pela exceção do §14).
+- **Papéis de banco com menor privilégio:** um papel para a API e o relay (gravação em `write`, leitura de `read`), outro para Workers (gravação em `write` e `read`, sem apagar em `write`, exceto token inválido em `write.push_tokens`; a exclusão de conta usa `write.erase_account`, uma função `SECURITY DEFINER` que só esse papel executa e que recusa uma conta que não esteja em exclusão) e outro só para migrações. O papel de consultas lê somente `read` (e `write.entitlements` e `write.essay_quota`, pela exceção do §14).
 - **Validação na borda** de comando, consulta, evento e saída da IA.
 - **Autorização por objeto:** toda consulta e todo comando filtram por `userId` do token; trocar `essayId` na rota não pode expor a redação de outro usuário (teste obrigatório).
 - **Dados em trânsito:** TLS pelo Caddy; Postgres e Redis só na rede interna, com senha. Redis com `requirepass`.
 - **Minimização:** as fotos e o texto do aluno só trafegam do servidor para o provedor de IA, sem identificadores da conta; o Redis e os logs nunca os recebem. As fotos são apagadas quando a redação termina. Se o aluno escrever o nome na folha, a foto o leva ao provedor: a tela de envio deve orientar a não escrever.
 - **Consentimento:** exigido antes da primeira foto (§7.6), com o texto da tela ainda por definir.
-- **LGPD em aberto** (§14 da arquitetura): base legal e retenção. Nenhum comando ou consulta que dependa deles é implementado sem a decisão. A exclusão de conta foi aprovada em 27/12/2026 e ainda não está implementada.
+- **LGPD em aberto** (§14 da arquitetura): base legal e retenção. Nenhum comando ou consulta que dependa deles é implementado sem a decisão. A exclusão de conta foi aprovada em 27/12/2026 (§13.3).
 - **Dependências:** `npm audit` e atualizações regulares; novas dependências só com aprovação.
 - **Reprocesso de `dead-letter`:** feito por script administrativo, nunca por rota pública.
 
@@ -1323,7 +1357,7 @@ Executor proposto: Vitest (P7). Os testes de integração leem `DATABASE_URL` e 
 | Devolução da cota | Falha permanente devolve 1 e o contador nunca fica negativo |
 | Outbox e relay | Linha gravada com a transação; relay publica uma vez por fila de destino; queda após publicar gera duplicata absorvida; reconciliador republica uma redação `processing` cujo job sumiu do Redis |
 | BullMQ (integração) | `jobId` duplicado ignorado; retry com backoff; `UnrecoverableError` encerra sem repetir; `dead-letter` recebe a mensagem; processador idempotente por `eventId` |
-| Worker de correção | Com um `AiPort` falso e determinístico (um dublê de teste, não dado de produto): sucesso, erro transitório seguido de sucesso, saída inválida em cada passo, falha permanente, foto que não serve, texto de até 7 linhas, reentrega que só apaga as fotos |
+| Worker de correção | Com um `AiPort` falso e determinístico (um dublê de teste, não dado de produto): sucesso, erro transitório seguido de sucesso, saída inválida em cada passo, falha permanente, foto que não serve, autorização revogada antes de cada chamada, texto de até 7 linhas, reentrega que só apaga as fotos |
 | Nota do Enem | Escala, competências exatas, motivo de zero, soma do servidor, trecho inexistente descartado |
 | Projeções | Evento antigo ignorado; evento repetido não duplica contador; `asOf` atualizado |
 | API | Cada status e `code` do §1.7; `404` de `GetEssay`; um usuário não lê a redação de outro; tokens inválidos e expirados; limite de taxa |
@@ -1426,7 +1460,7 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 - **Configuração do Vitest.** Os imports de `@contracts/*` são só de tipo e somem antes da execução, então os testes não precisam do alias. O `vitest.config.ts` só desliga a execução de arquivos em paralelo, porque os testes de integração recriam os esquemas do mesmo banco de teste.
 - **Regras de camada no lint.** O `eslint.config.js` aplica as regras do §4.1 com `no-restricted-imports`. `application` e `workers` usam só portas (`QueuePort`, `Logger`, `AiPort`); BullMQ, pino e o SDK da OpenAI ficam em `infrastructure`.
 - **`NOT_FOUND` no `ErrorCode`.** O `404` de `GetEssay` (§1.7) precisava de um código, que foi adicionado em `contracts/api-error.ts`. O §1.7 dos guias de Front-End e DevOps deve receber a mesma linha.
-- **Códigos de falha da redação.** São `IMAGE_UNREADABLE`, `NO_ESSAY_TEXT`, `AI_REJECTED`, `AI_INVALID_OUTPUT` e `PROCESSING_FAILED` (`EssayFailureCode` em `contracts/queries/get-essay.query.ts`). `GetEssay` expõe só o código, nunca o erro do provedor.
+- **Códigos de falha da redação.** São `IMAGE_UNREADABLE`, `NO_ESSAY_TEXT`, `CONSENT_REVOKED`, `AI_REJECTED`, `AI_INVALID_OUTPUT` e `PROCESSING_FAILED` (`EssayFailureCode` em `contracts/queries/get-essay.query.ts`). `GetEssay` expõe só o código, nunca o erro do provedor.
 - **Identificadores reutilizados.** Um `essayId` ou `mockExamId` já usado por outro comando é recusado com `400 VALIDATION_FAILED`, e a transação inteira é desfeita (a cota volta).
 - **Respostas e rotina.** `AnswerQuestion` e `RecordRoutineProgress` usam o `commandId` como identificador do registro, porque um comando registra um fato. `answered_at` e `recorded_at` vêm do `issuedAt`, porque o aluno pode ter agido offline. A tolerância a relógio absurdo continua com o produto (§12.2).
 - **Projeções leem o write store.** Os projetores de `essay_view` e `mock_exam_view` carregam o estado atual do agregado e aplicam a versão dele. Assim, o resultado da correção não passa pelo Redis e um evento atrasado não regride a linha.
@@ -1467,8 +1501,10 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 | Sentry (P9) | Marco B6 |
 | Envio real de push | Credenciais do Firebase e da Apple e build de desenvolvimento |
 | Fonte do plano Premium (quem preenche `write.entitlements`) | Produto |
-| Exclusão de conta | Aprovada em 27/12/2026, a implementar |
-| Prazos de retenção | LGPD |
+| Revogação automática do acesso na Apple | Chave privada da Apple no servidor |
+| Página de exclusão de conta na web, exigida pelo Google Play | Produto (login ou canal de atendimento, e hospedagem) |
+| Cópia periódica dos registros de exclusão para fora do banco | Agendamento pelo DevOps |
+| Prazos de retenção, inclusive os da limpeza periódica (§8.4) | LGPD |
 
 ### 21.4 Validação
 
@@ -1528,6 +1564,7 @@ Aprovados pelo responsável pelo produto em 27/12/2026: envio só por foto, 5 co
 
 - **Mudança incompatível.** `SubmitEssay` perdeu o campo `text`. Como não há servidor em produção, o contrato foi trocado no mesmo lugar: app e backend precisam entrar juntos.
 - **Migração `0005_essay_photo_and_consents`.** Cria `write.consents` e acrescenta colunas. As novas colunas de tema e páginas aceitam nulo por causa das redações anteriores. As falhas antigas são marcadas como cota devolvida.
+- **Revogação com redação na fila.** A regra do §7.6 e o código `CONSENT_REVOKED` ainda esperam aprovação.
 - **Janela de 10 minutos.** A autorização de envio continua válida depois do `202`, então uma página ainda pode ser trocada até o Worker ler. Aceito pela especificação.
 - **`schema-base.ts`.** `write`, `read` e `users` saíram de `schema.ts` para que os arquivos de esquema referenciem uns aos outros sem ciclo de imports.
 
@@ -1550,7 +1587,7 @@ A reversão **apaga os consentimentos registrados** e o tema de cada redação. 
 
 Validação em `backend/`, com PostgreSQL 18 e Redis 8.2 descartáveis:
 
-- `typecheck` e `lint` sem erros; 226 testes passando, dos quais 38 de integração.
+- `typecheck` e `lint` sem erros; 233 testes passando, dos quais 39 de integração.
 - A `0005` foi aplicada sobre um banco na `0004` com redações, desfeita e reaplicada. O esquema ficou igual em cada ponto, e nenhuma redação se perdeu.
 - A API e o Worker subiram como processos. O pedido de envio de página respondeu, em sequência, `PREMIUM_REQUIRED`, `CONSENT_REQUIRED` e, depois do aceite, `503` por falta do armazenamento.
 
@@ -1563,3 +1600,33 @@ Aprovados pelo responsável pelo produto em 27/12/2026: temas e questões de pro
 O banco começa sem conteúdo: as consultas do acervo devolvem listas vazias até a primeira publicação.
 
 Validação em `backend/`, com PostgreSQL e Redis descartáveis: `typecheck` e `lint` sem erros; 268 testes passando, nenhum pulado. O conteúdo dos testes é fictício. Sem verificação: carga de uma prova real.
+
+### 21.8 Exclusão de conta (27/12/2026)
+
+A exclusão com apagamento de todos os dados foi aprovada pelo responsável pelo produto em 27/12/2026. A rota, o payload, os eventos e o erro `ACCOUNT_DELETING` ainda esperam aprovação, junto com os prazos da limpeza periódica.
+
+A migração `0006_account_deletion` cria `write.account_deletions`, `users.status` e a função `write.erase_account`, e deixa `ai_usage.essay_id` aceitar nulo. Para desfazer, exporte antes os registros de exclusão, espere as exclusões em andamento e pare a API, os Workers e o relay. O script para sozinho se houver exclusão em andamento, e as contas já excluídas não voltam:
+
+```sql
+BEGIN;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM "write"."users" WHERE status = 'deleting')
+    OR EXISTS (SELECT 1 FROM "write"."account_deletions" WHERE completed_at IS NULL OR revocation IS NOT NULL) THEN
+    RAISE EXCEPTION 'Há exclusões em andamento: espere que terminem';
+  END IF;
+END $$;
+DROP FUNCTION "write"."erase_account"(uuid);
+DROP TABLE "write"."account_deletions";
+ALTER TABLE "write"."users" DROP COLUMN "status";
+-- Os custos sem vínculo recebem um identificador que não aponta para nenhuma redação.
+UPDATE "write"."ai_usage" SET "essay_id" = gen_random_uuid() WHERE "essay_id" IS NULL;
+ALTER TABLE "write"."ai_usage" ALTER COLUMN "essay_id" SET NOT NULL;
+DELETE FROM "write"."outbox" WHERE event_type IN ('AccountDeletionRequested', 'AccountDeleted')
+  OR envelope #>> '{payload,original,type}' = 'AccountDeletionRequested';
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798410388534;
+COMMIT;
+```
+
+Validação em `backend/`, com PostgreSQL 18 e Redis 8.2 descartáveis: `typecheck` e `lint` sem erros; 300 testes passando, dos quais 55 de integração. A `0006` foi aplicada, desfeita e reaplicada num banco vazio, com o esquema igual no fim.
+
+Sem verificação: revogação real na Apple e apagamento de fotos num armazenamento real.

@@ -205,6 +205,10 @@ function bind(s: State, now: () => Date): Tx {
         const essay = s.essays.get(id);
         if (essay && essay.status === 'processing' && essay.text === null) essay.text = text;
       },
+      async clearTranscript(id) {
+        const essay = s.essays.get(id);
+        if (essay?.status === 'processing') essay.text = null;
+      },
       async complete(id, outcome) {
         const essay = s.essays.get(id);
         if (!essay || essay.status !== 'processing') return null;
