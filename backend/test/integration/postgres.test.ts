@@ -108,6 +108,22 @@ describe.skipIf(!url)('integração com PostgreSQL', () => {
     expect(row).toEqual({ refunded: true });
   });
 
+  it('revogar a autorização apaga a transcrição só da redação em processamento', async () => {
+    await premium();
+    const uow = drizzleUnitOfWork(db);
+    const [open, closed] = [essayCommand(), essayCommand()];
+    for (const cmd of [open, closed]) {
+      await submitHandler()(userId, cmd);
+      await uow.run((tx) => tx.essays.saveTranscript(cmd.payload.essayId, 'texto', now));
+    }
+    await uow.run((tx) => tx.essays.fail(closed.payload.essayId, 'AI_REJECTED', now));
+
+    for (const { payload } of [open, closed]) await uow.run((tx) => tx.essays.clearTranscript(payload.essayId, now));
+
+    await expect(uow.run((tx) => tx.essays.find(open.payload.essayId))).resolves.toMatchObject({ status: 'processing', text: null });
+    await expect(uow.run((tx) => tx.essays.find(closed.payload.essayId))).resolves.toMatchObject({ status: 'failed', text: 'texto' });
+  });
+
   it('ai_usage conta cada passo em separado', async () => {
     const uow = drizzleUnitOfWork(db);
     const essayId = randomUUID();
