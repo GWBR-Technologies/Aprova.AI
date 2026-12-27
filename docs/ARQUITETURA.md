@@ -107,6 +107,7 @@ flowchart TB
 - Só usuários com plano `PREMIUM` ativo podem enviar redação para correção por IA. O handler de `SubmitEssay` consulta o plano por uma porta (`EntitlementPort`) e nunca confia em dado informado pelo app.
 - O limite é de 5 correções por usuário por mês corrido, contado no fuso `America/Sao_Paulo` (premissa a confirmar com o produto, §14). A reserva da cota e a gravação da redação acontecem na mesma transação do comando.
 - Sem consentimento vigente para a correção por IA (aprovado em 27/12/2026), o envio das fotos e o `SubmitEssay` são rejeitados com `403` e `CONSENT_REQUIRED`.
+- Proposta: se o consentimento for revogado com a redação na fila, o Worker encerra com a falha `CONSENT_REVOKED`, sem chamar a IA de novo, e devolve a cota.
 - Sem plano Premium, o comando é rejeitado com `403` e o código `PREMIUM_REQUIRED`. Com a cota esgotada, a rejeição é `403` com `ESSAY_QUOTA_EXCEEDED`, `limit`, `used` e `resetsAt`. Nenhuma das duas consome cota nem cria job.
 - Uma correção que termina em `EssayCorrectionFailed` permanente devolve a cota reservada, na mesma transação que grava a falha. Reenviar o mesmo `commandId` não reserva cota de novo.
 - A cota também volta quando o texto tem até 7 linhas, que é nota zero no Enem. No máximo 10 envios por mês podem terminar sem consumir a cota; acima disso, o envio é recusado com `429` e `RATE_LIMITED` (aprovado em 27/12/2026).
@@ -154,7 +155,7 @@ Um comando ou uma consulta só existe no código depois de entrar nestas tabelas
 | `GetEssayThemeList` | `GET /v1/essay-themes` | Temas de redação publicados. | Proposta |
 | `GetEssayTheme` | `GET /v1/essay-themes/{themeId}` | Um tema de redação. | Proposta |
 
-A autenticação (`login`, `refresh` e `logout` em `/v1/auth`) fica fora do modelo de comandos, porque devolve resposta síncrona. O `logout` aceita o campo opcional `pushToken`, que remove o aparelho da conta.
+A autenticação (`login`, `refresh` e `logout` em `/v1/auth`) fica fora do modelo de comandos, porque devolve resposta síncrona. O `logout` aceita o campo opcional `pushToken`, que remove o aparelho da conta. Proposta, a aprovar no merge: durante a exclusão de uma conta, `login` e `refresh` respondem `409` com `ACCOUNT_DELETING`, e comandos e envio de fotos respondem `401`.
 
 ### Sincronização
 
@@ -198,13 +199,13 @@ O catálogo inicial deriva dos fluxos descritos no pedido de arquitetura. Um eve
 | `StudyProfileUpdated` | Comando `UpdateStudyProfile` | Projetor de perfil de estudo |
 | `StudyScheduleSaved` | Comando `SaveStudySchedule` | Projetor de cronograma |
 | `AccountDeletionRequested` | Comando `RequestAccountDeletion` | Worker `account-deletion` |
-| `AccountDeleted` | Worker `account-deletion` | Nenhum consumidor definido |
+| `AccountDeleted` | Worker `account-deletion` | Projetores, que apagam de novo uma projeção regravada por tarefa atrasada (proposta) |
 | `ExamPaperPublished` e `ExamPaperWithdrawn` (propostos) | Carga de conteúdo, por operador | Projetor de provas |
 | `EssayThemePublished` e `EssayThemeWithdrawn` (propostos) | Carga de conteúdo, por operador | Projetor de temas de redação |
 
 `StudyProfileUpdated` e `StudyScheduleSaved` (aprovados em 27/12/2026) usam o `userId` como `aggregateId`, porque há um perfil e um cronograma por aluno. Os valores não vão no evento: o projetor lê o estado atual no banco.
 
-Os eventos de exclusão de conta (aprovados em 27/12/2026) usam o `userId` como `aggregateId`; o fluxo está em [`specs/privacidade-e-exclusao-de-conta.md`](specs/privacidade-e-exclusao-de-conta.md), §4.
+Os eventos de exclusão de conta (aprovados em 27/12/2026) usam o `userId` como `aggregateId`; o fluxo está em [`specs/privacidade-e-exclusao-de-conta.md`](specs/privacidade-e-exclusao-de-conta.md), §4. A chave de idempotência de `RequestAccountDeletion` é a própria conta, e não o `commandId`, porque o registro dos comandos também é apagado.
 
 Os comandos e as consultas estão no catálogo do §4. Os campos ainda em aberto serão definidos em `contracts/` com aprovação.
 

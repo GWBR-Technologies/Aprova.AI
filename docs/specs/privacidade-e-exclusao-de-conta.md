@@ -25,7 +25,7 @@ Inclui o que já está implementado e à espera de merge. E-mail e nome **não**
 | `write.study_schedules`, blocos e `read.study_schedule_view` | Dias, horários e **título livre** dos blocos | Sim | Indefinida |
 | `write.focus_sessions`, `write.routine_progress`, `read.focus_daily` | Horários e duração do estudo | Sim | Indefinida |
 | `write.push_tokens` | Token de aviso do aparelho | Sim | Até o logout ou o token ficar inválido |
-| `write.outbox`, `write.processed_events`, filas no Redis | Identificadores; sem texto de redação | Pseudônimo | Indefinida no banco; no Redis, conforme a fila |
+| `write.outbox`, `write.processed_events`, filas no Redis | Identificadores; sem texto de redação | Pseudônimo | Outbox publicado: 7 dias. Eventos processados: indefinida. No Redis, conforme a fila |
 | Logs e métricas | Identificadores técnicos; texto e tokens são omitidos | Pseudônimo | `[PRECISA ESCLARECER: retenção no coletor externo]` |
 | Backups do banco | **Tudo acima**, cifrado | Sim | 7 diários, 4 semanais e 3 mensais: cerca de três meses |
 
@@ -106,21 +106,48 @@ Os textos da tela são do produto e do jurídico, e não estão aqui.
 
 | Contrato | Rota | Observação |
 | --- | --- | --- |
-| `RequestAccountDeletion` | `POST /v1/commands/request-account-deletion` | Os campos, inclusive o da revogação na Apple (§4.3), são definidos em `contracts/`. |
+| `RequestAccountDeletion` | `POST /v1/commands/request-account-deletion` | Só `appleAuthorizationCode`, opcional (§4.3). A chave de idempotência é a própria conta: o reenvio devolve `202` mesmo depois da exclusão. |
 
 1. O aluno pede a exclusão no app e confirma. Se houver assinatura, é avisado de que a cobrança continua na loja até ser cancelada.
 2. `RequestAccountDeletion` responde `202`. Na mesma transação, revoga as sessões e remove os tokens de aviso, e grava `AccountDeletionRequested`.
-3. Um Worker, na fila nova `account-deletion`, revoga o acesso no provedor de login, apaga as imagens, depois os dados em `write` e `read`, e por fim o registro do usuário.
+3. Um Worker, na fila nova `account-deletion`, revoga o acesso no provedor de login, apaga as imagens e, numa única transação, os dados em `write` e `read` e o registro do usuário. Depois publica `AccountDeleted`.
 4. Custos de IA são mantidos sem vínculo com a redação.
 5. Fica um registro mínimo (hash do identificador e data) para **reaplicar a exclusão se um backup for restaurado**.
 
-Trabalhos em andamento de uma conta excluída terminam sem efeito: o Worker não encontra o registro. O passo 3 é idempotente e retomável.
+Trabalhos em andamento de uma conta excluída terminam sem gravar: o Worker não encontra o registro. O custo de uma chamada à IA já feita é gravado sem vínculo. O passo 3 é idempotente e retomável, e uma falha na revogação não segura o apagamento.
+
+#### Como foi implementado (aguarda o merge)
+
+| Ponto | Comportamento |
+| --- | --- |
+| Durante a exclusão | Comandos e envio de fotos respondem `401`. Login e renovação respondem `409` com `ACCOUNT_DELETING`. As consultas ainda respondem até o token de acesso vencer, em até 15 minutos. |
+| `AccountDeleted` | Vai para a fila `projections`, que apaga de novo uma projeção regravada por tarefa atrasada. |
+| Banco | Os Workers continuam sem `DELETE` em `write`: executam uma função que só apaga conta em exclusão. Tabela nova com dado do aluno precisa entrar nela. |
+| O que sobra | Custos de IA sem vínculo; SHA-256 do identificador interno e as datas; os dois eventos da exclusão no outbox por 7 dias. |
+
+Ainda falta:
+
+- **Agendar a cópia dos registros de exclusão para fora do banco.** O comando existe, mas ninguém o roda. Sem a cópia, restaurar um backup pode trazer de volta uma conta excluída; o log do Worker é a única outra fonte.
+- Definir por quanto tempo o registro mínimo é mantido. Os backups expiram em cerca de três meses.
+- A regra de ciclo de vida das fotos cobre o que for enviado nos 10 minutos seguintes ao pedido, com autorização emitida antes dele.
 
 Os backups guardam os dados até expirarem, em cerca de três meses. Isso precisa ser informado ao aluno.
 
 ### 4.3 Revogação na Apple
 
-O backend guarda hoje só o identificador do usuário, sem token da Apple. Para revogar, a proposta é o app pedir um novo login da Apple na hora da exclusão e enviar o código de autorização, que o servidor troca por um token e revoga. Isso exige uma chave privada da Apple no servidor. `[PRECISA ESCLARECER: confirmar o procedimento na TN3194 da Apple antes de implementar]`
+O backend guarda hoje só o identificador do usuário, sem token da Apple. Para revogar, o app pede um novo login da Apple na confirmação e envia o código de autorização, que o servidor troca por um token e revoga. Isso exige uma chave privada da Apple no servidor, **que ainda não existe**: o código recebido é descartado.
+
+A [TN3194](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple) (lida em 27/12/2026) diz:
+
+- A revogação por programa usa o endpoint `/auth/revoke` e exige um token de renovação ou de acesso.
+- Sem token nem código, a conta é excluída do mesmo jeito, o aluno é orientado a [revogar o acesso à mão](https://support.apple.com/en-us/102571) e o app trata o aviso de credencial revogada, voltando ao estado sem login.
+- O fluxo que a nota recomenda é validar o código **no cadastro** e guardar o token de renovação.
+
+Consequências:
+
+- Enquanto não houver a chave, o app orienta **todo** aluno com login Apple a revogar o acesso à mão. A nota prevê esse caminho para quem não tem token nem código, então ele não deve ser o definitivo. `[PRECISA ESCLARECER: se a loja aceita a primeira publicação assim; a recomendação é configurar a chave antes]`
+- O app precisa observar `credentialRevokedNotification` e encerrar a sessão.
+- O código de autorização vale uma vez e por cinco minutos, segundo a descrição do campo repetida em [bibliotecas de terceiros](https://pkg.go.dev/github.com/perfect-panel/server/pkg/oauth/apple); não foi confirmado numa página da Apple. Hoje a troca é feita pelo Worker. Com a fila atrasada, o código vence e a revogação se perde com apenas um aviso no log. Ao configurar a chave, trocar o código **na própria API**, no pedido de exclusão, ou guardar o token no cadastro.
 
 ### 4.4 Exclusão pela web
 
@@ -137,7 +164,7 @@ A loja do Google pede uma página fora do app. Como não há e-mail guardado, a 
 | Logs | 14, 30 ou 90 dias | 30 dias |
 | Backups | Manter 3 mensais; reduzir | Manter, informando o prazo (**aprovado em 27/12/2026**) |
 
-A limpeza periódica ainda não existe e precisaria de um trabalho agendado. O papel de banco dos Workers hoje só apaga tokens de aviso: a exclusão e a limpeza exigem ampliar essa permissão de forma restrita.
+A limpeza periódica foi implementada no relay e aguarda o merge: outbox publicado há 7 dias, sessões encerradas há 30, `command_log` e eventos processados há 90. Os prazos de 30 e 90 dias precisam de aprovação.
 
 **Acesso e portabilidade:** o art. 18 da LGPD prevê que a pessoa consulte seus dados. Uma exportação (`RequestDataExport`) fica como proposta futura, se o jurídico pedir.
 
@@ -169,10 +196,10 @@ A limpeza periódica ainda não existe e precisaria de um trabalho agendado. O p
 | 5 | Conta em exclusão | Qualquer comando ou renovação | Recusado. |
 | 6 | Exclusão concluída | Consulta ao banco | Nenhuma linha do aluno fora do registro mínimo. |
 | 7 | Exclusão interrompida | Nova tentativa | Conclui sem erro. |
-| 8 | Correção em andamento | Conta excluída | O Worker termina sem gravar. |
+| 8 | Correção em andamento | Conta excluída | O Worker termina sem gravar o resultado; o custo da IA fica sem vínculo. |
 | 9 | Outro aluno | Exclusão | Dados dele intactos. |
 | 10 | Backup restaurado | Reaplicação | A conta excluída continua excluída. |
-| 11 | Falha ao revogar na Apple | Exclusão | Os dados são apagados e a revogação é tentada de novo. |
+| 11 | Falha temporária ao revogar na Apple | Exclusão | Os dados são apagados e a revogação é tentada de novo. Uma recusa definitiva é registrada no log e não se repete. |
 | 12 | Novo login depois da exclusão | Login | Conta nova, sem histórico. |
 | 13 | Redação na fila e consentimento revogado (proposta) | Worker | Nenhuma chamada à IA; `CONSENT_REVOKED`, cota devolvida, fotos apagadas. |
 | 14 | Revogação entre a transcrição e a correção (proposta) | Worker | A correção não é chamada; a transcrição é apagada; o envio conta no teto. |
