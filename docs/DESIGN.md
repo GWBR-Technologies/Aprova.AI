@@ -81,8 +81,8 @@ Variantes de `Typography` (tamanho/peso): `title` 28/700 (entrelinha 36), `secti
 Expo Router, com rotas protegidas pela sessão. `src/constants/routes.ts` lista cada rota e o teste confere que todo arquivo de `src/app` está registrado uma vez.
 
 - Deslogado: `login`.
-- Logado: cinco abas, na ordem Estudo, Simulados, Início, Redação e Perfil; telas empilhadas de redação (`redacao/nova`, `redacao/foto`, `redacao/[essayId]`) e de foco (métodos, Pomodoro, configuração, 52/17 e Flowtime).
-- Só em desenvolvimento (`__DEV__`): onboarding, cronograma, objetivo de nota, questão, resultado de simulado, fila e revisão de conteúdo, resultado de redação, conquistas, compartilhar, planos e os dois assistentes. Essas telas não têm backend nem conteúdo aprovado; no aplicativo publicado a rota não existe.
+- Logado: cinco abas, na ordem Estudo, Simulados, Início, Redação e Perfil; telas empilhadas de redação (`redacao/nova`, `redacao/foto`, `redacao/[essayId]`), de foco (métodos, Pomodoro, configuração, 52/17 e Flowtime) e de perfil de estudo (questionário, objetivo de nota e cronograma).
+- Só em desenvolvimento (`__DEV__`): questão, resultado de simulado, fila e revisão de conteúdo, resultado de redação, conquistas, compartilhar, planos e os dois assistentes. Essas telas não têm backend nem conteúdo aprovado; no aplicativo publicado a rota não existe.
 
 Nas telas que continuam em produção e não têm dados (Início, Estudo, Simulados, Redação e Perfil), aparece o estado vazio ou a entrada é escondida. Os valores de exemplo ficam em `src/mocks/` e só são desenhados em rotas de desenvolvimento ou quando a tela recebe `preview={__DEV__}`.
 
@@ -106,8 +106,11 @@ Os estados de um comando (`queued-locally`, `sending`, `received`, `processing`,
 | Login | E-mail e senha, “Esqueci minha senha” e “Criar conta gratuita” | Login com Google e Apple, sem senha (proposta P1) | Decidido pelo produto (02/11/2026): só Google e Apple. Cadastro e recuperação de senha não serão implementados, porque exigiriam um banco remoto de credenciais. Os termos de uso não são citados enquanto não existirem |
 | Redação, envio | Foto da folha manuscrita | `SubmitEssay` recebe `text` | Decidido pelo produto (02/11/2026): o aluno envia a foto; a IA transcreve, corrige e devolve o resultado. A captura local existe (`redacao/foto`); o envio depende do contrato de imagem. Até lá o app envia texto e o botão da foto fica desabilitado com o motivo |
 | Planos | “Redações ilimitadas” e preço | Cota de correções definida pelo servidor | O texto virou “Correção de redação por IA”. A tela e o preço de exemplo só aparecem em desenvolvimento, com a assinatura desabilitada |
-| Configurações | Nome, e-mail, notificações, lembrete, termos e ajuda | A API não guarda nome nem e-mail; o restante não tem destino | Omitidos. Aparecem plano, cota e sair da conta |
-| Métodos de foco | “Seu progresso e XP contam do mesmo jeito” | Sessões não são salvas e XP não existe | Frase removida; fora da prévia o app avisa que as sessões ainda não são salvas |
+| Configurações | Nome, e-mail, notificações, lembrete, termos e ajuda | A API não guarda nome nem e-mail; o restante não tem destino | Omitidos. Aparecem plano, cota, perfil de estudo e sair da conta |
+| Métodos de foco | “Seu progresso e XP contam do mesmo jeito” e “XP ganho hoje” | Sessões são salvas; XP não tem regra definida | Frase removida; os totais de hoje vêm do servidor, com a maior sessão no lugar do XP |
+| Questionário inicial | “Montar minha Home” e promessa de priorizar conteúdo | Não há regra de personalização | O botão é “Salvar respostas” e os textos de ajuda não prometem efeito. Abre por Configurações, não no primeiro acesso |
+| Cronograma | “Vamos te lembrar nesses horários” e “Adicionar” com bloco pronto | Lembretes não têm regra definida | Frase removida; “Adicionar” abre um formulário (nome, horário, duração, dias e vestibular), que o canvas não desenha |
+| Objetivo de nota | Estimativa atual e distância até o objetivo | Não há contrato de estimativa | Só em desenvolvimento. Sem objetivo salvo, o contador mostra “—” até o primeiro toque |
 | Todas as telas com números | Notas, XP, sequência, desempenho | Sem contrato nem regra pedagógica | Só em desenvolvimento, com dados de `src/mocks/` |
 
 ## 10. Biblioteca de componentes
