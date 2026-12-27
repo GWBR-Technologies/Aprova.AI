@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { makeLoginHandler } from '../../src/application/auth/login.handler.ts';
 import { makeRefreshHandler } from '../../src/application/auth/refresh.handler.ts';
 import { makeCompleteMockExamHandler } from '../../src/application/commands/complete-mock-exam.handler.ts';
+import { makeRegisterPushTokenHandler } from '../../src/application/commands/register-push-token.handler.ts';
 import { makeSubmitEssayHandler } from '../../src/application/commands/submit-essay.handler.ts';
 import type { AiPort } from '../../src/application/ports/ai.port.ts';
 import type { AccessTokenPort } from '../../src/application/ports/auth.port.ts';
@@ -25,6 +26,7 @@ import { drizzleUnitOfWork } from '../../src/infrastructure/persistence/unit-of-
 import { bullmqQueue } from '../../src/infrastructure/queue/bullmq.queue.adapter.ts';
 import { createProducerConnection, createWorkerConnection } from '../../src/infrastructure/queue/connections.ts';
 import { makeEssayCorrectionProcessor } from '../../src/workers/essay-correction/essay-correction.worker.ts';
+import { makeNotificationsProcessor } from '../../src/workers/notifications/notifications.worker.ts';
 import { makeProjectionsProcessor } from '../../src/workers/projections/projections.worker.ts';
 import { relayOnce } from '../../src/workers/relay/outbox-relay.ts';
 
@@ -124,7 +126,28 @@ describe.skipIf(!dbUrl || !redisUrl)('papéis de banco: API, relay e Workers com
       payload: { mockExamId },
     });
 
-    // Workers (aprova_worker): correção com IA falsa e projeções.
+    const token = `ExponentPushToken[${randomUUID()}]`;
+    await makeRegisterPushTokenHandler({ uow: apiUow, now })(userId, { commandId: randomUUID(), issuedAt: now().toISOString(), payload: { token } });
+
+    // Workers (aprova_worker): correção com IA falsa, projeções e avisos. O serviço de push falso
+    // responde que o aparelho saiu do ar, o que exige apagar o token com o papel do Worker.
+    const notified: string[] = [];
+    queue.port.consume(
+      'notifications',
+      makeNotificationsProcessor({
+        uow: workerUow,
+        push: {
+          send: async (tokens, notice) => {
+            notified.push(`${notice.type}:${notice.aggregateId}:${tokens.join()}`);
+            return tokens.map(() => 'invalid-token');
+          },
+        },
+        logger,
+        now,
+        newId: randomUUID,
+      }),
+      { concurrency: 1 },
+    );
     const fakeAi: AiPort = {
       correctEssay: async () => ({ raw: { resumo: 'ok' }, model: 'falso', usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 } }),
     };
@@ -153,7 +176,7 @@ describe.skipIf(!dbUrl || !redisUrl)('papéis de banco: API, relay e Workers com
     const deadline = Date.now() + 20_000;
     let essayStatus = 'missing';
     let mockExamFound = false;
-    while (Date.now() < deadline && (essayStatus !== 'completed' || !mockExamFound)) {
+    while (Date.now() < deadline && (essayStatus !== 'completed' || !mockExamFound || notified.length === 0)) {
       await relayOnce({ uow: apiUow, queue: queue.port, now });
       essayStatus = await getEssay(userId, essayId).then(
         (v) => v.status,
@@ -167,6 +190,8 @@ describe.skipIf(!dbUrl || !redisUrl)('papéis de banco: API, relay e Workers com
     }
     expect(essayStatus).toBe('completed');
     expect(mockExamFound).toBe(true);
+    expect(notified).toEqual([`EssayCorrected:${essayId}:${token}`]);
+    await expect.poll(() => apiUow.run((tx) => tx.pushTokens.listByUser(userId))).toEqual([]);
 
     // Exceção do §14: GetEntitlements lê o write store com o papel da API.
     const view = await makeGetEntitlementsHandler({ entitlements: entitlementRepository(apiDb), now, monthlyLimit: 4 })(userId);

@@ -1,7 +1,16 @@
+import type { OutboxMessage } from '../../application/messages.ts';
 import type { Logger } from '../../application/ports/logger.port.ts';
 import type { QueuePort } from '../../application/ports/queue.port.ts';
 import type { UnitOfWork } from '../../application/ports/unit-of-work.port.ts';
 import { ROUTES } from './routes.ts';
+
+/**
+ * jobId determinístico, para o BullMQ ignorar uma publicação repetida. Na dead-letter ele usa o
+ * eventId: a mesma redação pode falhar na correção e depois no aviso, e a segunda cópia seria
+ * descartada como repetida.
+ */
+const jobIdOf = (message: OutboxMessage) =>
+  `${message.type}_${message.aggregateId}_${message.type === 'MessageDeadLettered' ? message.eventId : message.correlationId}`;
 
 type RelayDeps = { uow: UnitOfWork; queue: QueuePort; now: () => Date };
 
@@ -20,7 +29,7 @@ export async function relayOnce(deps: RelayDeps): Promise<number> {
       claimedIds = rows.map((r) => r.id);
       for (const { message } of rows) {
         for (const queue of ROUTES[message.type]) {
-          await deps.queue.publish(queue, message, { jobId: `${message.type}_${message.aggregateId}_${message.correlationId}` });
+          await deps.queue.publish(queue, message, { jobId: jobIdOf(message) });
         }
       }
       await tx.outbox.markPublished(claimedIds, deps.now());
