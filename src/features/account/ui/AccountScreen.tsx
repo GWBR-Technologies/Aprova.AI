@@ -14,6 +14,7 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { Settings } from '@/components/icons';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { session } from '@/core/api/http';
+import { useEssayConsent } from '@/core/consent/essay-ai';
 import { registeredPushToken } from '@/core/events/push-registration';
 import { useSessionState } from '@/core/api/use-session';
 import { countPendingCommands, discardAllCommands } from '@/core/outbox/instance';
@@ -48,6 +49,23 @@ function StudyGroup({ userId, preview }: { userId: string; preview: boolean }) {
       <ListRow label="Objetivo de nota" value={goal == null ? undefined : `${goal} pontos`} onPress={() => router.push('/objetivo-nota')} />
       <ListRow label="Cronograma de estudo" onPress={() => router.push('/cronograma')} last={!preview} />
       {preview ? <ListRow label="Conquistas" onPress={() => router.push('/conquistas')} last /> : null}
+    </Group>
+  );
+}
+
+/** A linha mostra a situação que o servidor informou; sem resposta, fica sem valor. */
+function AccountGroup({ userId }: { userId: string }) {
+  const router = useRouter();
+  const consent = useEssayConsent(userId);
+
+  return (
+    <Group title="CONTA">
+      <ListRow
+        label="Uso de IA na redação"
+        value={consent.data ? (consent.data.granted ? 'Autorizado' : 'Não autorizado') : undefined}
+        onPress={() => router.push('/uso-de-ia')}
+      />
+      <ListRow label="Excluir minha conta" tone="danger" onPress={() => router.push('/excluir-conta')} last />
     </Group>
   );
 }
@@ -100,9 +118,7 @@ export function AccountScreen({ preview = false }: { preview?: boolean }) {
 
       {error ? <Banner tone="error" announce message={error} /> : null}
       <Button label="Sair da conta" variant="outline" loading={signingOut} onPress={() => void handleSignOut()} />
-      <Group title="CONTA">
-        <ListRow label="Excluir minha conta" tone="danger" onPress={() => router.push('/excluir-conta')} last />
-      </Group>
+      {state.status === 'signedIn' ? <AccountGroup userId={state.userId} /> : null}
       {/* Termos e política de privacidade dependem do texto do produto e do jurídico. */}
       <DeveloperCredit />
     </Screen>

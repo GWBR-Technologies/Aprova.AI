@@ -7,4 +7,3 @@ export const essayListKey = (userId: string) => [...essayListRootKey, userId] as
 
 export const essayThemeListKey = (exam: string) => ['essay-themes', exam] as const;
 export const essayThemeKey = (themeId: string) => ['essay-theme', themeId] as const;
-export const essayConsentKey = (userId: string) => ['essay-consent', userId] as const;

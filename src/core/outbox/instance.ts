@@ -39,6 +39,7 @@ export const getOutboxRow = outbox.get;
 export const getOutboxRowByResource = outbox.getByResourceId;
 export const listOutbox = outbox.list;
 export const countPendingCommands = outbox.countPending;
+export const holdCommands = outbox.hold;
 export const discardCommand = outbox.discard;
 export const discardAllCommands = outbox.discardAll;
 export const purgeReceivedCommands = outbox.purgeReceived;

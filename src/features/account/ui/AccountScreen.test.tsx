@@ -50,6 +50,11 @@ const profile: StudyProfileView = {
   asOf: '2026-10-31T12:00:00Z',
 };
 
+const consents = {
+  consents: [{ purpose: 'essay_ai', requiredVersion: 'provisorio-1', granted: true, recorded: null }],
+  asOf: '2026-10-31T12:00:00Z',
+};
+
 let client: QueryClient;
 
 async function renderAccount(preview = false, waitForPlan = true) {
@@ -70,7 +75,11 @@ beforeEach(() => {
   mockDiscardAll.mockClear();
   mockPush.mockClear();
   mockApiGet.mockReset();
-  mockApiGet.mockImplementation(async (path) => (path === '/v1/me/study-profile' ? profile : premium));
+  mockApiGet.mockImplementation(async (path) => {
+    if (path === '/v1/me/study-profile') return profile;
+    if (path === '/v1/me/consents') return consents;
+    return premium;
+  });
 });
 
 afterEach(() => {
@@ -118,6 +127,14 @@ describe('AccountScreen', () => {
     expect(screen.getByRole('button', { name: 'Cronograma de estudo' })).toBeOnTheScreen();
     expect(screen.queryByText('Conquistas')).not.toBeOnTheScreen();
     expect(screen.queryByText(/Ana Souza|750 pontos/)).not.toBeOnTheScreen();
+  });
+
+  it('mostra a autorização de IA e leva à tela de revogação', async () => {
+    await renderAccount();
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Uso de IA na redação, Autorizado' }));
+
+    expect(mockPush).toHaveBeenCalledWith('/uso-de-ia');
   });
 
   it('leva à exclusão da conta', async () => {

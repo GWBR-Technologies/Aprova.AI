@@ -344,6 +344,18 @@ export function createOutbox(config: OutboxConfig) {
       return row?.total ?? 0;
     },
 
+    /** Tira da fila, sem apagar o conteúdo, o que a rota ainda não enviou: fica `failed` com o código. */
+    async hold(userId: string, route: string, code: string) {
+      await init();
+      const rows = await db.getAllAsync<Pick<RawRow, 'command_id'>>(
+        "SELECT command_id FROM outbox WHERE user_id = ? AND route = ? AND state = 'queued-locally'",
+        [userId, route],
+      );
+      for (const row of rows) {
+        await setState(row.command_id, { state: 'failed', lastErrorCode: code }, 'queued-locally');
+      }
+    },
+
     async discard(commandId: string) {
       await init();
       await db.runAsync('DELETE FROM outbox WHERE command_id = ?', [commandId]);

@@ -36,12 +36,14 @@ jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
 jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedIn', userId: 'u1' }) }));
 jest.mock('@/core/api/http', () => ({ apiGet: (path: string) => mockApiGet(path) }));
 jest.mock('@/core/api/upload', () => ({ localFileSize: (uri: string) => mockFileSize(uri) }));
-jest.mock('@/core/outbox/commands', () => ({ pendingPayloads: async () => [] }));
+jest.mock('@/core/outbox/commands', () => ({
+  pendingPayloads: async () => [],
+  deliverCommand: (...args: unknown[]) => mockGrant(...args),
+}));
 jest.mock('@/core/outbox/instance', () => ({
   getOutboxRow: (id: string) => mockGetRow(id),
   discardCommand: async (id: string) => mockDiscard(id),
 }));
-jest.mock('../commands/record-consent.command', () => ({ grantEssayConsent: (...args: unknown[]) => mockGrant(...args) }));
 jest.mock('../commands/submit-essay.command', () => ({
   ...jest.requireActual('../commands/submit-essay.command'),
   submitEssay: (...args: unknown[]) => mockSubmit(...args),
@@ -187,7 +189,11 @@ describe('EssayPhotoScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Autorizar e continuar' }));
     await settle();
 
-    expect(mockGrant).toHaveBeenCalledWith('u1', 'provisorio-1');
+    expect(mockGrant).toHaveBeenCalledWith('u1', 'record-consent', {
+      purpose: 'essay_ai',
+      version: 'provisorio-1',
+      granted: true,
+    });
     expect(await screen.findByRole('button', { name: 'Tirar foto da redação' })).toBeOnTheScreen();
   });
 

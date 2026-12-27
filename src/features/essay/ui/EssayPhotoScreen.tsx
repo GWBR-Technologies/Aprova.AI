@@ -12,13 +12,11 @@ import { Camera, FileText } from '@/components/icons';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { localFileSize } from '@/core/api/upload';
 import { useSessionState } from '@/core/api/use-session';
+import { essayConsentKey, grantEssayConsent, useEssayConsent, type EssayConsent } from '@/core/consent/essay-ai';
 import { discardCommand, getOutboxRow } from '@/core/outbox/instance';
 
-import { grantEssayConsent } from '../commands/record-consent.command';
 import { readEssayDraft, submitEssay } from '../commands/submit-essay.command';
 import type { EssayQuotaModel } from '../queries/essay.mapper';
-import { essayConsentKey } from '../queries/query-keys';
-import { useEssayConsent, type EssayConsent } from '../queries/use-essay-consent.query';
 import { useEssayTheme } from '../queries/use-essay-themes.query';
 import { AccessGate, exhaustedMessage } from './AccessGate';
 import { CONSENT_TEXT_VERSION, EssayConsentScreen } from './EssayConsentScreen';
@@ -96,7 +94,7 @@ function WithConsent(props: InnerProps) {
     const delivery = await grantEssayConsent(userId, requiredVersion).catch(() => 'failed' as const);
     setAccepting(false);
     if (delivery === 'failed') setFailed(true);
-    else queryClient.setQueryData<EssayConsent>(essayConsentKey(userId), { requiredVersion, granted: true });
+    else queryClient.setQueryData<EssayConsent>(essayConsentKey(userId), { requiredVersion, granted: true, grantedAt: null });
   }
 
   return <EssayConsentScreen accepting={accepting} failed={failed} onAccept={() => void accept()} onDecline={onClose} />;

@@ -346,6 +346,27 @@ describe('createOutbox', () => {
     expect(stateOf(db, 'c1')?.next_attempt_at).toBe(now() + 2000);
   });
 
+  it('segura o que a rota ainda não enviou, sem apagar o conteúdo, e libera a fila', async () => {
+    const calls: string[] = [];
+    const { outbox, db, advance } = setup(async (route, command) => {
+      calls.push(command.commandId);
+      if (route === 'submit-essay') throw new ApiRequestError({ kind: 'http', status: 503 });
+      return accepted(command.commandId);
+    });
+    await outbox.enqueue({ userId: 'u1', route: 'submit-essay', command: envelope('e1') });
+    await outbox.flush('u1');
+
+    await outbox.hold('u1', 'submit-essay', 'CONSENT_REQUIRED');
+    advance(1);
+    await outbox.enqueue({ userId: 'u1', route: 'record-consent', command: envelope('a1') });
+    await outbox.flush('u1');
+
+    expect(calls).toEqual(['e1', 'a1']);
+    expect(stateOf(db, 'e1')).toMatchObject({ state: 'failed', last_error_code: 'CONSENT_REQUIRED' });
+    expect(stateOf(db, 'e1')?.body).not.toBeNull();
+    expect(stateOf(db, 'a1')).toMatchObject({ state: 'received' });
+  });
+
   it('não envia um comando descartado depois de a rodada tê-lo selecionado', async () => {
     let releaseFirst: (value: CommandAccepted) => void = () => undefined;
     const sent: string[] = [];
