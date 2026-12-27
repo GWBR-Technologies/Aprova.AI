@@ -2,8 +2,8 @@ import { failureCopy, stateMessage } from './essay-messages';
 
 describe('failureCopy', () => {
   it('informa o limite e a renovação da cota no fuso de Brasília', () => {
-    expect(failureCopy('ESSAY_QUOTA_EXCEEDED', 4, '2026-11-01T03:00:00Z')).toEqual({
-      message: 'Você usou as 4 correções deste mês. Renova em 01/11.',
+    expect(failureCopy('ESSAY_QUOTA_EXCEEDED', 5, '2026-11-01T03:00:00Z')).toEqual({
+      message: 'Você usou as 5 correções deste mês. Renova em 01/11.',
       recovery: 'wait',
     });
   });

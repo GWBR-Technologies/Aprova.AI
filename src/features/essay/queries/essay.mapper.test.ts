@@ -9,7 +9,7 @@ function entitlements(plan: 'FREE' | 'PREMIUM', used: number | null): Entitlemen
   return {
     plan,
     asOf,
-    essayQuota: used === null ? null : { limit: 4, used, resetsAt: '2026-11-01T03:00:00Z' },
+    essayQuota: used === null ? null : { limit: 5, used, resetsAt: '2026-11-01T03:00:00Z' },
   };
 }
 
@@ -19,12 +19,12 @@ describe('toEssayAccess', () => {
   });
 
   it.each([
-    [0, 4],
-    [3, 1],
-    [4, 0],
+    [0, 5],
+    [4, 1],
+    [5, 0],
   ])('Premium com %i usos tem %i restantes', (used, remaining) => {
     const access = toEssayAccess(entitlements('PREMIUM', used));
-    expect(access).toMatchObject({ kind: 'premium', quota: { limit: 4, used, remaining } });
+    expect(access).toMatchObject({ kind: 'premium', quota: { limit: 5, used, remaining } });
   });
 
   it('nunca mostra restante negativo se o servidor informar uso acima do limite', () => {

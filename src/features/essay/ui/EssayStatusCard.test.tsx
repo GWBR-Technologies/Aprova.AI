@@ -51,9 +51,9 @@ describe('EssayStatusCard', () => {
   it('cota esgotada informa quando renova e não oferece reenvio', async () => {
     await renderCard(
       { kind: 'failed', reason: 'ESSAY_QUOTA_EXCEEDED' },
-      { limit: 4, resetsAt: '2026-11-01T03:00:00Z' },
+      { limit: 5, resetsAt: '2026-11-01T03:00:00Z' },
     );
-    expect(screen.getByText('Você usou as 4 correções deste mês. Renova em 01/11.')).toBeOnTheScreen();
+    expect(screen.getByText('Você usou as 5 correções deste mês. Renova em 01/11.')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Editar e reenviar' })).not.toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Descartar' })).toBeOnTheScreen();
   });

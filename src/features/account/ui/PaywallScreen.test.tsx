@@ -15,4 +15,10 @@ describe('PaywallScreen', () => {
     expect(screen.getByText('A assinatura ainda não está disponível.')).toBeOnTheScreen();
     expect(screen.queryByText(/ilimitadas/i)).not.toBeOnTheScreen();
   });
+
+  it('informa o limite de correções do Premium', async () => {
+    await render(<PaywallScreen />);
+
+    expect(screen.getByText(/^5 correções por mês/)).toBeOnTheScreen();
+  });
 });

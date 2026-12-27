@@ -28,7 +28,7 @@ function entitlements(plan: 'FREE' | 'PREMIUM', used: number | null): Entitlemen
   return {
     plan,
     asOf: '2026-10-31T12:00:00Z',
-    essayQuota: used === null ? null : { limit: 4, used, resetsAt: '2026-11-01T03:00:00Z' },
+    essayQuota: used === null ? null : { limit: 5, used, resetsAt: '2026-11-01T03:00:00Z' },
   };
 }
 
@@ -65,8 +65,8 @@ describe('EssayComposerScreen', () => {
   });
 
   it.each([
-    [0, 'Restam 4 de 4 correções neste mês. Renova em 01/11.'],
-    [3, 'Restam 1 de 4 correções neste mês. Renova em 01/11.'],
+    [0, 'Restam 5 de 5 correções neste mês. Renova em 01/11.'],
+    [4, 'Restam 1 de 5 correções neste mês. Renova em 01/11.'],
   ])('Premium com %i usos mostra a cota restante do servidor', async (used, text) => {
     mockApiGet.mockResolvedValue(entitlements('PREMIUM', used));
     await renderComposer();
@@ -87,14 +87,14 @@ describe('EssayComposerScreen', () => {
   });
 
   it('com a cota esgotada mantém o editor para rascunho e desabilita o envio com o motivo', async () => {
-    mockApiGet.mockResolvedValue(entitlements('PREMIUM', 4));
+    mockApiGet.mockResolvedValue(entitlements('PREMIUM', 5));
     await renderComposer();
 
     const button = await screen.findByRole('button', { name: 'Enviar para correção' });
     await fireEvent.changeText(screen.getByLabelText('Texto da redação'), 'Rascunho');
 
     expect(button).toBeDisabled();
-    expect(screen.getAllByText('Você usou as 4 correções deste mês. Renova em 01/11.').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Você usou as 5 correções deste mês. Renova em 01/11.').length).toBeGreaterThan(0);
     expect(screen.getByLabelText('Texto da redação')).toBeOnTheScreen();
   });
 

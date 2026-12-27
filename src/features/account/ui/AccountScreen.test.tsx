@@ -34,7 +34,7 @@ jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
 const premium: EntitlementsView = {
   plan: 'PREMIUM',
   asOf: '2026-10-31T12:00:00Z',
-  essayQuota: { limit: 4, used: 1, resetsAt: '2026-11-01T03:00:00Z' },
+  essayQuota: { limit: 5, used: 1, resetsAt: '2026-11-01T03:00:00Z' },
 };
 const free: EntitlementsView = { plan: 'FREE', asOf: '2026-10-31T12:00:00Z', essayQuota: null };
 const profile: StudyProfileView = {
@@ -83,7 +83,7 @@ describe('AccountScreen', () => {
     await renderAccount();
 
     expect(screen.getByText('Plano Premium')).toBeOnTheScreen();
-    expect(screen.getByText(/1 de 4 usadas\. Renova em 01\/11/)).toBeOnTheScreen();
+    expect(screen.getByText(/1 de 5 usadas\. Renova em 01\/11/)).toBeOnTheScreen();
     expect(mockApiGet).toHaveBeenCalledWith('/v1/me/entitlements');
   });
 
