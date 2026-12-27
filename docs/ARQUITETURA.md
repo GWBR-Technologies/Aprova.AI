@@ -48,7 +48,7 @@ Este documento não implementa funcionalidades, não adiciona dependências e n�
 | D6 | A IA só é chamada por Workers, atrás de `AiPort`. | Isola timeout, custo, limite de taxa e troca de provedor ou de modelo. |
 | D7 | Repositório único: app Expo na raiz, `backend/` e `contracts/`, sem workspaces nesta fase. | Evita mover o Expo e reconfigurar Metro, `app.json` e `tsconfig` antes de existir código de backend com dependências próprias. |
 | D8 | O lado de leitura é eventualmente consistente; a interface mostra estados explícitos de recebido, em processamento, concluído e falha. | A projeção é assíncrona; o aluno nunca vê um estado ambíguo. |
-| D9 | A correção de redação por IA é exclusiva de usuários com plano `PREMIUM`, limitada a 4 correções por mês; a regra é verificada no comando `SubmitEssay` antes do `202`. | Regra de produto e controle do único custo que cresce por usuário (a IA). |
+| D9 | A correção de redação por IA é exclusiva de usuários com plano `PREMIUM`, limitada a 5 correções por mês (decidido em 27/12/2026); a regra é verificada no comando `SubmitEssay` antes do `202`. | Regra de produto e controle do único custo que cresce por usuário (a IA). |
 | D10 | Todo recurso de infraestrutura e de ferramenta deve ter opção gratuita; custo só entra com aprovação explícita, exceto a IA. | Regra do projeto; o custo recorrente fica restrito ao que o produto precisa. |
 | D11 | Hospedagem inicial na Oracle Cloud (Always Free) com Docker Compose; migração planejada para o Render (pago) quando a carga ou a operação exigirem. | Único caminho gratuito que atende aos requisitos do Redis do BullMQ (persistência AOF e `noeviction`). |
 | D12 | Lançamento em Android e iOS; as contas de desenvolvedor da Apple e do Google Play já existem e as licenças ficam fora do orçamento do projeto. | Decisão do responsável pelo produto. |
@@ -105,7 +105,7 @@ flowchart TB
 ### Elegibilidade e cota da correção de redação (D9)
 
 - Só usuários com plano `PREMIUM` ativo podem enviar redação para correção por IA. O handler de `SubmitEssay` consulta o plano por uma porta (`EntitlementPort`) e nunca confia em dado informado pelo app.
-- O limite é de 4 correções por usuário por mês corrido, contado no fuso `America/Sao_Paulo` (premissa a confirmar com o produto, §14). A reserva da cota e a gravação da redação acontecem na mesma transação do comando.
+- O limite é de 5 correções por usuário por mês corrido, contado no fuso `America/Sao_Paulo` (premissa a confirmar com o produto, §14). A reserva da cota e a gravação da redação acontecem na mesma transação do comando.
 - Sem plano Premium, o comando é rejeitado com `403` e o código `PREMIUM_REQUIRED`. Com a cota esgotada, a rejeição é `403` com `ESSAY_QUOTA_EXCEEDED`, `limit`, `used` e `resetsAt`. Nenhuma das duas consome cota nem cria job.
 - Uma correção que termina em `EssayCorrectionFailed` permanente devolve a cota reservada, na mesma transação que grava a falha. Reenviar o mesmo `commandId` não reserva cota de novo.
 - Como o usuário se torna Premium (assinatura e cobrança) está em aberto (§14); a arquitetura exige apenas que o plano seja consultável pela `EntitlementPort`.
@@ -124,7 +124,7 @@ Um comando ou uma consulta só existe depois de entrar nestas tabelas e ter o co
 | --- | --- | --- | --- | --- |
 | `AnswerQuestion` | `POST /v1/commands/answer-question` | Registra uma resposta. Os campos do payload seguem em aberto. | `QuestionAnswered` | Inicial |
 | `RecordRoutineProgress` | `POST /v1/commands/record-routine-progress` | Registra uma sessão de foco (`method`, `startedAt`, `focusSeconds`, `breakSeconds`, `completed`). | `RoutineProgressRecorded` | Inicial; payload aprovado em 27/12/2026 |
-| `SubmitEssay` | `POST /v1/commands/submit-essay` | Envia uma redação em texto, com a regra de Premium e cota. | `EssaySubmitted` | Inicial |
+| `SubmitEssay` | `POST /v1/commands/submit-essay` | Envia uma redação, com a regra de Premium e cota. O contrato atual leva texto; a redação passa a ser enviada só por foto (§14). | `EssaySubmitted` | Inicial |
 | `CompleteMockExam` | `POST /v1/commands/complete-mock-exam` | Conclui um simulado. Além de `mockExamId`, os campos seguem em aberto. | `MockExamCompleted` | Inicial |
 | `UpdateStudyProfile` | `POST /v1/commands/update-study-profile` | Atualização parcial do perfil de estudo e das configurações do Pomodoro. | `StudyProfileUpdated` | Aprovado em 27/12/2026 |
 | `SaveStudySchedule` | `POST /v1/commands/save-study-schedule` | Substitui o cronograma inteiro. | `StudyScheduleSaved` | Aprovado em 27/12/2026 |
@@ -258,6 +258,8 @@ A fila `notifications` foi aprovada em 27/12/2026. O Worker envia o aviso pelo p
 ## 8. Fluxos principais
 
 ### 8.1 Envio de redação
+
+O diagrama mostra o contrato atual, em texto. Com o envio só por foto (§14), entram antes do comando o envio das imagens e, no Worker, a transcrição; o fluxo está proposto em [`specs/redacao-por-foto.md`](specs/redacao-por-foto.md).
 
 ```mermaid
 sequenceDiagram
@@ -484,6 +486,7 @@ Segurança:
 | `docs/Claude.md` e `docs/CLAUDE.local.md` | Guia operacional e preferências locais. |
 | `docs/Codex.md` | Resumo para o Codex. |
 | `docs/DESIGN.md` e `docs/DesignIA_Regras.md` | Design, interface e checklist contra aparência genérica. |
+| `docs/specs/` | Especificações de temas ainda sem contrato. São propostas e só valem depois de aprovadas; o que for aprovado passa para este documento. |
 | `docs/IMPLEMENTACAO-FRONTEND.md`, `docs/IMPLEMENTACAO-BACKEND.md`, `docs/IMPLEMENTACAO-DEVOPS.md` e os PDFs correspondentes | Guias de implementação por equipe, derivados deste documento. |
 | `README.md` | Visão geral, comandos e árvore de arquivos. |
 | `.claude/` e `.agents/` | Regras, comandos, skills e agentes. |
@@ -511,14 +514,15 @@ Cada item abaixo exige decisão antes de qualquer implementação que dependa de
 | Biblioteca de validação em tempo de execução | Esquemas de validação e o impacto em D7. | Proposta: `zod` somente no backend, com `contracts/` só de tipos (o esquema do backend é verificado contra o tipo com `satisfies`), o que preserva D7. Decidido. |
 | Expo Router e biblioteca de dados do cliente | Onde fica a composição de `src/app/` (§10.4). | Aprovado (P5): Expo Router e TanStack Query, implementados. |
 | Contrato exato do GPT 6.1 - Terra | `AiPort`, limites de taxa e prompts. | Parcial: identificador, preços, limites de contexto e de saída e suporte a saída estruturada confirmados (§7). Em aberto: limite de taxa da conta e formato do resultado, que depende da rubrica. |
-| Rubrica de correção de redação e regras de simulado | Esquema do resultado da IA e dos eventos. | Em aberto (produto). |
+| Rubrica de correção de redação e regras de simulado | Esquema do resultado da IA e dos eventos. | Em aberto (produto). Propostas em [`specs/correcao-redacao.md`](specs/correcao-redacao.md) e [`specs/questoes-e-simulados.md`](specs/questoes-e-simulados.md). |
+| Origem dos temas de redação e das questões | Modelo de conteúdo, carga e revisão. | Decidido em 27/12/2026: provas anteriores, organizadas pelo modelo de vestibular que o aluno escolhe (Enem, Fuvest e outros). Em aberto: licença de uso, carga e revisão. |
 | Fonte do plano Premium (assinatura, cobrança, preço, período de teste) | Implementação real de `EntitlementPort` e custos de loja. | Em aberto; custos estimados nos guias. |
 | Janela da cota de redação (mês corrido ou 30 dias móveis) | Regra de `SubmitEssay` e texto da interface. | Premissa: mês corrido em `America/Sao_Paulo`; confirmar com o produto. |
 | Exceção: `GetEntitlements` lê o write store pela `EntitlementPort` | O plano e a cota precisam ser exatos; a alternativa são os eventos `PlanChanged` e `UserRegistered` mais uma projeção. | Decidido: a exceção foi aprovada. |
 | Comando `RegisterPushToken`, consulta `GetEssayList` e fila `notifications` | Push e histórico de redações. | Aprovados em 27/12/2026 e registrados nos §4 e §6. |
 | Perfil de estudo, cronograma e sessões de foco | Dados salvos por aluno. | Aprovados em 27/12/2026 (§4 e §5). As sessões de foco ficam em `write.focus_sessions`, que substitui `write.routine_progress`; a tabela antiga deixa de receber linhas e sua remoção fica para uma migração posterior. Lembretes, XP, sequência e conquistas seguem sem regra. |
 | LGPD: base legal, retenção e exclusão | Dados enviados à IA e guardados no servidor. | Em aberto. |
-| Redação enviada como imagem, com transcrição e correção pela IA | `SubmitEssay` (hoje `text`), armazenamento do arquivo, `AiPort` com visão, custo da IA, LGPD (a foto é dado pessoal) e o estado do app. | Decidido pelo produto em 02/11/2026; contrato, armazenamento e Worker ainda não definidos (Back-End e DevOps). O app já tem a captura local da foto. |
+| Redação enviada como imagem, com transcrição e correção pela IA | `SubmitEssay` (hoje `text`), armazenamento do arquivo, `AiPort` com visão, custo da IA, LGPD (a foto é dado pessoal) e o estado do app. | Decidido pelo produto em 02/11/2026. Em 27/12/2026 decidiu-se que a foto é a única forma de envio, sem redação digitada. Contrato, armazenamento e Worker ainda não definidos; proposta em [`specs/redacao-por-foto.md`](specs/redacao-por-foto.md). O app já tem a captura local da foto. |
 | Executor de testes e integração contínua | Seção 12. | Decidido para o backend: Vitest e scripts `lint` e `typecheck` em `backend/`. Aprovado no app (P7 e P8): `jest-expo`, Testing Library e ESLint, com scripts `lint`, `typecheck` e `test` na raiz. GitHub Actions aguarda aprovação. |
 
 ## 15. Guias de implementação
