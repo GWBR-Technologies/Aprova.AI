@@ -6,19 +6,19 @@ import type { EssayThemeView } from '@contracts/queries/get-essay-theme.query';
 import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
+import { blocksText, ContentBlocks, type BlockImages } from '@/components/ContentBlocks';
 import { ListenButton } from '@/components/ListenButton';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Camera } from '@/components/icons';
-import { Colors, Radius, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
+import { useContentAssets } from '@/core/content/assets';
 import { useReadAloud } from '@/hooks/use-read-aloud';
 
 import { useEssayTheme } from '../queries/use-essay-themes.query';
 import { themeOrigin } from './theme-origin';
 
 const header = <ScreenHeader title="Proposta de redação" />;
-
-const blockText = (block: ContentBlock) => (block.kind === 'text' ? block.text : `Imagem: ${block.description}`);
 
 export type EssayThemeScreenProps = { themeId: string; onPhotograph: () => void };
 
@@ -47,7 +47,11 @@ export function EssayThemeScreen({ themeId, onPhotograph }: EssayThemeScreenProp
 }
 
 function Proposal({ theme, onPhotograph }: { theme: EssayThemeView; onPhotograph: () => void }) {
-  const reading = useReadAloud([theme.title, ...theme.instructions.map(blockText), ...theme.supportTexts.map(blockText)].join('. '));
+  const reading = useReadAloud([theme.title, blocksText(theme.instructions), blocksText(theme.supportTexts)].join('. '));
+  const images = useContentAssets(
+    [...theme.instructions, ...theme.supportTexts].flatMap((block) => (block.kind === 'image' ? [block.assetId] : [])),
+    'cache',
+  );
   // O endereço vem do conteúdo publicado: só HTTPS é aberto.
   const canOpenSource = theme.sourceUrl.startsWith('https://');
 
@@ -66,8 +70,8 @@ function Proposal({ theme, onPhotograph }: { theme: EssayThemeView; onPhotograph
         <ListenButton speaking={reading.speaking} onPress={reading.toggle} label="a proposta" />
       </View>
 
-      <Blocks title="Instruções" blocks={theme.instructions} />
-      <Blocks title="Textos de apoio" blocks={theme.supportTexts} />
+      <Blocks title="Instruções" blocks={theme.instructions} images={images} />
+      <Blocks title="Textos de apoio" blocks={theme.supportTexts} images={images} />
 
       {theme.supportTextsOmitted ? (
         <Banner tone="info" message="Há textos de apoio que não podem ser exibidos aqui. Leia-os na prova oficial." />
@@ -85,23 +89,12 @@ function Proposal({ theme, onPhotograph }: { theme: EssayThemeView; onPhotograph
   );
 }
 
-function Blocks({ title, blocks }: { title: string; blocks: ContentBlock[] }) {
+function Blocks({ title, blocks, images }: { title: string; blocks: ContentBlock[]; images: BlockImages }) {
   if (blocks.length === 0) return null;
   return (
     <View style={styles.blocks}>
       <AppText variant="bodyStrong">{title}</AppText>
-      {blocks.map((block, index) =>
-        block.kind === 'text' ? (
-          <AppText key={index}>{block.text}</AppText>
-        ) : (
-          // Sem rota para baixar o arquivo da imagem, a descrição publicada é o que o aluno vê.
-          <View key={index} style={styles.image}>
-            <AppText variant="caption" tone="muted">
-              {blockText(block)}
-            </AppText>
-          </View>
-        ),
-      )}
+      <ContentBlocks blocks={blocks} images={images} />
     </View>
   );
 }
@@ -110,11 +103,4 @@ const styles = StyleSheet.create({
   title: { gap: Spacing.one },
   listen: { alignItems: 'flex-start' },
   blocks: { gap: Spacing.two },
-  image: {
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.surfaceRaised,
-    padding: Spacing.three,
-  },
 });
