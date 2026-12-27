@@ -8,14 +8,20 @@ import { makeAnswerQuestionHandler } from '../../src/application/commands/answer
 import { makeCompleteMockExamHandler } from '../../src/application/commands/complete-mock-exam.handler.ts';
 import { makeRecordRoutineProgressHandler } from '../../src/application/commands/record-routine-progress.handler.ts';
 import { makeRegisterPushTokenHandler } from '../../src/application/commands/register-push-token.handler.ts';
+import { makeSaveStudyScheduleHandler } from '../../src/application/commands/save-study-schedule.handler.ts';
 import { makeSubmitEssayHandler } from '../../src/application/commands/submit-essay.handler.ts';
+import { makeUpdateStudyProfileHandler } from '../../src/application/commands/update-study-profile.handler.ts';
 import { Unauthenticated } from '../../src/application/errors.ts';
 import { makeGetEssayHandler } from '../../src/application/queries/get-essay.handler.ts';
 import { makeGetEssayListHandler } from '../../src/application/queries/get-essay-list.handler.ts';
+import { makeGetFocusSummaryHandler } from '../../src/application/queries/get-focus-summary.handler.ts';
 import { makeGetMockExamHistoryHandler } from '../../src/application/queries/get-mock-exam-history.handler.ts';
 import { makeGetMockExamResultHandler } from '../../src/application/queries/get-mock-exam-result.handler.ts';
 import { makeGetPerformanceSummaryHandler } from '../../src/application/queries/get-performance-summary.handler.ts';
+import { makeGetStudyProfileHandler } from '../../src/application/queries/get-study-profile.handler.ts';
+import { makeGetStudyScheduleHandler } from '../../src/application/queries/get-study-schedule.handler.ts';
 import { quotaPeriod } from '../../src/domain/essay/quota-period.ts';
+import { localDay } from '../../src/domain/study/local-day.ts';
 import { memoryStore } from '../support/memory-store.ts';
 
 import type { ApiError } from '@contracts/api-error.ts';
@@ -30,6 +36,8 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore()): ApiDeps 
       answerQuestion: makeAnswerQuestionHandler(commandDeps),
       recordRoutineProgress: makeRecordRoutineProgressHandler(commandDeps),
       completeMockExam: makeCompleteMockExamHandler(commandDeps),
+      updateStudyProfile: makeUpdateStudyProfileHandler(commandDeps),
+      saveStudySchedule: makeSaveStudyScheduleHandler(commandDeps),
       submitEssay: makeSubmitEssayHandler({ ...commandDeps, monthlyLimit: 5 }),
       registerPushToken: makeRegisterPushTokenHandler(commandDeps),
     },
@@ -52,6 +60,9 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore()): ApiDeps 
       getPerformanceSummary: makeGetPerformanceSummaryHandler({ reads: store.reads }),
       getMockExamHistory: makeGetMockExamHistoryHandler({ reads: store.reads, now: () => new Date() }),
       getMockExamResult: makeGetMockExamResultHandler({ reads: store.reads }),
+      getStudyProfile: makeGetStudyProfileHandler({ reads: store.studyReads, now: () => new Date() }),
+      getStudySchedule: makeGetStudyScheduleHandler({ reads: store.studyReads, now: () => new Date() }),
+      getFocusSummary: makeGetFocusSummaryHandler({ reads: store.studyReads, now: () => new Date(), dayOf: localDay }),
     },
     ...overrides,
   };
@@ -75,7 +86,10 @@ describe('autenticação', () => {
     const missing = await app.inject({ url: '/v1/me/entitlements' });
     const invalid = await app.inject({ url: '/v1/me/entitlements', headers: { authorization: 'Bearer forjado' } });
 
-    for (const res of [missing, invalid]) {
+    const study = await Promise.all(['profile', 'schedule'].map((name) => app.inject({ url: `/v1/me/study-${name}` })));
+    const focus = await app.inject({ url: '/v1/me/focus-summary' });
+
+    for (const res of [missing, invalid, ...study, focus]) {
       const body = res.json<ApiError>();
       expect(res.statusCode).toBe(401);
       expect(body.code).toBe('UNAUTHENTICATED');
