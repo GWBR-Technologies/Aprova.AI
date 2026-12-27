@@ -4,7 +4,8 @@
 #
 # Nomes de métrica e rótulos confirmados pelo Back-End (guia do Back-End, §15.2): http_request_duration_seconds
 # (method, route, status), ai_requests_total{outcome=success|rejected|failed}, queue_jobs{queue,state},
-# queue_oldest_waiting_age_seconds{queue}, dead_letter_total, ai_cost_month_to_date_usd e ai_monthly_budget_usd.
+# queue_oldest_waiting_age_seconds{queue}, dead_letter_total, ai_cost_month_to_date_usd, ai_monthly_budget_usd e
+# push_notifications_total{outcome=sent|invalid_token|retry|rejected|failed}.
 # Todas as séries do app levam o rótulo service (api, worker ou relay).
 #
 # Fora deste arquivo, por dependerem de configuração externa:
@@ -75,6 +76,27 @@ groups:
         annotations:
           summary: Job mais antigo da fila projections espera há mais de 2 minutos
           runbook: R9
+
+      - alert: AvisosDePushAtrasados
+        expr: queue_oldest_waiting_age_seconds{queue="notifications"} > 600
+        for: 5m
+        labels: { severity: medium }
+        annotations:
+          summary: Aviso por push esperando há mais de 10 minutos na fila notifications
+          runbook: R12
+
+      # invalid_token (aparelho que desinstalou o app) é normal e não conta. O piso de 10 avisos evita
+      # alerta por uma única falha quando há pouco movimento.
+      - alert: AvisosDePushFalhando
+        expr: |
+          sum(rate(push_notifications_total{outcome=~"failed|rejected"}[15m]))
+            / sum(rate(push_notifications_total[15m])) > 0.2
+          and sum(increase(push_notifications_total[15m])) > 10
+        for: 15m
+        labels: { severity: medium }
+        annotations:
+          summary: Mais de 20% dos avisos por push falharam ou foram recusados nos últimos 15 minutos
+          runbook: R12
 
       - alert: CustoDaIAEm80PorCento
         expr: ai_cost_month_to_date_usd / ai_monthly_budget_usd > 0.8

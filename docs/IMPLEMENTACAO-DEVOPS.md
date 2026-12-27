@@ -619,7 +619,7 @@ api.<seu-domínio> {
 | --- | --- | --- |
 | Senhas do PostgreSQL, do Redis e do papel de monitoramento | `/opt/aprova/secrets/postgres_password`, `redis_password` e `postgres_monitor_password` (modo 644, dentro do diretório modo 700: os contêineres leem com usuário não root) | Compose (secrets) |
 | `common.env` (`REDIS_URL`, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `SENTRY_DSN`, limites e demais variáveis não sensíveis) | `/opt/aprova/secrets/common.env` (modo 600) | Todos os serviços |
-| `api.env`, `worker.env`, `relay.env`, `migrate.env` (cada um com a sua `DATABASE_URL` de papel restrito; `OPENAI_API_KEY` só em `worker.env`) | `/opt/aprova/secrets/` (modo 600) | O serviço correspondente |
+| `api.env`, `worker.env`, `relay.env`, `migrate.env` (cada um com a sua `DATABASE_URL` de papel restrito; `OPENAI_API_KEY` e o opcional `EXPO_ACCESS_TOKEN` só em `worker.env`) | `/opt/aprova/secrets/` (modo 600) | O serviço correspondente |
 | Chave privada de backup (`age`) | Fora da VM, com a equipe | Restauração |
 | Token do EAS (`EXPO_TOKEN`), se o CI móvel for usado | Segredos do GitHub | Fluxo de build |
 | Credenciais de loja (chave da App Store Connect, conta de serviço do Google Play) | Gerenciadas pelo EAS | `eas submit` |
@@ -873,6 +873,8 @@ API (taxa, erros por rota e latência), filas (profundidade, idade do job mais a
 | Outbox parado | Linha pendente mais antiga com mais de 2 minutos | Alta |
 | Correção de redação atrasada | Job mais antigo da fila `essay-correction` com mais de 10 minutos | Média |
 | Projeção atrasada | Job mais antigo da fila `projections` com mais de 2 minutos | Média |
+| Avisos por push atrasados | Job mais antigo da fila `notifications` com mais de 10 minutos | Média |
+| Avisos por push falhando | Mais de 20% de avisos com falha ou recusa em 15 minutos, com mais de 10 avisos | Média |
 | Falha da IA | Mais de 20% de falhas em 10 minutos | Alta |
 | Custo da IA | 80% do orçamento mensal (`AI_MONTHLY_BUDGET_USD`) ou gasto diário acima do esperado | Média |
 | Redis cheio | Memória acima de 70% de `maxmemory` | Alta (com `noeviction`, escritas passam a falhar) |
@@ -1006,6 +1008,8 @@ Cada runbook começa por confirmar o alerta e termina por registrar a causa e a 
 **R10. Segredo vazado.** Revogar e trocar imediatamente (chave da IA, `JWT_SECRET`, senhas, token do EAS); reiniciar os serviços; revisar logs de acesso; se dados de alunos foram expostos, acionar o responsável pela LGPD (decisão em aberto no §14 da arquitetura). Se o segredo entrou no repositório público, trocá-lo mesmo que o commit seja apagado: o histórico é copiável.
 
 **R11. Fila de redação parada.** Ver o Worker (`docker compose logs worker`), a conexão com o Redis e o limite de taxa da IA; reiniciar o Worker (o `worker.close()` evita jobs travados); conferir o outbox.
+
+**R12. Avisos por push falhando ou atrasados.** Ver o log do Worker e a página de status do Expo; conferir a saída da VM para `exp.host:443` e, se a segurança reforçada de push estiver ligada, o `EXPO_ACCESS_TOKEN`. Depois de cerca de 2 minutos e meio de tentativas, o aviso vai para a `dead-letter` (R4). Nada se perde para o aluno: o resultado continua disponível pela consulta do app. `invalid_token` é normal (aparelho sem o app) e o Worker apaga o registro sozinho.
 
 ## 19. Ordem de implementação e critérios de aceite
 
