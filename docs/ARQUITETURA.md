@@ -109,6 +109,7 @@ flowchart TB
 - Sem consentimento vigente para a correção por IA (aprovado em 27/12/2026), o envio das fotos e o `SubmitEssay` são rejeitados com `403` e `CONSENT_REQUIRED`.
 - Sem plano Premium, o comando é rejeitado com `403` e o código `PREMIUM_REQUIRED`. Com a cota esgotada, a rejeição é `403` com `ESSAY_QUOTA_EXCEEDED`, `limit`, `used` e `resetsAt`. Nenhuma das duas consome cota nem cria job.
 - Uma correção que termina em `EssayCorrectionFailed` permanente devolve a cota reservada, na mesma transação que grava a falha. Reenviar o mesmo `commandId` não reserva cota de novo.
+- A cota também volta quando o texto tem até 7 linhas, que é nota zero no Enem. No máximo 10 envios por mês podem terminar sem consumir a cota; acima disso, o envio é recusado com `429` e `RATE_LIMITED` (aprovado em 27/12/2026).
 - Como o usuário se torna Premium (assinatura e cobrança) está em aberto (§14); a arquitetura exige apenas que o plano seja consultável pela `EntitlementPort`.
 
 ### Lado de leitura
@@ -530,8 +531,8 @@ Cada item abaixo exige decisão antes de qualquer implementação que dependa de
 | Persistência local do app (outbox) | Dependência nova no app. | Aprovado (P5): `expo-sqlite`, implementado em `src/core/outbox`. |
 | Biblioteca de validação em tempo de execução | Esquemas de validação e o impacto em D7. | Proposta: `zod` somente no backend, com `contracts/` só de tipos (o esquema do backend é verificado contra o tipo com `satisfies`), o que preserva D7. Decidido. |
 | Expo Router e biblioteca de dados do cliente | Onde fica a composição de `src/app/` (§10.4). | Aprovado (P5): Expo Router e TanStack Query, implementados. |
-| Contrato exato do GPT 6.1 - Terra | `AiPort`, limites de taxa e prompts. | Parcial: identificador, preços, limites de contexto e de saída e suporte a saída estruturada confirmados (§7). Em aberto: limite de taxa da conta e formato do resultado, que depende da rubrica. |
-| Rubrica de correção de redação e regras de simulado | Esquema do resultado da IA e dos eventos. | Em aberto (produto). A rubrica tem proposta em [`specs/correcao-redacao.md`](specs/correcao-redacao.md). Do simulado, está decidido mostrar acertos; faltam as regras de questão anulada. |
+| Contrato exato do GPT 6.1 - Terra | `AiPort`, limites de taxa e prompts. | Parcial: identificador, preços, limites de contexto e de saída e suporte a saída estruturada confirmados (§7). Em aberto: limite de taxa da conta. O formato do resultado está em [`specs/correcao-redacao.md`](specs/correcao-redacao.md), §6. |
+| Rubrica de correção de redação e regras de simulado | Esquema do resultado da IA e dos eventos. | Rubrica do Enem aprovada em 27/12/2026 ([`specs/correcao-redacao.md`](specs/correcao-redacao.md)); em aberto a Fuvest e a validação da amostra. Do simulado, está decidido mostrar acertos; faltam as regras de questão anulada. |
 | Origem dos temas de redação e das questões | Modelo de conteúdo, carga e revisão. | Decidido em 27/12/2026: provas anteriores por vestibular, começando pelo Enem; só se publica o que tiver uso liberado; o simulado mostra acertos, sem nota estimada; carga e revisão por duas pessoas ([`specs/questoes-e-simulados.md`](specs/questoes-e-simulados.md), §7). Em aberto: parecer sobre o Enem, autorizações da Fuvest e da Comvest e os contratos propostos no §4. |
 | Fonte do plano Premium (assinatura, cobrança, preço, período de teste) | Implementação real de `EntitlementPort` e custos de loja. | Em aberto; custos estimados nos guias. |
 | Janela da cota de redação (mês corrido ou 30 dias móveis) | Regra de `SubmitEssay` e texto da interface. | Premissa: mês corrido em `America/Sao_Paulo`; confirmar com o produto. |

@@ -7,7 +7,7 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | Especificação | Tema | Estado |
 | --- | --- | --- |
 | [Redação por foto](redacao-por-foto.md) | Envio, limites, cota, transcrição e retenção | Proposta |
-| [Correção de redação](correcao-redacao.md) | Rubrica, resultado, validação e custo | Proposta; critérios e notas não aprovados |
+| [Correção de redação](correcao-redacao.md) | Rubrica, resultado, validação e custo | Aprovada para o Enem; Fuvest e validação da amostra em aberto |
 | [Questões e simulados](questoes-e-simulados.md) | Acervo, licença, carga, gabarito e nota | Acervo e decisões aprovados; contratos propostos |
 | [Privacidade e exclusão de conta](privacidade-e-exclusao-de-conta.md) | Inventário, consentimento, exclusão e retenção | Consentimento e exclusão aprovados; o resto depende do produto e de parecer jurídico |
 
@@ -23,12 +23,14 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | Só se publica conteúdo com uso liberado; o simulado mostra acertos. | 27/12/2026 |
 | O aluno autoriza o uso da IA antes da primeira foto. | 27/12/2026 |
 | Excluir a conta apaga os dados do aluno; os backups expiram em cerca de três meses. | 27/12/2026 |
+| A correção começa pelo Enem: cinco competências de 0 a 200, total de 0 a 1000. | 27/12/2026 |
+| Texto de até 7 linhas não gasta a cota; no máximo 10 envios com falha por mês. | 27/12/2026 |
 
 ## Pendências
 
 | Pendência | Quem decide | Onde | O que trava |
 | --- | --- | --- | --- |
-| Critérios e notas da correção | Produto | [Correção](correcao-redacao.md) §13 | Correção real e tela de resultado |
+| Validação da amostra e rubrica da Fuvest | Produto | [Correção](correcao-redacao.md) §13 | Liberação da correção real e temas da Fuvest |
 | Prazo de retenção das fotos | Produto e jurídico | [Foto](redacao-por-foto.md) §6 | Envio de fotos em produção |
 | Cota quando a foto é ilegível, limites e dependências do envio | Produto | [Foto](redacao-por-foto.md) §6 | Envio de fotos |
 | Parecer sobre o Enem e autorizações da Fuvest e da Comvest | Jurídico e bancas | [Questões](questoes-e-simulados.md) §3 | Primeira carga de conteúdo |

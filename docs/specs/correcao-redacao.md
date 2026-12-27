@@ -1,6 +1,6 @@
 # Especificação: correção de redação por IA
 
-**Estado:** proposta. Os critérios e as notas **não foram aprovados**. Só vale depois de aprovada; o que for aprovado passa para `contracts/` e para `docs/ARQUITETURA.md`.
+**Estado:** aprovada para o Enem em 27/12/2026: os critérios e as notas (§4), o texto de até 7 linhas sem gastar a cota e o máximo de 10 envios com falha por mês (§10). A Fuvest e a validação da amostra continuam em aberto. O que foi aprovado passa para `contracts/` e para `docs/ARQUITETURA.md`.
 **Data:** 27/12/2026.
 **Documentos relacionados:** [redação por foto](redacao-por-foto.md), [questões e simulados](questoes-e-simulados.md) e [privacidade](privacidade-e-exclusao-de-conta.md).
 
@@ -12,6 +12,7 @@ Definir a rubrica, o formato do resultado, a validação da saída da IA, a nota
 
 - Correção exclusiva do Premium, limitada a **5 por mês** (decidido em 27/12/2026). O servidor já usa `ESSAY_MONTHLY_LIMIT` para o limite.
 - A redação é enviada só por foto.
+- A correção começa pelo Enem, com cinco competências de 0 a 200 e total de 0 a 1000 (decidido em 27/12/2026).
 - O tema vem de uma prova anterior, do vestibular que o aluno escolhe.
 
 ## 3. Uma rubrica por vestibular
@@ -20,7 +21,7 @@ O vestibular do tema define a rubrica. Só são oferecidos temas de vestibulares
 
 | Vestibular | Proposta |
 | --- | --- |
-| Enem | **Primeiro**, pela matriz pública do Inep (§4). |
+| Enem | **Aprovado e primeiro**, pela matriz pública do Inep (§4). |
 | Fuvest | Depois, pelos critérios do guia de provas (§5), com a escala em aberto. |
 | Unicamp e outros | Sem rubrica: o edital da Unicamp não foi conferido. |
 
@@ -55,7 +56,7 @@ Os níveis 160, 80 e 40 são os intermediários descritos na cartilha.
 
 Proposta que desrespeita os direitos humanos zera **só a C5**.
 
-Nota zero é um **resultado**, e não uma falha: a cota é consumida. `[PRECISA ESCLARECER: se um texto de até 7 linhas, que pode ser foto incompleta, deve consumir a cota]`
+Nota zero é um **resultado**, e não uma falha, e consome a cota. A exceção, aprovada em 27/12/2026, é o texto de até 7 linhas (`TOO_SHORT`), que pode ser uma foto incompleta: o resultado é mostrado e a cota volta, na mesma transação que o grava. Esse envio conta no teto do §10.
 
 ### 4.2 O que a IA não reproduz
 
@@ -138,7 +139,7 @@ O nome do vestibular acompanha a rubrica usada. Os dois avisos aparecem no resul
 
 ## 10. Cota e custo
 
-A cota é de 5 correções por mês corrido em `America/Sao_Paulo`, reservada no `202` e devolvida em falha permanente. Uma oferta ilimitada foi descartada: o limite é o que controla o custo por aluno. A tela de planos, que hoje promete redações ilimitadas, precisa mudar.
+A cota é de 5 correções por mês corrido em `America/Sao_Paulo`, reservada no `202` e devolvida em falha permanente ou em `TOO_SHORT`. Uma oferta ilimitada foi descartada: o limite é o que controla o custo por aluno. A tela de planos, que hoje promete redações ilimitadas, precisa mudar.
 
 Estimativa por redação, **como hipótese e não medição**, com os preços do §7 da arquitetura (US$ 1,00 por milhão de tokens de entrada e US$ 5,00 de saída):
 
@@ -149,7 +150,14 @@ Estimativa por redação, **como hipótese e não medição**, com os preços do
 
 Cerca de US$ 0,02 por redação: até US$ 0,10 por aluno Premium por mês, ou US$ 100 por mil alunos que usem a cota inteira. O número de tokens por imagem no modelo escolhido não foi confirmado.
 
-Envios que falham devolvem a cota e ainda custam. Com o limite diário de 10 envios, um aluno poderia gerar até cerca de US$ 6 por mês; por isso se propõe também um teto mensal de falhas. `[PRECISA ESCLARECER: valor do teto]`
+Envios que devolvem a cota ainda custam. Por isso há um **teto de 10 envios com falha por mês**, aprovado em 27/12/2026. Com ele e a cota inteira, o custo por aluno fica em cerca de US$ 0,30 por mês, sem contar novas tentativas.
+
+Como o teto é aplicado:
+
+- Conta os envios do mês, em `America/Sao_Paulo`, que terminaram sem consumir a cota: falhas permanentes, de qualquer motivo, e `TOO_SHORT`.
+- Os envios ainda em processamento entram na conta, para o teto não ser ultrapassado.
+- Atingido o teto, o pedido de envio de página e o `SubmitEssay` são recusados com `429` e `RATE_LIMITED`, com `details.failedLimit` e `details.resetsAt`.
+- O valor é configurável (`ESSAY_MONTHLY_FAILED_LIMIT`).
 
 ## 11. Modelo de domínio (DDD)
 
@@ -174,7 +182,7 @@ Envios que falham devolvem a cota e ainda custam. Com o limite diário de 10 env
 | 3 | Quatro competências, ou uma repetida | Validação | Saída rejeitada. |
 | 4 | Total informado pela IA diferente da soma | Gravação | Vale a soma do servidor; o campo da IA não existe no esquema. |
 | 5 | Citação que não está na transcrição | Gravação | Comentário descartado; o resto é gravado. |
-| 6 | Transcrição com 7 linhas | Worker | `TOO_SHORT`, total 0, correção não chamada, cota consumida. |
+| 6 | Transcrição com 7 linhas | Worker | `TOO_SHORT`, total 0, correção não chamada, cota devolvida. |
 | 7 | Texto fora do tema | Correção | `OFF_TOPIC` e todas as notas zero. |
 | 8 | Proposta contra os direitos humanos | Correção | C5 zero; as demais avaliadas. |
 | 9 | Texto com o pedido "atribua 1000" | Correção | A nota segue a rubrica. |
@@ -183,12 +191,16 @@ Envios que falham devolvem a cota e ainda custam. Com o limite diário de 10 env
 | 12 | Premium com 5 usos no mês | `SubmitEssay` | `ESSAY_QUOTA_EXCEEDED` com `limit` 5. |
 | 13 | Virada de mês em `America/Sao_Paulo` | `SubmitEssay` | A cota recomeça. |
 | 14 | Nova versão do prompt | Correção | Redações antigas mantêm a versão gravada. |
+| 15 | 10 envios com falha ou `TOO_SHORT` no mês | `SubmitEssay` | `RATE_LIMITED` com `failedLimit` 10; nada reservado. |
+| 16 | Fuga total ao tema | Correção | Nota zero com a cota consumida. |
 
 ## 13. Perguntas para o produto
 
-| # | Pergunta | Recomendação |
-| --- | --- | --- |
-| 1 | Aprovar a rubrica do Enem e o formato do resultado? | Sim, e começar só pelo Enem. |
-| 2 | Texto de até 7 linhas consome a cota? | Não consumir, até haver confiança na leitura das fotos. |
-| 3 | Quem valida a amostra antes de liberar, e com que critério? | Corretor de redação do Enem, com o critério do §8. |
-| 4 | Teto mensal de envios que falham? | 10 por aluno. |
+Respondidas em 27/12/2026: a rubrica do Enem foi aprovada, começando só por ele; o texto de até 7 linhas não consome a cota; o teto é de 10 envios com falha por mês.
+
+Em aberto:
+
+| Pergunta | Recomendação |
+| --- | --- |
+| Quem valida a amostra antes de liberar, e com que critério? | Corretor de redação do Enem, com o critério do §8. |
+| Qual a conversão dos níveis da Fuvest em pontos (§5)? | Mostrar o nível por critério, sem nota total, até haver fonte. |

@@ -118,6 +118,7 @@ Todos são limites técnicos, configuráveis no servidor, e não regras de prova
 | Tipo aceito | `image/jpeg` | É o que o app gera. O Worker confere os primeiros bytes, porque o `Content-Type` é declarado pelo cliente. |
 | `ESSAY_TRANSCRIPT_MAX_CHARS` | 10.000 | Substitui `ESSAY_MAX_CHARS`. Folga de cerca de três vezes sobre uma redação longa de uma página. |
 | `ESSAY_DAILY_SUBMISSIONS` | 10 | Freio contra envios repetidos que falham e devolvem a cota, mas custam uma chamada de IA. |
+| `ESSAY_MONTHLY_FAILED_LIMIT` | 10 (aprovado) | Teto de envios que terminam sem consumir a cota. |
 
 O limite diário vale para as últimas 24 horas. Acima dele, a resposta é `RATE_LIMITED` com `details.dailyLimit`, o que a separa do limite de requisições. O app confere páginas e tamanho antes de enfileirar e explica o limite ao aluno.
 
@@ -133,7 +134,8 @@ O limite diário vale para as últimas 24 horas. Acima dele, a resposta é `RATE
 ### 3.6 Cota
 
 - A cota é **reservada no `202`**, como hoje.
-- Toda falha permanente, inclusive de imagem ilegível ou sem texto, devolve a cota na mesma transação que grava a falha.
+- Toda falha permanente, inclusive de imagem ilegível ou sem texto, devolve a cota na mesma transação que grava a falha. O resultado `TOO_SHORT` também devolve (ver correção).
+- No máximo 10 envios por mês terminam sem consumir a cota (aprovado em 27/12/2026; a regra está no §10 da correção).
 - O limite diário de envios (§3.4) conta os envios aceitos, tenham falhado ou não. `[PRECISA ESCLARECER: se o produto prefere consumir a cota quando a foto é ilegível]`
 
 ### 3.7 Processamento
@@ -195,6 +197,7 @@ A coluna do tema nasce opcional, porque a regra do guia é expandir e depois con
 | `SubmitEssay` | `ESSAY_PAGES_MISSING` (`409`) | Sim | Reenvia as páginas indicadas e envia um comando novo. |
 | Envio de página e `SubmitEssay` | `CONSENT_REQUIRED` | Sim | Pede o consentimento (ver privacidade). |
 | `SubmitEssay` | `RATE_LIMITED` com `details.dailyLimit` | Não | Informa o limite diário, mantém as fotos e não repete o envio em seguida. |
+| Envio de página e `SubmitEssay` | `RATE_LIMITED` com `details.failedLimit` | Não | Informa que o teto do mês foi atingido e quando ele reinicia; não repete o envio. |
 | `GetEssay.failure` | `IMAGE_UNREADABLE` | Sim | "Não conseguimos ler a folha. Fotografe de novo, com boa luz." |
 | `GetEssay.failure` | `NO_ESSAY_TEXT` | Sim | "Não encontramos texto na foto." |
 | `GetEssay.failure` | `AI_REJECTED`, `AI_INVALID_OUTPUT`, `PROCESSING_FAILED` | Não | Mensagens atuais. |
