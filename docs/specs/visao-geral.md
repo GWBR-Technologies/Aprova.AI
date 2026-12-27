@@ -1,0 +1,65 @@
+# Especificações: visão geral
+
+As especificações desta pasta detalham temas que ainda não têm contrato. Elas **não substituem** `docs/ARQUITETURA.md`: o que for aprovado passa para lá e para `contracts/`. Atualizado em 27/12/2026.
+
+## Índice
+
+| Especificação | Tema | Estado |
+| --- | --- | --- |
+| [Redação por foto](redacao-por-foto.md) | Envio, limites, cota, transcrição e retenção | Proposta |
+| [Correção de redação](correcao-redacao.md) | Rubrica, resultado, validação e custo | Proposta; critérios e notas não aprovados |
+| [Questões e simulados](questoes-e-simulados.md) | Acervo, licença, carga, gabarito e nota | Acervo e decisões aprovados; contratos propostos |
+| [Privacidade e exclusão de conta](privacidade-e-exclusao-de-conta.md) | Inventário, consentimento, exclusão e retenção | Proposta; depende de parecer jurídico |
+
+## O que já está decidido
+
+| Decisão | Data |
+| --- | --- |
+| Login só com Google e Apple. | 02/11/2026 |
+| Redação por foto, com transcrição e correção pela IA. | 02/11/2026 |
+| A foto é a única forma de envio da redação. | 27/12/2026 |
+| Correção exclusiva do Premium, 5 por mês. | 27/12/2026 |
+| Temas e questões de provas anteriores, começando pelo Enem. | 27/12/2026 |
+| Só se publica conteúdo com uso liberado; o simulado mostra acertos. | 27/12/2026 |
+
+## Pendências
+
+| Pendência | Quem decide | Onde | O que trava |
+| --- | --- | --- | --- |
+| Critérios e notas da correção | Produto | [Correção](correcao-redacao.md) §13 | Correção real e tela de resultado |
+| Prazo de retenção das fotos | Produto e jurídico | [Foto](redacao-por-foto.md) §6 | Envio de fotos em produção |
+| Cota quando a foto é ilegível, limites e dependências do envio | Produto | [Foto](redacao-por-foto.md) §6 | Envio de fotos |
+| Parecer sobre o Enem e autorizações da Fuvest e da Comvest | Jurídico e bancas | [Questões](questoes-e-simulados.md) §3 | Primeira carga de conteúdo |
+| Consentimento, exclusão de conta, idade mínima e transferência internacional | Produto e jurídico | [Privacidade](privacidade-e-exclusao-de-conta.md) §8 | Publicação nas lojas |
+| Assinatura, preço e ativação do Premium | Produto | Fora destas especificações | Venda do Premium |
+| Fila de revisão, indicadores de desempenho, sequência e XP | Produto | Fora destas especificações | As telas correspondentes |
+
+## Ordem sugerida
+
+1. Consentimento e retenção das fotos, porque travam o envio.
+2. Envio por foto e rubrica do Enem, para fechar a primeira redação corrigida.
+3. Licença, carga e simulados.
+4. Exclusão de conta, antes de qualquer publicação nas lojas.
+
+## Glossário comum
+
+| Termo | Significado | No código |
+| --- | --- | --- |
+| Aluno | Pessoa que usa o app. | `userId` |
+| Vestibular | Enem, Fuvest, Unicamp ou outro. | `ExamId` |
+| Prova | Uma aplicação de um vestibular. | `ExamPaper` |
+| Questão | Item objetivo de uma prova. | `Question` |
+| Gabarito | Resposta oficial, com versão. | `answerKeyVersion` |
+| Simulado | Uma prova inteira, com tempo. | `MockExam` |
+| Tema | Proposta de redação de uma prova. | `EssayTheme` |
+| Redação | Texto do aluno enviado por foto. | `Essay` |
+| Página | Uma foto da folha. | `page` |
+| Transcrição | O texto copiado da foto. | `transcript` |
+| Rubrica | Critérios e escala de um vestibular. | `rubric` |
+| Cota | Correções disponíveis no mês. | `essayQuota` |
+| Prompt | Instrução versionada enviada à IA. | `promptVersion` |
+| Consentimento | Aceite explícito de uma finalidade. | `Consent` |
+
+## Sobre os casos de teste
+
+Cada especificação termina com casos de teste descritos, sem implementação. Eles valem como critério de aceite de quem implementar.
