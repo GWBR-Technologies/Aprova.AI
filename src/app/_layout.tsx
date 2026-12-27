@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { FontAssets } from '@/constants/fonts';
 import { DEV_ONLY_ROUTES, SIGNED_IN_ROUTES, SIGNED_OUT_ROUTES } from '@/constants/routes';
 import { Colors } from '@/constants/theme';
+import { wipeDeviceData } from '@/core/account/device-data';
 import { session } from '@/core/api/http';
 import { connectQueryLifecycle, queryClient } from '@/core/api/query-client';
 import { useSessionState } from '@/core/api/use-session';
@@ -24,6 +25,7 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(FontAssets);
 
   useEffect(() => {
+    session.onAccountDeleted(wipeDeviceData);
     void session.restore();
     return connectQueryLifecycle();
   }, []);

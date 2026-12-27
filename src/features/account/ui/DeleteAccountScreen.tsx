@@ -56,10 +56,10 @@ function failureMessage(failure: unknown): string {
 export function DeleteAccountScreen({ onClose }: { onClose: () => void }) {
   const state = useSessionState();
   if (state.status !== 'signedIn') return null;
-  return <Confirmation userId={state.userId} onClose={onClose} />;
+  return <Confirmation onClose={onClose} />;
 }
 
-function Confirmation({ userId, onClose }: { userId: string; onClose: () => void }) {
+function Confirmation({ onClose }: { onClose: () => void }) {
   const online = useIsOnline();
   const [understood, setUnderstood] = useState(false);
   const [sending, setSending] = useState(false);
@@ -74,7 +74,7 @@ function Confirmation({ userId, onClose }: { userId: string; onClose: () => void
     try {
       request.current ??= await prepareAccountDeletion();
       if (request.current) {
-        await requestAccountDeletion(userId, request.current);
+        await requestAccountDeletion(request.current);
         announceDeletion(usesApple);
       }
     } catch (failure) {

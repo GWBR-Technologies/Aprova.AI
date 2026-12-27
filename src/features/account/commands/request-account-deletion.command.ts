@@ -1,12 +1,9 @@
 import type { CommandEnvelope } from '@contracts/commands/command-envelope';
+import type { RequestAccountDeletionPayload } from '@contracts/commands/request-account-deletion.command';
 
 import { apiPost, session } from '@/core/api/http';
-import { confirmWithApple, forgetGoogleAccount } from '@/core/api/provider-sign-in';
+import { confirmWithApple } from '@/core/api/provider-sign-in';
 import { newCommand } from '@/core/outbox/commands';
-import { discardAllCommands } from '@/core/outbox/instance';
-
-// Mesma forma do contrato publicado pelo Back-End, que ainda não está em `contracts/`.
-type RequestAccountDeletionPayload = { appleAuthorizationCode?: string };
 
 export type DeletionRequest = CommandEnvelope<RequestAccountDeletionPayload>;
 
@@ -18,10 +15,6 @@ export async function prepareAccountDeletion(): Promise<DeletionRequest | null> 
 }
 
 /** O pedido vai direto, fora da fila: só vale com o aluno online e na tela. */
-export async function requestAccountDeletion(userId: string, request: DeletionRequest): Promise<void> {
-  await apiPost('/v1/commands/request-account-deletion', request);
-  // Daqui em diante a conta está em exclusão: nada que falhe abaixo pode manter a sessão aberta.
-  await discardAllCommands(userId).catch(() => undefined);
-  await forgetGoogleAccount().catch(() => undefined);
-  await session.forget();
+export function requestAccountDeletion(request: DeletionRequest): Promise<void> {
+  return session.requestDeletion(() => apiPost('/v1/commands/request-account-deletion', request));
 }

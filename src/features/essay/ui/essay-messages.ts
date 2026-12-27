@@ -24,6 +24,8 @@ export function failureCopy(reason: EssayFailureReason, quotaLimit: number | nul
       return { message: 'Não foi possível enviar. Confira as fotos e tente de novo.', action: 'review' };
     case 'UNAUTHENTICATED':
       return { message: 'Sua sessão terminou. Entre de novo para continuar.', action: null };
+    case 'ACCOUNT_DELETING':
+      return { message: 'Esta conta está sendo excluída.', action: null };
     case 'PREMIUM_REQUIRED':
       return { message: 'A correção de redação é um recurso Premium.', action: 'review' };
     case 'CONSENT_REQUIRED':

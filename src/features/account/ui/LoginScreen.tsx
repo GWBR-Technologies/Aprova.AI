@@ -54,7 +54,7 @@ export function LoginScreen() {
     }
   }
 
-  const expired = state.status === 'signedOut' && state.reason === 'expired';
+  const reason = state.status === 'signedOut' ? state.reason : 'none';
 
   return (
     <Screen>
@@ -67,7 +67,10 @@ export function LoginScreen() {
         <AppText tone="muted">Continue de onde parou nos seus estudos para o vestibular.</AppText>
       </View>
 
-      {expired ? <Banner tone="warning" announce message="Sua sessão terminou. Entre de novo para continuar." /> : null}
+      {reason === 'expired' ? <Banner tone="warning" announce message="Sua sessão terminou. Entre de novo para continuar." /> : null}
+      {reason === 'deleted' ? (
+        <Banner tone="warning" announce message="A exclusão da sua conta foi aceita e você saiu dela neste aparelho." />
+      ) : null}
       {error ? <Banner tone="error" announce message={error} /> : null}
 
       <View style={styles.actions}>

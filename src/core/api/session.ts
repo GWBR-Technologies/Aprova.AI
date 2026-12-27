@@ -11,7 +11,7 @@ import type { StoredSession, TokenStorage } from '../storage/token-storage';
 
 export type SessionState =
   | { status: 'loading' }
-  | { status: 'signedOut'; reason: 'none' | 'expired' }
+  | { status: 'signedOut'; reason: 'none' | 'expired' | 'deleted' }
   | { status: 'signedIn'; userId: string };
 
 type PostAuth = <T>(path: string, body: unknown) => Promise<T>;
@@ -42,24 +42,67 @@ export function createSession({ postAuth, storage }: SessionConfig) {
   let stored: StoredSession | null = null;
   let state: SessionState = { status: 'loading' };
   const listeners = new Set<(next: SessionState) => void>();
+  let refreshing: Promise<string | null> | null = null;
+  let wipeDevice: (userId: string) => Promise<void> = async () => undefined;
 
   function setState(next: SessionState) {
     state = next;
     listeners.forEach((listener) => listener(next));
   }
 
-  async function endSession(reason: 'none' | 'expired') {
+  async function endSession(reason: 'none' | 'expired' | 'deleted') {
     accessToken = null;
     stored = null;
     await storage.clear();
     setState({ status: 'signedOut', reason });
   }
 
+  async function remember(next: StoredSession) {
+    stored = next;
+    await storage.save(next);
+  }
+
+  // Receber tokens prova que a conta continua existindo, então a marca de exclusão não é copiada.
   async function adopt(tokens: AuthTokens, userId: string, provider?: IdentityProvider) {
     accessToken = tokens.accessToken;
-    stored = { userId, refreshToken: tokens.refreshToken, provider };
-    await storage.save(stored);
+    await remember({ userId, refreshToken: tokens.refreshToken, provider });
     setState({ status: 'signedIn', userId });
+  }
+
+  const accountDeleted = () => state.status === 'signedOut' && state.reason === 'deleted';
+
+  /** Limpa o aparelho antes de esquecer a sessão, para uma interrupção no meio ser refeita. */
+  async function dropDeletedAccount(userId: string) {
+    await wipeDevice(userId).catch(() => undefined);
+    await endSession('deleted');
+  }
+
+  async function renew(): Promise<string | null> {
+    if (!stored) return null;
+    const { userId, refreshToken, provider, deletionRequested } = stored;
+    const body: RefreshRequest = { refreshToken };
+    try {
+      const tokens = await postAuth<AuthTokens>('/v1/auth/refresh', body);
+      // A sessão pode ter terminado enquanto a resposta vinha: não a traz de volta.
+      if (!stored) return null;
+      await adopt(tokens, userId, provider);
+      return tokens.accessToken;
+    } catch (error) {
+      if (error instanceof ApiRequestError && !error.retryable) {
+        const gone = error.apiError?.code === 'ACCOUNT_DELETING' || (deletionRequested && error.status === 401);
+        if (gone) await dropDeletedAccount(userId);
+        else await endSession('expired');
+      }
+      return null;
+    }
+  }
+
+  /** Uma renovação por vez: o refresh token muda a cada uso e não pode ser enviado duas vezes. */
+  function refresh(): Promise<string | null> {
+    refreshing ??= renew().finally(() => {
+      refreshing = null;
+    });
+    return refreshing;
   }
 
   return {
@@ -92,20 +135,7 @@ export function createSession({ postAuth, storage }: SessionConfig) {
      * Renovação usada pelo cliente HTTP em caso de 401. Falha permanente (4xx) encerra a sessão;
      * falha transitória mantém a sessão para o aluno continuar enfileirando comandos offline.
      */
-    async refresh(): Promise<string | null> {
-      if (!stored) return null;
-      const body: RefreshRequest = { refreshToken: stored.refreshToken };
-      try {
-        const tokens = await postAuth<AuthTokens>('/v1/auth/refresh', body);
-        await adopt(tokens, stored.userId, stored.provider);
-        return tokens.accessToken;
-      } catch (error) {
-        if (error instanceof ApiRequestError && !error.retryable) {
-          await endSession('expired');
-        }
-        return null;
-      }
-    },
+    refresh,
 
     /** `pushToken` faz o servidor parar de avisar este aparelho sobre a conta que sai. */
     async signOut(pushToken?: string) {
@@ -118,8 +148,35 @@ export function createSession({ postAuth, storage }: SessionConfig) {
       await endSession('none');
     },
 
-    /** A conta está em exclusão: o servidor já revogou as sessões, então não há logout a chamar. */
-    forget: () => endSession('none'),
+    /** Registrado na composição do app, que sabe o que há no aparelho. */
+    onAccountDeleted(wipe: (userId: string) => Promise<void>) {
+      wipeDevice = wipe;
+    },
+
+    /**
+     * Pede a exclusão gravando antes, no aparelho, que ela foi pedida: se a resposta se perder, é a
+     * marca que distingue, na renovação seguinte, a conta excluída de uma sessão vencida. A renovação
+     * de antes garante que a sessão ainda valia quando a marca foi gravada. O servidor já encerra as
+     * sessões, então não há logout a chamar.
+     */
+    async requestDeletion(send: () => Promise<unknown>): Promise<void> {
+      const renewed = await refresh();
+      if (accountDeleted()) return;
+      if (!renewed || !stored) throw new ApiRequestError({ kind: 'network' });
+      const { userId } = stored;
+      await remember({ ...stored, deletionRequested: true });
+      try {
+        await send();
+      } catch (error) {
+        if (accountDeleted()) return;
+        // Recusa definitiva: o servidor não vai excluir, então a marca sai.
+        if (error instanceof ApiRequestError && !error.retryable && stored) {
+          await remember({ ...stored, deletionRequested: false });
+        }
+        throw error;
+      }
+      if (!accountDeleted()) await dropDeletedAccount(userId);
+    },
   };
 }
 

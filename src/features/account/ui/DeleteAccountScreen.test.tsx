@@ -9,23 +9,23 @@ let mockOnline = true;
 let mockProvider: 'google' | 'apple' = 'google';
 let mockNextId = 0;
 const mockPost = jest.fn();
-const mockDiscardAll = jest.fn();
-const mockForget = jest.fn();
 const mockConfirmWithApple = jest.fn();
-const mockForgetGoogle = jest.fn();
+const mockRequestDeletion = jest.fn(async (send: () => Promise<unknown>) => {
+  await send();
+});
 
 jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => mockOnline }));
 jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedIn', userId: 'u1' }) }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => `c${(mockNextId += 1)}` }));
 jest.mock('@/core/api/http', () => ({
   apiPost: (...args: unknown[]) => mockPost(...args),
-  session: { getProvider: () => mockProvider, forget: () => mockForget() },
+  session: {
+    getProvider: () => mockProvider,
+    requestDeletion: (send: () => Promise<unknown>) => mockRequestDeletion(send),
+  },
 }));
-jest.mock('@/core/api/provider-sign-in', () => ({
-  confirmWithApple: () => mockConfirmWithApple(),
-  forgetGoogleAccount: () => mockForgetGoogle(),
-}));
-jest.mock('@/core/outbox/instance', () => ({ discardAllCommands: (userId: string) => mockDiscardAll(userId) }));
+jest.mock('@/core/api/provider-sign-in', () => ({ confirmWithApple: () => mockConfirmWithApple() }));
+jest.mock('@/core/outbox/instance', () => ({}));
 
 let alertButtons: AlertButton[] = [];
 let alertMessage = '';
@@ -36,9 +36,6 @@ beforeEach(() => {
   mockProvider = 'google';
   mockNextId = 0;
   mockPost.mockResolvedValue({ status: 'accepted' });
-  mockDiscardAll.mockResolvedValue(undefined);
-  mockForget.mockResolvedValue(undefined);
-  mockForgetGoogle.mockResolvedValue(undefined);
   mockConfirmWithApple.mockResolvedValue({ authorizationCode: 'codigo' });
   alertButtons = [];
   alertMessage = '';
@@ -94,31 +91,27 @@ describe('DeleteAccountScreen', () => {
     expect(screen.getByText('A exclusão precisa de conexão com a internet.')).toBeOnTheScreen();
   });
 
-  it('depois do aceite do servidor, apaga a fila do aparelho e sai da conta', async () => {
+  it('envia o pedido pela sessão e avisa que foi aceito', async () => {
     await openAndUnderstand();
 
     await confirmDeletion();
 
     expect(mockPost).toHaveBeenCalledWith('/v1/commands/request-account-deletion', expect.objectContaining({ payload: {} }));
-    expect(mockDiscardAll).toHaveBeenCalledWith('u1');
-    expect(mockForgetGoogle).toHaveBeenCalled();
-    expect(mockForget).toHaveBeenCalled();
-    expect(mockPost.mock.invocationCallOrder[0]).toBeLessThan(mockDiscardAll.mock.invocationCallOrder[0]);
+    expect(mockRequestDeletion).toHaveBeenCalledTimes(1);
     expect(alertMessage).toBe('Sua conta está sendo excluída e você saiu dela neste aparelho.');
   });
 
-  it('sem resposta, não apaga nada e reenvia o mesmo pedido', async () => {
+  it('sem resposta, avisa e reenvia o mesmo pedido', async () => {
     mockPost.mockRejectedValueOnce(new ApiRequestError({ kind: 'network' }));
     await openAndUnderstand();
 
     await confirmDeletion();
     expect(screen.getByText(/repetir é seguro/)).toBeOnTheScreen();
-    expect(mockDiscardAll).not.toHaveBeenCalled();
-    expect(mockForget).not.toHaveBeenCalled();
+    expect(alertMessage).toBe('');
 
     await confirmDeletion();
     expect(sentIds()).toEqual(['c1', 'c1']);
-    expect(mockForget).toHaveBeenCalled();
+    expect(alertMessage).not.toBe('');
   });
 
   it('recusa definitiva mantém a conta e o próximo toque monta outro pedido', async () => {
@@ -130,7 +123,7 @@ describe('DeleteAccountScreen', () => {
 
     expect(screen.getByText('O servidor não aceitou o pedido. Sua conta continua como estava.')).toBeOnTheScreen();
     expect(sentIds()).toEqual(['c1', 'c2']);
-    expect(mockDiscardAll).not.toHaveBeenCalled();
+    expect(alertMessage).toBe('');
   });
 
   it('quem entrou com a Apple confirma nela e recebe a orientação', async () => {
@@ -156,8 +149,7 @@ describe('DeleteAccountScreen', () => {
 
     await confirmDeletion();
 
-    expect(mockPost).not.toHaveBeenCalled();
-    expect(mockForget).not.toHaveBeenCalled();
+    expect(mockRequestDeletion).not.toHaveBeenCalled();
     expect(deleteButton()).toBeEnabled();
   });
 

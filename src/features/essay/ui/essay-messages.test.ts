@@ -26,6 +26,7 @@ describe('failureCopy', () => {
     ['CONSENT_REVOKED', 'retake'],
     ['CORRECTION_FAILED', 'retake'],
     ['UNAUTHENTICATED', null],
+    ['ACCOUNT_DELETING', null],
     ['RATE_LIMITED', null],
     ['SERVICE_UNAVAILABLE', null],
     ['INTERNAL_ERROR', null],
