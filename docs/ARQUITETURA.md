@@ -150,6 +150,7 @@ Um comando ou uma consulta só existe no código depois de entrar nestas tabelas
 | `GetExamPaperQuestions` | `GET /v1/exam-papers/{paperId}/questions` | Questões do simulado, sem gabarito. | Proposta |
 | `GetTopicList` | `GET /v1/topics` | Temas de estudo. | Proposta |
 | `GetPracticeQuestions` | `GET /v1/questions` | Questões do treino, com gabarito. | Proposta |
+| `GetContentAsset` | `GET /v1/content-assets/{assetId}` | Imagem de uma questão ou tema publicado. | Proposta |
 | `GetEssayThemeList` | `GET /v1/essay-themes` | Temas de redação publicados. | Proposta |
 | `GetEssayTheme` | `GET /v1/essay-themes/{themeId}` | Um tema de redação. | Proposta |
 
@@ -192,6 +193,7 @@ O catálogo inicial deriva dos fluxos descritos no pedido de arquitetura. Um eve
 | `EssayCorrected` | Worker `essay-correction` | Projetor de redações e Worker `notifications` |
 | `EssayCorrectionFailed` | Worker `essay-correction` | Projetor de redações e Worker `notifications` |
 | `MockExamCompleted` | Comando `CompleteMockExam` | Worker `mock-exam-processing` |
+| `MockExamRegradeRequested` (proposto) | Carga de conteúdo, quando o gabarito muda | Worker `mock-exam-processing` |
 | `MockExamProcessed` | Worker `mock-exam-processing` | Projetor de desempenho e Worker `notifications` |
 | `StudyProfileUpdated` | Comando `UpdateStudyProfile` | Projetor de perfil de estudo |
 | `StudyScheduleSaved` | Comando `SaveStudySchedule` | Projetor de cronograma |
@@ -213,7 +215,7 @@ Os comandos e as consultas estão no catálogo do §4. Os campos ainda em aberto
 | Fila | Conteúdo | Consumidor |
 | --- | --- | --- |
 | `essay-correction` | Correção de redações pela IA. | `backend/src/workers/essay-correction` |
-| `mock-exam-processing` | Processamento de simulados concluídos. | `backend/src/workers/mock-exam-processing` |
+| `mock-exam-processing` | Processamento de simulados concluídos e, quando o gabarito muda, nova correção (proposta). | `backend/src/workers/mock-exam-processing` |
 | `projections` | Eventos que atualizam modelos de leitura. | `backend/src/workers/projections` |
 | `notifications` | `EssayCorrected`, `EssayCorrectionFailed` e `MockExamProcessed`, para o aviso por push. | `backend/src/workers/notifications` |
 | `account-deletion` | Exclusão de conta: revoga o acesso no provedor de login e apaga imagens e dados. | `backend/src/workers/account-deletion` |

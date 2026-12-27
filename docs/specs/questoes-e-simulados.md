@@ -64,6 +64,7 @@ export type ExamPaper = {
   application: string;      // regular, reaplicação...
   stage: string;            // 1º dia, 1ª fase...
   durationMinutes: number;  // vem da carga, nunca do app
+  questionCount: number;    // questões que o aluno responde; inglês e espanhol têm a mesma numeração
   version: number;
 };
 
@@ -78,6 +79,8 @@ export type Question = {
   statement: ContentBlock[];
   options: { id: 'A' | 'B' | 'C' | 'D' | 'E'; content: ContentBlock[] }[]; // de 2 a 5
   explanation: ContentBlock[] | null; // opcional, com autor e revisor
+  sourceUrl: string;        // prova oficial
+  credit: string;           // atribuição que a tela mostra
 };
 ```
 
@@ -100,7 +103,9 @@ export type EssayTheme = {
   genre: string;                  // por exemplo, dissertativo-argumentativo
   instructions: ContentBlock[];
   supportTexts: ContentBlock[];   // pode ficar vazio
+  supportTextsOmitted: boolean;   // a prova tinha textos de apoio que não foram publicados
   sourceUrl: string;              // prova oficial
+  credit: string;                 // atribuição que a tela mostra
   version: number;
 };
 ```
@@ -113,7 +118,10 @@ Os textos de apoio costumam ser de terceiros. Quando não estiverem liberados, o
 
 - O gabarito é uma tabela que só recebe inserções: questão, versão, alternativa correta ou anulação, situação (preliminar ou definitivo), fonte e data.
 - A resposta do aluno guarda a alternativa marcada **e a versão do gabarito** usada.
-- Um gabarito novo recalcula os simulados já concluídos, e o resultado informa isso (§7). `[PRECISA ESCLARECER: desenho do reprocessamento e do evento que o dispara]`
+- Um gabarito novo recalcula os simulados já concluídos, e o resultado informa isso (§7).
+- Quando a alternativa correta muda ou a questão passa a ser anulada, `content:publish` grava um `MockExamRegradeRequested` para cada simulado concluído da prova, na fila `mock-exam-processing`. O Worker refaz a conta e só grava e publica `MockExamProcessed` se o resultado mudar.
+- É um evento próprio, e não um `MockExamCompleted` repetido: a conclusão é um fato que acontece uma vez, e um consumidor futuro, como sequência ou XP, a contaria de novo.
+- `MockExamProcessed` pode se repetir para o mesmo simulado. Quem o consome substitui o resultado anterior, sem somar.
 
 ### 4.4 Carga, revisão e publicação
 
@@ -123,7 +131,7 @@ A carga é um comando de operador, sem rota pública. Os arquivos ficam **fora d
 | --- | --- |
 | `content:check` | Valida a pasta (um JSON e as imagens) sem gravar. |
 | `content:import` | Grava como `draft`, numa transação. Repetir o mesmo conteúdo não faz nada; alterar uma prova publicada exige versão nova. |
-| Revisão | Uma segunda pessoa confere o rascunho contra a prova oficial: texto, ordem das alternativas, imagens e gabarito. |
+| `content:review` | Uma segunda pessoa confere o rascunho contra a prova oficial (texto, ordem das alternativas, imagens e gabarito) e registra a revisão. Exige a mesma pasta importada e recusa quem importou. |
 | `content:publish` | Publica as questões com gabarito, origem, licença `cleared` e revisão registrada, e lista o que ficou de fora e por quê. |
 | `content:withdraw` | Tira a prova ou o tema das consultas, preservando as respostas. |
 
@@ -131,7 +139,19 @@ A carga roda em produção, então o comando exige que o operador confirme o nom
 
 Uma prova incompleta serve ao treino, mas **não é oferecida como simulado**.
 
-As imagens das questões ficam em armazenamento de objetos, em local separado das fotos de redação, com acesso e retenção próprios.
+Cada gabarito vale para um caderno. A prova registra o caderno usado, e uma versão nova precisa usar o mesmo.
+
+#### Imagens das provas (proposta)
+
+Sem armazenamento para as imagens, questão com imagem não é publicada, e **nenhuma prova do Enem fica completa**. Desenho proposto:
+
+- **Onde:** o mesmo provedor das fotos de redação, em um bucket privado separado. A chave é `content/{assetId}`, e o `assetId` é o SHA-256 do arquivo, então o objeto nunca muda e repetir o envio não faz nada.
+- **Quando:** `content:publish` envia as imagens dos itens liberados antes de gravar a publicação. Falha no envio cancela a publicação, e um objeto que sobrar não é servido.
+- **Como o app lê:** `GET /v1/content-assets/{assetId}`, autenticado. A API lê o objeto e o devolve, só quando ele pertence a um item publicado, com cache longo e privado. Assim a retirada vale na hora no servidor, o endereço não expira para quem está sem conexão e não é preciso biblioteca para assinar a leitura.
+- **Sem conexão:** ao abrir o simulado, o app baixa as imagens antes de começar o cronômetro e as guarda até concluir.
+- **Limites:** `image/png` ou `image/jpeg`, até 1 MB por arquivo, conferidos no `content:check`. O valor é uma proposta.
+
+Depende da mesma biblioteca de armazenamento da foto (`@aws-sdk/client-s3`). O tráfego passa pela máquina da API; se pesar, a alternativa é assinar o endereço de leitura. A cópia que já está no aparelho não é apagada pela retirada.
 
 ### 4.5 Comandos, consultas e eventos
 
@@ -140,7 +160,8 @@ As imagens das questões ficam em armazenamento de objetos, em local separado da
 | `GetExamPaperList` | `GET /v1/exam-papers?exam=` | Título, total de questões e duração. |
 | `GetExamPaperQuestions` | `GET /v1/exam-papers/{paperId}/questions` | Para o simulado, **sem gabarito**. |
 | `GetTopicList` | `GET /v1/topics?exam=&subject=` | Lista para o estudo. |
-| `GetPracticeQuestions` | `GET /v1/questions?exam=&topicId=&after=` | Para o treino, **com gabarito e explicação**. |
+| `GetPracticeQuestions` | `GET /v1/questions?exam=&area=&topicId=&after=` | Para o treino, **com gabarito e explicação**. Questões anuladas ficam de fora. |
+| `GetContentAsset` | `GET /v1/content-assets/{assetId}` | Imagem de uma questão ou tema publicado (§4.4). |
 | `GetEssayThemeList` | `GET /v1/essay-themes?exam=` | Escolha do tema. |
 | `GetEssayTheme` | `GET /v1/essay-themes/{themeId}` | Tela de envio. |
 
@@ -167,13 +188,14 @@ export type CompleteMockExamPayload = {
 };
 ```
 
-Eventos novos, na fila `projections`, levando só o identificador: `ExamPaperPublished`, `ExamPaperWithdrawn`, `EssayThemePublished` e `EssayThemeWithdrawn`. Nenhuma fila nova. O `SubmitEssay` leva o `themeId`; o vestibular sai do próprio tema.
+Eventos novos, levando só o identificador: `ExamPaperPublished`, `ExamPaperWithdrawn`, `EssayThemePublished` e `EssayThemeWithdrawn`, na fila `projections`, e `MockExamRegradeRequested`, na fila `mock-exam-processing` (§4.3). Nenhuma fila nova. O `SubmitEssay` leva o `themeId`; o vestibular sai do próprio tema.
 
 ### 4.6 Simulado
 
 - O andamento fica no aparelho até a conclusão: o simulado funciona sem conexão, e só `CompleteMockExam` vai ao servidor.
 - O cronômetro é do app e não é prova de tempo. O resultado informa o tempo gasto, sem bloquear quem passou do limite.
 - O Worker `mock-exam-processing` corrige pelas versões de gabarito vigentes, grava o resultado e publica `MockExamProcessed`.
+- `CompleteMockExam` aceita uma prova já retirada, porque o aluno pode tê-la feito sem conexão. `AnswerQuestion` recusa questão que não está publicada.
 - No Enem há questões de inglês e de espanhol com a mesma numeração; o aluno escolhe a língua ao começar. Nenhuma tela faz essa pergunta hoje.
 
 Referências de formato, que a carga confirma prova a prova:
@@ -200,7 +222,17 @@ As telas de hoje mostram "712 de 1000 pontos estimados" e a variação em relaç
 
 Questões anuladas: na Fuvest, quem fez a prova recebe o ponto ([guia](https://www.fuvest.br/wp-content/uploads/fuvest2027-guia-provas.pdf)). Para os demais, a proposta é retirar a questão do total e informar no resultado. `[PRECISA ESCLARECER: regra de cada vestibular]`
 
-`GetMockExamResult` devolve: `correct`, `total`, `byArea`, `annulled`, `wrongQuestionIds`, `durationSeconds`, versão do gabarito e `asOf`.
+`GetMockExamResult` devolve o estado, `asOf` e, quando concluído:
+
+| Campo | Conteúdo |
+| --- | --- |
+| `paper` | Cópia dos dados da prova, sem enunciados, para o resultado continuar legível depois da retirada. |
+| `foreignLanguage` | Língua escolhida. |
+| `correct`, `total`, `byArea` | Acertos, no total e por área. |
+| `annulled` | Questões anuladas. |
+| `wrong` | Para cada erro ou questão em branco: número, alternativa marcada, resposta certa e versão do gabarito. O gabarito do simulado só aparece aqui. |
+| `durationSeconds` | Tempo medido pelo app. |
+| `recalculated` | Verdadeiro quando o gabarito mudou depois da primeira correção. |
 
 ## 5. Modelo de domínio (DDD)
 
@@ -245,6 +277,11 @@ Invariantes:
 | 11 | `MockExamCompleted` entregue duas vezes | Worker | Um resultado e um `MockExamProcessed`. |
 | 12 | Simulado do Enem com espanhol | Processamento | Corrige as questões em espanhol. |
 | 13 | Prova retirada | Consulta e histórico | Some das listas; o resultado antigo continua legível. |
+| 14 | Gabarito corrigido muda um resultado | `content:publish` | `MockExamRegradeRequested`; resultado novo com `recalculated` e um aviso. |
+| 15 | Gabarito corrigido não muda o resultado | Worker | Nada é gravado nem avisado. |
+| 16 | Quem importou tenta revisar | `content:review` | Recusado. |
+| 17 | Imagem de item não publicado ou retirado | `GetContentAsset` | Não é servida. |
+| 18 | Simulado feito sem conexão e prova retirada depois | `CompleteMockExam` | Aceito e corrigido. |
 
 ## 7. Decisões de 27/12/2026
 
