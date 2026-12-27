@@ -257,11 +257,17 @@ function Review({
               </AppText>
               <View style={styles.row}>
                 <View style={styles.cell}>
-                  <Button label={`Tirar outra da página ${index + 1}`} variant="outline" onPress={() => setCapturing(index)} />
+                  <Button
+                    label="Tirar outra"
+                    accessibilityLabel={`Tirar outra da página ${index + 1}`}
+                    variant="outline"
+                    onPress={() => setCapturing(index)}
+                  />
                 </View>
                 <View style={styles.cell}>
                   <Button
-                    label={`Remover a página ${index + 1}`}
+                    label="Remover"
+                    accessibilityLabel={`Remover a página ${index + 1}`}
                     variant="outline"
                     onPress={() => setPages((current) => current.filter((_, i) => i !== index))}
                   />
