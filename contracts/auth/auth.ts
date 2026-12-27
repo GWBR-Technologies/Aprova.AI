@@ -11,6 +11,7 @@ export type RefreshRequest = {
 
 export type LogoutRequest = {
   refreshToken: string;
+  pushToken?: string; // token do Expo deste aparelho, para que ele deixe de receber avisos da conta
 };
 
 export type AuthTokens = {

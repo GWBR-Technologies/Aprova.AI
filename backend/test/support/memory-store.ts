@@ -30,6 +30,7 @@ type State = {
   mockExams: Map<string, MockExamRecord & { payload: Record<string, unknown> }>;
   users: Map<string, string>;
   refreshTokens: (StoredRefreshToken & { token: string })[];
+  pushTokens: Map<string, string>;
   essayView: Map<string, EssayViewRow>;
   mockExamView: Map<string, MockExamViewRow>;
   performance: Map<string, { data: Record<string, unknown>; asOf: Date }>;
@@ -49,6 +50,7 @@ const emptyState = (): State => ({
   mockExams: new Map(),
   users: new Map(),
   refreshTokens: [],
+  pushTokens: new Map(),
   essayView: new Map(),
   mockExamView: new Map(),
   performance: new Map(),
@@ -233,6 +235,17 @@ function bind(s: State, now: () => Date): Tx {
         for (const t of s.refreshTokens) if (t.familyId === familyId && !t.revokedAt) t.revokedAt = at;
       },
     },
+    pushTokens: {
+      async register(userId, token) {
+        s.pushTokens.set(token, userId);
+      },
+      async listByUser(userId) {
+        return [...s.pushTokens].filter(([, owner]) => owner === userId).map(([token]) => token);
+      },
+      async remove(userId, tokens) {
+        for (const token of tokens) if (s.pushTokens.get(token) === userId) s.pushTokens.delete(token);
+      },
+    },
     readModels: {
       async upsertEssayView(row) {
         const current = s.essayView.get(row.essayId);
@@ -266,6 +279,12 @@ export function memoryStore(now: () => Date = () => new Date()) {
     async essay(userId, essayId) {
       const row = state.essayView.get(essayId);
       return row && row.userId === userId ? row : null;
+    },
+    async essays(userId, page) {
+      return [...state.essayView.values()]
+        .filter((r) => r.userId === userId && (!page.before || r.createdAt < page.before))
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .slice(0, page.limit);
     },
     async performanceSummary(userId) {
       return state.performance.get(userId) ?? null;
