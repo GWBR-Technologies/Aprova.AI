@@ -2,6 +2,7 @@ export type ErrorCode =
   | 'VALIDATION_FAILED'
   | 'UNAUTHENTICATED'
   | 'PREMIUM_REQUIRED'
+  | 'ACCOUNT_DELETING' // login de uma conta cuja exclusão ainda não terminou
   | 'CONSENT_REQUIRED'
   | 'ESSAY_QUOTA_EXCEEDED'
   | 'ESSAY_PAGES_MISSING'
