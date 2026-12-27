@@ -1,0 +1,174 @@
+# Especificação: privacidade, consentimento e exclusão de conta
+
+**Estado:** proposta técnica. Só vale depois de aprovada.
+**Data:** 27/12/2026.
+**Documentos relacionados:** [redação por foto](redacao-por-foto.md), [correção de redação](correcao-redacao.md) e [questões e simulados](questoes-e-simulados.md).
+
+> Este documento **não é uma política de privacidade, não é parecer jurídico e não afirma conformidade com nenhuma lei**. Ele lista o que o sistema guarda, apresenta opções técnicas e reúne perguntas.
+
+## 1. Inventário
+
+### 1.1 No servidor
+
+Inclui o que já está implementado e à espera de merge. E-mail e nome **não** são guardados.
+
+| Onde | Dados | Pessoal? | Retenção hoje |
+| --- | --- | --- | --- |
+| `write.users` | Provedor de login, identificador do usuário no provedor, data | Sim | Indefinida |
+| `write.refresh_tokens` | Hash do token, família, validade | Sim | Indefinida, mesmo expirado |
+| `write.entitlements`, `write.essay_quota` | Plano, validade, usos por mês | Sim | Indefinida |
+| `write.command_log` | Tipo do comando, hash do conteúdo, resposta | Sim | Indefinida |
+| `write.essays`, `read.essay_view` | Texto da redação (com a foto, a transcrição), resultado, datas | Sim, e o texto pode conter qualquer coisa que o aluno escreveu | Indefinida |
+| `write.ai_usage` | Redação, modelo, tokens, custo | Ligado ao aluno pela redação | Indefinida |
+| `write.question_answers`, `write.mock_exams`, `read.mock_exam_view`, `read.performance_summary` | Respostas e resultados | Sim | Indefinida |
+| `write.study_profiles`, `read.study_profile_view` | Vestibular, prazo, rotina, área mais difícil, metas, preferências | Sim | Indefinida |
+| `write.study_schedules`, blocos e `read.study_schedule_view` | Dias, horários e **título livre** dos blocos | Sim | Indefinida |
+| `write.focus_sessions`, `write.routine_progress`, `read.focus_daily` | Horários e duração do estudo | Sim | Indefinida |
+| `write.push_tokens` | Token de aviso do aparelho | Sim | Até o logout ou o token ficar inválido |
+| `write.outbox`, `write.processed_events`, filas no Redis | Identificadores; sem texto de redação | Pseudônimo | Indefinida no banco; no Redis, conforme a fila |
+| Logs e métricas | Identificadores técnicos; texto e tokens são omitidos | Pseudônimo | `[PRECISA ESCLARECER: retenção no coletor externo]` |
+| Backups do banco | **Tudo acima**, cifrado | Sim | 7 diários, 4 semanais e 3 mensais: cerca de três meses |
+
+### 1.2 No aparelho
+
+| Dado | Onde | Sai quando |
+| --- | --- | --- |
+| Token de renovação | Armazenamento seguro | Logout |
+| Comandos pendentes (e o texto, hoje) | SQLite | O corpo é apagado após o `202` |
+| Fotos da redação | Cache (proposta: arquivos do app) | Após o envio (proposta) |
+
+### 1.3 Com terceiros
+
+| Terceiro | O que recebe | O que foi conferido |
+| --- | --- | --- |
+| OpenAI | Foto ou texto da redação e o tema, sem identificador | Segundo a [documentação](https://developers.openai.com/api/docs/guides/your-data) (27/12/2026), dados da API não treinam modelos por padrão; registros de monitoramento de abuso ficam até 30 dias; imagens passam por verificação de abuso infantil. O código já pede `store: false`. |
+| Armazenamento de objetos (proposto) | Fotos da redação | Ver a especificação de foto. |
+| Expo (push) | Token do aparelho e o aviso, só com identificadores | Envio ainda não testado. |
+| Google e Apple | O próprio login | Os provedores entregam um token de identidade; o backend guarda só o identificador. |
+| Coletor de métricas e logs | Identificadores técnicos | Ver o guia de DevOps. |
+
+Vários desses serviços ficam fora do Brasil. A transferência internacional tem regras próprias ([LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm), art. 33). `[PRECISA ESCLARECER: mecanismo de transferência, com o jurídico]`
+
+## 2. Exigências externas que afetam o desenho
+
+| Fonte | O que pede | Efeito |
+| --- | --- | --- |
+| [App Store, 5.1.1(v)](https://developer.apple.com/app-store/review/guidelines/) | App que cria conta precisa oferecer a exclusão dentro do app. | Bloqueia a publicação sem ela. |
+| [App Store, 5.1.1(i) e 5.1.2(i)](https://developer.apple.com/app-store/review/guidelines/) | Política de privacidade acessível no app; informar o envio de dado pessoal a terceiros, **inclusive IA**, e obter permissão explícita antes. | Consentimento antes do primeiro envio. |
+| [Apple, exclusão de conta](https://developer.apple.com/support/offering-account-deletion-in-your-app/) | Revogar o token do "Iniciar sessão com a Apple"; avisar sobre assinatura ativa. | Ver §4.3. |
+| [Google Play](https://support.google.com/googleplay/android-developer/answer/13327111?hl=en) | Exclusão pelo app **e** por uma página na web; apagar os dados associados; declarar o que for retido. | Página pública de exclusão. |
+| [LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm), arts. 14, 16 e 18 | Regras para crianças e adolescentes; eliminação ao fim do tratamento, com exceções; direitos de acesso, correção, eliminação e revogação. | Base legal, prazos e atendimento. |
+| [Lei 15.211/2025 (ECA Digital)](https://www.gov.br/anpd/pt-br/assuntos/noticias/eca-digital-completa-um-ano-e-e-marco-na-protecao-de-criancas-e-adolescentes-na-internet), em vigor desde 17/03/2026 | Obrigações para produtos de acesso provável por menores, como aferição de idade, configuração protetiva por padrão e proibição de publicidade por perfil. Os critérios estão no [guia da ANPD](https://www.gov.br/anpd/pt-br/centrais-de-conteudo/materiais-educativos-e-publicacoes/guia-fornecedores-de-produtos-ou-servicos-de-tecnologia-da-informacao.pdf/@@display-file/file). | Um app para vestibulandos tem usuários menores. Afeta cadastro e os anúncios previstos no plano gratuito. |
+
+`[PRECISA ESCLARECER: com o jurídico, se a lei se aplica e o que exige; a idade mínima; e o consentimento de responsável]`
+
+## 3. Consentimento para a correção por IA (SDD)
+
+- Antes do primeiro envio, uma tela diz o que é enviado (foto da folha), para quem (o provedor de IA, fora do Brasil), para quê e por quanto tempo fica, com aceite explícito e separado dos termos.
+- O servidor registra `userId`, finalidade, versão do texto, data do aceite e da revogação.
+- `SubmitEssay` é recusado com `CONSENT_REQUIRED` sem aceite vigente da versão atual.
+- Revogar impede novos envios. O que acontece com o que já foi corrigido é decisão de retenção.
+- A tela orienta a não escrever nome nem outro dado de identificação na folha.
+
+| Contrato | Rota | Observação |
+| --- | --- | --- |
+| `RecordConsent` | `POST /v1/commands/record-consent` | `{ purpose: 'essay_ai', version, granted }`. Grava sem publicar evento. |
+| `GetConsents` | `GET /v1/me/consents` | Lê o write store, porque o dado precisa ser exato; é uma nova exceção à regra de leitura. |
+
+Os textos da tela são do produto e do jurídico, e não estão aqui.
+
+## 4. Exclusão de conta (SDD)
+
+### 4.1 Opções
+
+| Opção | Como funciona | Prós e contras |
+| --- | --- | --- |
+| **A. Apagar (recomendada)** | Remove os dados do aluno e desfaz o vínculo com o login. | Mais simples de explicar; perde o histórico de custo por aluno. |
+| B. Anonimizar | Apaga o vínculo e o texto, mantendo números. | Exige garantir que o que sobra não identifica ninguém. |
+| C. Desativar | Bloqueia a conta sem apagar. | **Não atende** ao que as lojas pedem. |
+
+### 4.2 Fluxo proposto (opção A)
+
+1. O aluno pede a exclusão no app e confirma. Se houver assinatura, é avisado de que a cobrança continua na loja até ser cancelada.
+2. `RequestAccountDeletion` responde `202`. Na mesma transação, revoga as sessões e remove os tokens de aviso, e grava `AccountDeletionRequested`.
+3. Um Worker, na fila nova `account-deletion`, revoga o acesso no provedor de login, apaga as imagens, depois os dados em `write` e `read`, e por fim o registro do usuário.
+4. Custos de IA são mantidos sem vínculo com a redação.
+5. Fica um registro mínimo (hash do identificador e data) para **reaplicar a exclusão se um backup for restaurado**.
+
+Trabalhos em andamento de uma conta excluída terminam sem efeito: o Worker não encontra o registro. O passo 3 é idempotente e retomável.
+
+Os backups guardam os dados até expirarem, em cerca de três meses. Isso precisa ser informado ao aluno.
+
+### 4.3 Revogação na Apple
+
+O backend guarda hoje só o identificador do usuário, sem token da Apple. Para revogar, a proposta é o app pedir um novo login da Apple na hora da exclusão e enviar o código de autorização, que o servidor troca por um token e revoga. Isso exige uma chave privada da Apple no servidor. `[PRECISA ESCLARECER: confirmar o procedimento na TN3194 da Apple antes de implementar]`
+
+### 4.4 Exclusão pela web
+
+A loja do Google pede uma página fora do app. Como não há e-mail guardado, a pessoa se identifica entrando com o mesmo Google ou Apple. `[PRECISA ESCLARECER: se a página terá login ou um canal de atendimento, e quem a hospeda]`
+
+## 5. Retenção: opções
+
+| Dado | Opções | Recomendação técnica |
+| --- | --- | --- |
+| Fotos | Apagar após corrigir; 30 dias; até excluir a conta | Apagar após corrigir |
+| Transcrição e resultado | 12 meses; até excluir a conta | Até excluir a conta, porque o histórico é parte do produto |
+| Tokens de renovação expirados ou revogados | Manter; limpar | Limpar 30 dias depois |
+| `command_log`, outbox publicado, eventos processados | Manter; limpar | Limpar depois de 90 dias. `[PRECISA ESCLARECER: prazo compatível com reenvios do app]` |
+| Logs | 14, 30 ou 90 dias | 30 dias |
+| Backups | Manter 3 mensais; reduzir | Manter, informando o prazo |
+
+A limpeza periódica ainda não existe e precisaria de um trabalho agendado. O papel de banco dos Workers hoje só apaga tokens de aviso: a exclusão e a limpeza exigem ampliar essa permissão de forma restrita.
+
+**Acesso e portabilidade:** o art. 18 da LGPD prevê que a pessoa consulte seus dados. Uma exportação (`RequestDataExport`) fica como proposta futura, se o jurídico pedir.
+
+## 6. Modelo de domínio (DDD)
+
+**Contexto:** conta (`account`).
+
+| Agregado | Regras |
+| --- | --- |
+| `Account` | Estados `active`, `deleting`, `deleted`. Em `deleting`, nenhum comando é aceito. |
+| `Consent` | Por finalidade e versão; o histórico de aceites e revogações não é reescrito. |
+
+**Eventos:** `AccountDeletionRequested` e `AccountDeleted`, com o `userId` como `aggregateId`.
+
+| Termo | Significado |
+| --- | --- |
+| Consentimento | Aceite explícito de uma finalidade, em uma versão do texto. |
+| Exclusão | Remoção dos dados e do vínculo com o login. |
+| Retenção | Prazo pelo qual um dado é mantido. |
+
+## 7. Casos de teste (TDD)
+
+| # | Dado | Quando | Então |
+| --- | --- | --- | --- |
+| 1 | Aluno sem consentimento | `SubmitEssay` | `CONSENT_REQUIRED`; nada gravado nem reservado. |
+| 2 | Versão nova do texto | Envio com aceite antigo | `CONSENT_REQUIRED`. |
+| 3 | Consentimento revogado | `SubmitEssay` | Recusado. |
+| 4 | Pedido de exclusão | Resposta | `202`; sessões revogadas na hora. |
+| 5 | Conta em exclusão | Qualquer comando ou renovação | Recusado. |
+| 6 | Exclusão concluída | Consulta ao banco | Nenhuma linha do aluno fora do registro mínimo. |
+| 7 | Exclusão interrompida | Nova tentativa | Conclui sem erro. |
+| 8 | Correção em andamento | Conta excluída | O Worker termina sem gravar. |
+| 9 | Outro aluno | Exclusão | Dados dele intactos. |
+| 10 | Backup restaurado | Reaplicação | A conta excluída continua excluída. |
+| 11 | Falha ao revogar na Apple | Exclusão | Os dados são apagados e a revogação é tentada de novo. |
+| 12 | Novo login depois da exclusão | Login | Conta nova, sem histórico. |
+
+## 8. Perguntas
+
+Para o produto:
+
+1. Apagar a conta (opção A) e os prazos do §5?
+2. Qual a idade mínima, e como lidar com menores?
+3. Os anúncios do plano gratuito continuam previstos? Eles precisam respeitar a restrição de publicidade para menores.
+4. Como será a página de exclusão na web?
+
+Para o jurídico:
+
+1. Qual a base legal de cada dado, e o que é preciso para adolescentes?
+2. A Lei 15.211/2025 se aplica ao app? O que exige?
+3. Como formalizar a transferência internacional e os contratos com os provedores?
+4. Quais prazos de retenção são obrigatórios, inclusive em backups?
+5. Quem é o controlador, o encarregado e o canal de atendimento?
