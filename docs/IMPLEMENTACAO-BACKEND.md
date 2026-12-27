@@ -114,7 +114,7 @@ Esta é uma regra de produto que atravessa as três equipes.
 - Uma correção já aceita é concluída mesmo que o usuário perca o Premium durante o processamento; novos envios passam a ser rejeitados.
 - A cota consumida pertence ao mês em que a redação foi aceita, mesmo que o Worker termine no mês seguinte.
 
-**Como a cota é consumida.** A reserva e a gravação da redação ocorrem na mesma transação do comando. O servidor mantém um contador por usuário e por mês e o incrementa com um `UPDATE` condicional que só tem efeito se o valor atual for menor que 4. Se nenhuma linha for afetada, a cota acabou. Isso é atômico mesmo com envios simultâneos em dois aparelhos.
+**Como a cota é consumida.** A reserva e a gravação da redação ocorrem na mesma transação do comando. O servidor mantém um contador por usuário e por mês e o incrementa com um `UPDATE` condicional que só tem efeito se o valor atual for menor que o limite. Se nenhuma linha for afetada, a cota acabou. Isso é atômico mesmo com envios simultâneos em dois aparelhos.
 
 | Situação | Resultado | Cota |
 | --- | --- | --- |
@@ -123,8 +123,12 @@ Esta é uma regra de produto que atravessa as três equipes.
 | Premium com cota disponível | `202`; a redação e a mensagem de saída são gravadas. | Consome 1 |
 | Mesmo `commandId` reenviado (rede ruim) | `202` idêntico ao primeiro. | Não consome de novo |
 | Correção termina em falha permanente (`EssayCorrectionFailed`) | O app mostra a falha e a ação de reenviar. | Devolve 1, na mesma transação que grava a falha |
+| Texto de até 7 linhas (`TOO_SHORT`) | `EssayCorrected` com nota zero. | Devolve 1, na mesma transação que grava o resultado |
+| Outra nota zero, como fuga ao tema | `EssayCorrected` com nota zero. | Mantém o 1 consumido |
 | Falha transitória que acaba corrigindo após novas tentativas | `EssayCorrected`. | Mantém o 1 consumido |
 | Virada de mês com a correção em andamento | A correção conclui normalmente. | Fica no mês da submissão |
+
+**Limites de envio (aprovados ou propostos em 27/12/2026).** No máximo 10 envios por mês podem terminar sem gastar a cota, somando falhas e `TOO_SHORT` (aprovado): eles não custam ao aluno, mas custam chamadas de IA. Os que estão em processamento entram na conta. Há também um limite de 10 envios em 24 horas (proposto). Nos dois casos a resposta é `429` e `RATE_LIMITED`, com `details.failedLimit` e `details.resetsAt` ou com `details.dailyLimit`.
 
 **O que a interface precisa mostrar.** Para o usuário Premium, quantas correções restam no mês e quando renovam (`used`, `limit` e `resetsAt` vêm da consulta de direitos, §1.7). Para quem não é Premium, a oferta do Premium no ponto de envio da redação; o texto e o preço dependem do produto e não são inventados aqui. Em ambos os casos a informação vem do servidor, nunca de contagem local.
 
@@ -154,9 +158,9 @@ export type CommandAccepted = {
 
 // contracts/commands/submit-essay.command.ts
 export type SubmitEssayPayload = {
-  essayId: string; // UUID gerado no app
-  text: string;
-  // Tema e limites de tamanho do texto são definidos com o produto (§14).
+  essayId: string; // UUID gerado no app, o mesmo usado no envio das páginas
+  themeId: string; // UUID de um tema publicado
+  pageCount: number; // de 1 ao máximo aceito pelo servidor; as páginas são 1..pageCount
 };
 ```
 
@@ -166,9 +170,10 @@ export type SubmitEssayPayload = {
 
 | Consulta | Rota | Resposta (resumo) |
 | --- | --- | --- |
-| `GetEssay` | `GET /v1/essays/{essayId}` | `status` (`processing`, `completed`, `failed`), `result` quando concluída, `failure` quando falhou, `asOf`; `404` enquanto a projeção ainda não foi aplicada |
+| `GetEssay` | `GET /v1/essays/{essayId}` | `status` (`processing`, `completed`, `failed`), `themeId`, `transcript` e `result` (`EssayResult`) quando concluída, `failure` quando falhou, `asOf`; `404` enquanto a projeção ainda não foi aplicada |
 | `GetEssayList` | `GET /v1/me/essays?before=&limit=` | `items` com `essayId`, `status`, `failure` e `createdAt`, da mais recente para a mais antiga; `nextBefore` e `asOf`. Mesma paginação de `GetMockExamHistory` |
 | `GetEntitlements` | `GET /v1/me/entitlements` | `plan` (`FREE` ou `PREMIUM`) e `essayQuota` (`limit`, `used`, `resetsAt`) ou `null` quando não há direito, `asOf` |
+| `GetConsents` | `GET /v1/me/consents` | Por finalidade: `requiredVersion`, `granted` (aceite vigente dessa versão) e o último registro, `asOf` |
 | `GetPerformanceSummary` | `GET /v1/me/performance` | Estatísticas de desempenho do read store, `asOf` |
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados, `asOf` |
 | `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | `status` e resultado consolidado, `asOf` |
@@ -230,15 +235,15 @@ Regra do projeto: toda decisão deve ter opção gratuita, exceto a IA. A tabela
 
 **Custo da IA (GPT 6.1 - Terra), único custo que cresce por usuário.** Preços por 1 milhão de tokens na página oficial de preços da OpenAI (modelo `gpt-6.1-terra`, camada padrão): entrada US$ 1,00; entrada em cache US$ 0,05; saída US$ 5,00; gravação em cache de 30 minutos US$ 1,25; de 12 horas US$ 2,50. A mesma página mostra uma segunda linha para o modelo com metade desses valores, que parece ser a camada flex ou batch (o rótulo não está explícito, por isso não é usada nas contas).
 
-As quantidades de tokens abaixo são **estimativas de arquitetura, não medições**: cerca de 3.500 tokens de entrada por correção (texto da redação mais prompt e critérios, dos quais cerca de 1.500 formam um prefixo estável) e 1.000 de saída. A tabela de custo por 1.000 assinantes Premium assume o teto de uso (todos usam as 5 correções do mês, ou seja, 5.000 correções):
+As quantidades de tokens abaixo são **estimativas de arquitetura, não medições**. O número de tokens por imagem no modelo escolhido não foi confirmado. Cada redação faz duas chamadas, e a tabela assume o teto de uso (todos usam as 5 correções do mês, ou seja, 5.000 por 1.000 assinantes Premium):
 
-| Cenário | Custo por correção | Custo por mês a cada 1.000 assinantes Premium |
-| --- | --- | --- |
-| Sem cache (3.500 de entrada e 1.000 de saída) | US$ 0,0085 | **US$ 42,50** |
-| Prefixo de 1.500 tokens servido do cache em todas as chamadas | US$ 0,0071 | US$ 35,38 |
-| Saída de 2.000 tokens, sem cache | US$ 0,0135 | US$ 67,50 |
+| Passo | Entrada e saída | Custo por redação | Custo por mês a cada 1.000 assinantes Premium |
+| --- | --- | --- | --- |
+| Transcrição de uma página | 3.000 e 1.000 | US$ 0,0080 | US$ 40,00 |
+| Correção | 4.000 e 1.500 | US$ 0,0115 | US$ 57,50 |
+| Total | 7.000 e 2.500 | US$ 0,0195 | **US$ 97,50** |
 
-O custo por assinante fica em no máximo US$ 0,0425 por mês no cenário base. Para estimar o custo por mil usuários totais, multiplique pela fração de assinantes: com 10% de Premium, US$ 4,25 a cada 1.000 usuários; com 25%, US$ 10,63. O cache só compensa se o prefixo for reaproveitado: escrever custa 25% a mais que a entrada comum e cada leitura economiza cerca de 95%, então basta uma leitura a cada quatro escritas para valer a pena. Todos os números serão substituídos pelo consumo real registrado pelo Worker (tabela `ai_usage`, guia do Back-End) logo nas primeiras semanas.
+O custo por assinante fica em cerca de US$ 0,10 por mês no cenário base. Com os 10 envios sem gasto de cota permitidos (§1.6), chega a cerca de US$ 0,30, sem contar novas tentativas. Para estimar o custo por mil usuários totais, multiplique pela fração de assinantes: com 10% de Premium, US$ 9,75 a cada 1.000 usuários; com 25%, US$ 24,38. O prefixo das instruções pode sair do cache: escrever custa 25% a mais que a entrada comum e cada leitura economiza cerca de 95%, então basta uma leitura a cada quatro escritas para valer a pena. Todos os números serão substituídos pelo consumo real registrado pelo Worker (tabela `ai_usage`, guia do Back-End) logo nas primeiras semanas.
 
 **Custos que dependem do Premium e ainda não foram decididos.** Se o Premium for vendido pelas lojas, as comissões consultadas hoje são: Apple 15% no Small Business Program (receita de até US$ 1 milhão no ano anterior); Google Play 15% sobre assinaturas nos mercados que não estão entre os de estrutura nova (a página lista Austrália, Espaço Econômico Europeu, Japão, Reino Unido e EUA com 10% mais 5% de cobrança). Se for usado o RevenueCat para gerir assinaturas, a página informa que não há cobrança até US$ 2.500 de receita mensal rastreada e 1% acima disso (a página não esclarece se o 1% incide só sobre o excedente). Se o Premium precisa ou não usar a cobrança das lojas depende das diretrizes de cada loja e deve ser confirmado antes de implementar. Nada disso está aprovado: o item segue em aberto (§14 do documento de arquitetura).
 
@@ -481,11 +486,15 @@ CREATE TABLE write.essays (
   id             uuid PRIMARY KEY,    -- essayId gerado no app
   user_id        uuid NOT NULL REFERENCES write.users (id),
   command_id     uuid NOT NULL,
-  text           text NOT NULL,
+  theme_id       uuid REFERENCES write.essay_themes (id),  -- nulo só antes do envio por foto
+  theme_version  integer,
+  page_count     integer,
+  text           text,                -- transcrição da folha, gravada pelo Worker
   status         text NOT NULL CHECK (status IN ('processing', 'completed', 'failed')),
   quota_period   text NOT NULL,       -- 'AAAA-MM' em America/Sao_Paulo
+  quota_refunded boolean NOT NULL DEFAULT false,
   version        integer NOT NULL DEFAULT 1,   -- aggregateVersion
-  result         jsonb,               -- formato definido pela rubrica (em aberto)
+  result         jsonb,               -- EssayResult (§10.4)
   prompt_version text,
   model          text,
   failure_code   text,
@@ -553,6 +562,7 @@ CREATE TABLE write.processed_events (
 CREATE TABLE write.ai_usage (
   id                  bigserial PRIMARY KEY,
   essay_id            uuid NOT NULL,
+  step                text NOT NULL DEFAULT 'correction' CHECK (step IN ('transcription', 'correction')),
   attempt             integer NOT NULL,
   model               text NOT NULL,
   prompt_version      text NOT NULL,
@@ -570,6 +580,17 @@ CREATE TABLE write.push_tokens (       -- migração 0002
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX push_tokens_user ON write.push_tokens (user_id);
+
+CREATE TABLE write.consents (          -- migração 0005; só recebe inserções
+  id          bigserial PRIMARY KEY,   -- o maior de cada finalidade é o registro vigente
+  user_id     uuid NOT NULL REFERENCES write.users (id),
+  command_id  uuid NOT NULL,
+  purpose     text NOT NULL CHECK (purpose IN ('essay_ai')),
+  version     text NOT NULL,           -- versão do texto mostrado
+  granted     boolean NOT NULL,        -- false revoga
+  recorded_at timestamptz NOT NULL
+);
+CREATE INDEX consents_user_purpose ON write.consents (user_id, purpose, id DESC);
 ```
 
 Sobre `write.entitlements`: é a tabela que a `EntitlementPort` lê. **Quem a preenche** (webhook de assinatura, painel interno) é decisão em aberto (§1.6); até lá ela só recebe dados de teste em ambiente de desenvolvimento, e nenhuma rota pública concede Premium.
@@ -581,6 +602,8 @@ CREATE TABLE read.essay_view (
   essay_id          uuid PRIMARY KEY,
   user_id           uuid NOT NULL,
   status            text NOT NULL,
+  theme_id          uuid,
+  transcript        text,
   result            jsonb,
   failure_code      text,
   aggregate_version integer NOT NULL,
@@ -635,14 +658,25 @@ Consequência importante: o reenvio de um comando **já aceito** devolve o `202`
 
 ### 7.1 Passo a passo
 
-Ordem dentro da transação (as validações de borda — corpo, tamanho e tipos — ocorrem antes, na camada `api`):
+As validações de borda (tipos e número de páginas) ocorrem antes, na camada `api`.
+
+**Antes da transação de gravação**, para não segurar conexão do banco enquanto o armazenamento responde:
+
+1. Se o `commandId` já foi aceito com o mesmo payload, devolver a resposta guardada e terminar. As fotos podem já ter sido apagadas.
+2. Conferir plano, consentimento, cota e limites de envio, sem reservar nada. Sem isso, quem não é Premium receberia `ESSAY_PAGES_MISSING`.
+3. Conferir no armazenamento se cada página existe e respeita o tamanho. Faltando alguma: `ESSAY_PAGES_MISSING` (`409`) com `missingPages`. Armazenamento fora do ar: `SERVICE_UNAVAILABLE` (`503`).
+
+**Numa única transação**, em que qualquer recusa desfaz tudo:
 
 1. Reivindicar o `commandId` (§6). Se for reenvio, devolver a resposta guardada e terminar.
-2. Consultar o plano pela `EntitlementPort`. Se não for `PREMIUM` ativo: `PREMIUM_REQUIRED` (`403`), com `ROLLBACK`.
-3. Reservar a cota do mês (SQL abaixo). Se nenhuma linha for devolvida: `ESSAY_QUOTA_EXCEEDED` (`403`) com `limit`, `used` e `resetsAt`, com `ROLLBACK`.
-4. Inserir a redação com `status = 'processing'`, `version = 1` e `quota_period`.
-5. Inserir no outbox o evento `EssaySubmitted` (envelope do §5 da arquitetura, `aggregateVersion = 1`, `correlationId = causationId = commandId`).
-6. Gravar a resposta no `command_log` e confirmar a transação. Responder `202`.
+2. Conferir se o tema está publicado e se o vestibular dele tem rubrica: `VALIDATION_FAILED` (`400`).
+3. Consultar o plano pela `EntitlementPort`: `PREMIUM_REQUIRED` (`403`).
+4. Conferir o consentimento vigente para a IA (§7.6): `CONSENT_REQUIRED` (`403`).
+5. Reservar a cota do mês (SQL abaixo): `ESSAY_QUOTA_EXCEEDED` (`403`) com `limit`, `used` e `resetsAt`.
+6. Conferir os limites de envio (§1.6): `RATE_LIMITED` (`429`). Vem depois da reserva porque o bloqueio da linha da cota põe em fila os envios simultâneos do mesmo usuário.
+7. Inserir a redação com `status = 'processing'`, `version = 1`, `quota_period`, o tema com a versão dele e `page_count`.
+8. Inserir no outbox o evento `EssaySubmitted` (envelope do §5 da arquitetura, `aggregateVersion = 1`, `correlationId = causationId = commandId`).
+9. Gravar a resposta no `command_log` e confirmar a transação. Responder `202`.
 
 ### 7.2 Reserva atômica da cota
 
@@ -657,7 +691,7 @@ RETURNING used;
 
 `$3` é o limite (`ESSAY_MONTHLY_LIMIT`, hoje 5). A primeira submissão do mês cria a linha com `used = 1`. As seguintes só incrementam se `used < limite`; quando a condição falha, o `UPDATE` não afeta linha e nada é devolvido. Duas submissões simultâneas com 4 usos serializam no bloqueio da linha: a segunda reavalia a condição sobre o valor confirmado e é recusada. Isso é o que torna a regra correta com dois aparelhos ao mesmo tempo.
 
-Devolução da cota (falha permanente, §10.4), na mesma transação que grava a falha:
+Devolução da cota (falha permanente ou `TOO_SHORT`), na mesma transação que grava o desfecho e marca `quota_refunded`:
 
 ```sql
 UPDATE write.essay_quota
@@ -701,69 +735,31 @@ export function startOfNextPeriod(now: Date): Date {
 
 Testes obrigatórios da função: 31/10/2026 às 23h59 em Brasília ainda é `2026-10`; 01/11/2026 às 00h00 em Brasília já é `2026-11`; dezembro vira janeiro do ano seguinte; `resetsAt` de outubro é `2026-11-01T03:00:00Z`.
 
-### 7.4 Esqueleto do handler
+### 7.4 Onde está o código
 
-```ts
-// backend/src/application/commands/submit-essay.handler.ts
-import type { CommandAccepted, CommandEnvelope } from '@contracts/commands/command-envelope.ts';
-import type { SubmitEssayPayload } from '@contracts/commands/submit-essay.command.ts';
-import { quotaPeriod, startOfNextPeriod } from '../../domain/essay/quota-period.ts';
-import type { EntitlementPort } from '../ports/entitlement.port.ts';
-import type { UnitOfWork } from '../ports/unit-of-work.port.ts';
-import { EssayQuotaExceeded, PremiumRequired } from '../errors.ts';
+`application/commands/submit-essay.handler.ts` segue os passos do §7.1. As regras de plano, consentimento, cota e limites ficam em `application/commands/essay-submission-rules.ts`, porque o pedido de envio de página usa as mesmas.
 
-type Deps = {
-  uow: UnitOfWork;
-  entitlements: EntitlementPort;
-  now: () => Date;
-  newId: () => string;
-  monthlyLimit: number;
-};
+O `payload` do evento carrega só identificadores (`essayId`, `userId`); o Worker busca o resto no banco e no armazenamento. Assim as fotos e o texto do aluno não viajam pelo Redis nem pelos logs de fila.
 
-export function makeSubmitEssayHandler(deps: Deps) {
-  return (userId: string, cmd: CommandEnvelope<SubmitEssayPayload>) =>
-    deps.uow.run(async (tx): Promise<CommandAccepted> => {
-      const claim = await tx.commandLog.claim(userId, cmd, 'SubmitEssay');
-      if (claim.replayed) return claim.response;
+### 7.5 Envio das páginas
 
-      const now = deps.now();
-      const plan = await tx.entitlements.get(userId, now);
-      if (plan !== 'PREMIUM') throw new PremiumRequired();
+`POST /v1/essay-uploads` é síncrono, como o login. O app informa `essayId`, `page` e `sizeBytes` e recebe `url`, `fields` e `expiresAt` para enviar o JPEG direto ao armazenamento. A API nunca recebe os bytes.
 
-      const period = quotaPeriod(now);
-      const used = await tx.quota.reserve(userId, period, deps.monthlyLimit);
-      if (used === null) {
-        throw new EssayQuotaExceeded({
-          limit: deps.monthlyLimit,
-          used: deps.monthlyLimit,
-          resetsAt: startOfNextPeriod(now).toISOString(),
-        });
-      }
+- A chave é montada pelo servidor com o `userId` do token: `essays/{userId}/{essayId}/{page}`. O app não a escolhe.
+- A autorização vale 10 minutos e só para um JPEG com exatamente `sizeBytes` naquela chave. Pedir de novo é seguro: o envio sobrescreve o mesmo objeto.
+- Aplica as regras do §7.1 sem reservar cota, e recusa página de redação já enviada.
+- Limite de 30 pedidos por minuto por usuário, a calibrar.
 
-      await tx.essays.insert({ userId, cmd, period });
-      await tx.outbox.add({
-        eventId: deps.newId(),
-        type: 'EssaySubmitted',
-        aggregateId: cmd.payload.essayId,
-        aggregateVersion: 1,
-        correlationId: cmd.commandId,
-        causationId: cmd.commandId,
-        occurredAt: now.toISOString(),
-        payload: { essayId: cmd.payload.essayId, userId },
-      });
+A porta é a `EssayImagePort`. **O armazenamento real ainda não está ligado**: `infrastructure/storage/unconfigured.essay-image.adapter.ts` ocupa o lugar dele e responde `503` a todo envio.
 
-      const response: CommandAccepted = {
-        commandId: cmd.commandId,
-        status: 'accepted',
-        receivedAt: now.toISOString(),
-      };
-      await tx.commandLog.complete(userId, cmd.commandId, response);
-      return response;
-    });
-}
-```
+### 7.6 Consentimento para a IA
 
-O `payload` do evento carrega só identificadores (`essayId`, `userId`); o Worker busca o texto no banco. Assim o texto do aluno não viaja pelo Redis nem pelos logs de fila.
+Nenhuma foto sai do aparelho antes do aceite: sem ele, o pedido de envio de página e o `SubmitEssay` respondem `CONSENT_REQUIRED`.
+
+- `RecordConsent` (`POST /v1/commands/record-consent`) acrescenta um aceite ou uma revogação a `write.consents`. O histórico nunca é alterado: os papéis da API e do Worker não têm `UPDATE` nessa tabela.
+- Só se aceita a versão em vigor do texto. Revogar vale sempre.
+- As versões exigidas ficam em `application/consent-versions.ts`. A atual, `provisorio-1`, é um marcador até o texto da tela ser definido. Mudar o valor invalida os aceites anteriores.
+- Revogar impede novos envios; o que já foi aceito é concluído.
 
 ## 8. Outbox transacional e relay
 
@@ -918,8 +914,9 @@ Se nada for devolvido, o evento já foi processado: o processador termina com su
 
 | Tipo | Exemplos | Tratamento |
 | --- | --- | --- |
-| Transitório | Tempo limite, `429`, `5xx` da IA; banco indisponível; saída da IA inválida nas primeiras tentativas | Lançar o erro comum; o BullMQ repete com o backoff |
-| Permanente | Payload inválido; conteúdo rejeitado pela IA; saída fora do esquema depois das tentativas | Executar o tratamento de falha final (abaixo) e lançar `UnrecoverableError` |
+| Transitório | Tempo limite, `429`, `5xx` da IA; banco ou armazenamento indisponível; saída da IA inválida nas primeiras tentativas | Lançar o erro comum; o BullMQ repete com o backoff |
+| Permanente | Payload inválido; conteúdo rejeitado pela IA; página ausente no armazenamento; saída fora do esquema depois das tentativas | Executar o tratamento de falha final (abaixo) e lançar `UnrecoverableError` |
+| Foto que não serve | Folha ilegível, sem texto ou arquivo que não é JPEG | Gravar a falha e devolver a cota, **sem** `dead-letter`: o aluno resolve com outra foto, e a operação não precisa ser alertada |
 | Tentativas esgotadas | A última tentativa também falhou | Mesmo tratamento de falha final |
 
 Tratamento de falha final, numa **única transação**: marcar a entidade como `failed` com `failure_code`, devolver a cota (§7.2), inserir no outbox o evento `...Failed` e inserir no outbox a mensagem técnica `MessageDeadLettered` com o contexto do erro (job, tentativas, mensagem), que o relay roteia para a fila `dead-letter`. Só depois disso o processador lança `UnrecoverableError` para que o BullMQ encerre o job como falho sem novas tentativas. Como o tratamento é um passo explícito do código, ele não depende de recurso específico da versão do BullMQ.
@@ -958,13 +955,18 @@ Limites conhecidos:
 ### 10.1 Pipeline
 
 1. Consumir o job `EssaySubmitted`; obter o `eventId` e o `essayId`.
-2. Ler (sem registrar nada) se o `eventId` já consta em `processed_events` e carregar a redação; se o evento já foi processado ou a redação já está `completed` ou `failed`, terminar com sucesso.
-3. **Fora de transação**, chamar `AiPort.correctEssay` com tempo limite próprio e `AbortSignal` (não segurar conexão do banco durante a chamada à IA).
-4. Registrar o uso de tokens em `write.ai_usage` (também em caso de saída inválida, porque a chamada foi cobrada).
-5. Validar a saída com `zod`. Inválida: erro transitório; nas tentativas finais, falha permanente (§9.5).
-6. Numa transação: gravar `result`, `prompt_version`, `model`, `status = 'completed'`, `version = 2`, e inserir no outbox o `EssayCorrected` (`aggregateVersion = 2`).
+2. Ler (sem registrar nada) a redação, o tema e se o `eventId` já consta em `processed_events`. Se a redação já terminou, repetir só a exclusão das fotos e encerrar com sucesso: o Worker pode ter caído entre gravar o resultado e apagá-las.
+3. Se ainda não há transcrição, ler as páginas em ordem, conferir que são JPEG e chamar `AiPort.transcribeEssay`. Guardar o texto na mesma transação que registra o custo, para uma nova tentativa ir direto à correção.
+4. Contar as linhas escritas. Até 7, gravar o resultado `TOO_SHORT` sem chamar a correção e ir ao passo 8.
+5. Chamar `AiPort.correctEssay` com o texto e o tema.
+6. Registrar o uso de tokens em `write.ai_usage`, com o passo (também em caso de saída inválida, porque a chamada foi cobrada).
+7. Validar a saída com `zod` e montar o resultado (§10.4). Inválida: erro transitório; nas tentativas finais, falha permanente (§9.5).
+8. Numa transação: gravar `result`, `prompt_version`, `model`, `status = 'completed'`, `version = 2`, devolver a cota se for `TOO_SHORT`, e inserir no outbox o `EssayCorrected` (`aggregateVersion = 2`).
+9. Apagar as fotos. Se a exclusão falhar, a correção vale do mesmo jeito, e a regra de ciclo de vida do armazenamento apaga o que sobrar.
 
-O registro em `processed_events` acontece **na transação do passo 6**, junto do resultado: o passo 2 só lê. Se a chamada à IA for refeita por uma reentrega, o resultado gravado e o evento continuam únicos, mas a chamada pode ser cobrada duas vezes; por isso o `ai_usage` registra cada tentativa e as tentativas por saída inválida têm limite baixo (proposta: 2).
+O armazenamento e a IA são chamados **fora de transação**, cada chamada de IA com tempo limite próprio e `AbortSignal`.
+
+O registro em `processed_events` acontece **na transação do passo 8**, junto do resultado: o passo 2 só lê. Se uma chamada à IA for refeita por uma reentrega, o resultado gravado e o evento continuam únicos, mas a chamada pode ser cobrada duas vezes; por isso o `ai_usage` registra cada resposta e as saídas inválidas têm limite baixo em cada passo (proposta: 2).
 
 ### 10.2 `AiPort`
 
@@ -976,17 +978,21 @@ export type AiUsage = {
   outputTokens: number;
 };
 
-export type AiCorrection = {
+export type AiOutput = {
   raw: unknown;       // saída bruta; só o Worker a vê e ela é validada antes de qualquer uso
   model: string;
   usage: AiUsage;
 };
 
 export interface AiPort {
-  correctEssay(
-    input: { essayText: string; promptVersion: string },
+  transcribeEssay(
+    input: { pages: Uint8Array[]; promptVersion: string },
     opts: { signal: AbortSignal },
-  ): Promise<AiCorrection>;
+  ): Promise<AiOutput>;
+  correctEssay(
+    input: { essayText: string; theme: EssayThemeRecord; promptVersion: string },
+    opts: { signal: AbortSignal },
+  ): Promise<AiOutput>;
 }
 
 export class TransientAiError extends Error {}  // tempo limite, 429, 5xx: o BullMQ repete
@@ -997,20 +1003,36 @@ export class PermanentAiError extends Error {}  // conteúdo rejeitado: sem nova
 
 Fica em `infrastructure/ai/openai.ai.adapter.ts`. Regras:
 
-- O modelo vem de `AI_MODEL`. A página de preços da OpenAI o lista como `gpt-6.1-terra`; confirme o identificador, os limites de contexto e de saída e o formato de saída estruturada na documentação da API **antes** de implementar. Não foi possível ler a página de lançamento do modelo (a requisição falhou), então esses três itens continuam em aberto.
+- O modelo vem de `AI_MODEL`. A documentação do `gpt-6.1-terra` (27/12/2026) confirma o identificador, a entrada de texto e imagem, a saída estruturada, o contexto de 1.050.000 tokens e a saída de até 128.000. Ela não informa os limites de resolução nem os tokens por imagem desse modelo.
+- As fotos vão no corpo da requisição, em base64. Nenhum endereço do armazenamento sai do servidor.
 - Construa o cliente com **`maxRetries: 0`**: as tentativas são do BullMQ (backoff, limite de taxa e contagem de falhas). Retentativas escondidas no SDK dobrariam o custo e confundiriam a contagem.
 - Tempo limite por chamada em `AI_TIMEOUT_MS`, mais um `AbortSignal` do Worker.
 - Traduza erros: tempo limite, `429` e `5xx` viram `TransientAiError`; rejeição de conteúdo e erro `4xx` de requisição viram `PermanentAiError`.
 - A chave `OPENAI_API_KEY` existe só no servidor, fora do repositório e dos logs.
-- O adaptador **não** loga o texto enviado nem a resposta bruta.
-- Envie só o texto da redação e os critérios: nada de `userId`, e-mail ou metadados do aluno (minimização, LGPD).
+- O adaptador **não** loga o texto, as fotos nem a resposta bruta.
+- Envie só as fotos, o texto da redação, o tema e os critérios: nada de `userId`, e-mail ou metadados do aluno (minimização, LGPD).
 
 ### 10.4 Prompts versionados
 
-`infrastructure/ai/prompts/essay-correction.v1.ts` exporta `PROMPT_VERSION` e a função que monta a entrada. O conteúdo do prompt e a rubrica **vêm do produto**: este guia não define critérios nem notas. Duas regras técnicas:
+Cada versão é um arquivo em `infrastructure/ai/prompts`, com instruções, formato de saída estruturada e esquema `zod`. Mudar o texto, o critério ou o esquema cria outra versão. Regras comuns:
 
 - **Prefixo estável primeiro.** Instruções e rubrica vêm no início e o texto da redação por último. Assim o prefixo pode ser servido do cache de entrada (US$ 0,05 por milhão de tokens, contra US$ 1,00 sem cache).
+- **Texto do aluno é dado.** Tema e redação vão num objeto JSON, e as instruções dizem que nada ali é ordem para o modelo.
 - **Versão registrada.** Cada resultado grava `prompt_version` e `model`, para auditoria e comparação.
+
+**Transcrição (`transcricao-v1`).** Copia o manuscrito linha a linha, com os erros do aluno, e usa `[ilegível]` no lugar do que não dá para ler. A folha é recusada com `IMAGE_UNREADABLE` se a IA não conseguir lê-la ou se mais de 10% das palavras forem ilegíveis (proposta), e com `NO_ESSAY_TEXT` se não houver texto.
+
+**Correção do Enem (`enem-v1`).** Critérios aprovados em 27/12/2026, resumidos da cartilha do participante de 2026 do Inep. A IA devolve a nota de cada competência (0, 40, 80, 120, 160 ou 200), o motivo de uma nota zero, as linhas copiadas dos textos de apoio e até 8 comentários com um trecho literal. O resto é do servidor, em `domain/essay/grading.ts`:
+
+- o total, o ponto forte e o ponto a melhorar, que ficam nulos quando todas as notas são iguais;
+- a posição de cada trecho na transcrição; comentário com trecho que não existe nela é descartado;
+- a regra das 7 linhas, sem contar as copiadas. O título conta.
+
+Zero na C2 anula a redação na cartilha, então a saída que traz esse zero sem o motivo é inválida.
+
+Só o Enem tem rubrica (`domain/essay/rubric.ts`). Temas de outros vestibulares não aceitam redação.
+
+**A `enem-v1` ainda não pode ser ativada em produção.** Antes, é preciso conferir a descrição dos níveis de cada competência com o PDF da cartilha, porque ela foi escrita a partir de um resumo, e comparar as notas com as de corretores qualificados numa amostra autorizada. Estar registrada não a ativa: sem `AI_PROMPT_VERSION`, o Worker não consome a fila.
 
 ### 10.5 Custo e freio orçamentário
 
@@ -1018,7 +1040,7 @@ Cada chamada grava em `write.ai_usage` os tokens (entrada, entrada em cache e sa
 
 `cost_usd = (entrada_sem_cache × preço_entrada + entrada_em_cache × preço_cache + saída × preço_saída) ÷ 1.000.000`
 
-Com esses registros, as estimativas do §1.8 (US$ 42,50 por mês a cada 1.000 assinantes Premium no cenário base) são substituídas por medições logo nas primeiras semanas. Opcionalmente, `AI_MONTHLY_BUDGET_USD` ativa um freio: antes de cada chamada o Worker compara o gasto do mês e, ao ultrapassar o valor, pausa a fila (`worker.pause()`) e dispara um alerta. As redações continuam na fila, não falham. O freio é recomendado e entra no marco B6 se aprovado.
+Com esses registros, as estimativas do §1.8 (US$ 97,50 por mês a cada 1.000 assinantes Premium no cenário base) são substituídas por medições logo nas primeiras semanas. Opcionalmente, `AI_MONTHLY_BUDGET_USD` ativa um freio: antes de cada chamada o Worker compara o gasto do mês e, ao ultrapassar o valor, pausa a fila (`worker.pause()`) e dispara um alerta. As redações continuam na fila, não falham. O freio é recomendado e entra no marco B6 se aprovado.
 
 ### 10.6 O que o Worker nunca faz
 
@@ -1096,14 +1118,15 @@ Todo corpo, parâmetro e cabeçalho é validado com `zod` antes do handler. O es
 import { z } from 'zod';
 import type { SubmitEssayPayload } from '@contracts/commands/submit-essay.command.ts';
 
-export const submitEssayPayloadSchema = (maxChars: number) =>
+const submitEssayPayloadSchema = (maxPages: number) =>
   z.object({
     essayId: z.uuid(),
-    text: z.string().min(1).max(maxChars),
+    themeId: z.uuid(),
+    pageCount: z.number().int().min(1).max(maxPages),
   }) satisfies z.ZodType<SubmitEssayPayload>;
 ```
 
-O limite `maxChars` vem da configuração (`ESSAY_MAX_CHARS`), definido pelo produto e **sem valor padrão inventado**. O `commandId` precisa ser UUID v4 e o `issuedAt` uma data ISO 8601; um relógio do aparelho absurdo (por exemplo anos no futuro) é rejeitado com `VALIDATION_FAILED`, e a decisão de tolerância é do produto.
+O limite `maxPages` vem da configuração (`ESSAY_MAX_PAGES`). O `commandId` precisa ser UUID v4 e o `issuedAt` uma data ISO 8601; um relógio do aparelho absurdo (por exemplo anos no futuro) é rejeitado com `VALIDATION_FAILED`, e a decisão de tolerância é do produto.
 
 ### 12.3 Erros
 
@@ -1113,6 +1136,10 @@ Um único tratador de erros traduz erros de domínio para o `ApiError` do §1.7 
 | --- | --- |
 | `PremiumRequired` | `403` `PREMIUM_REQUIRED` |
 | `EssayQuotaExceeded` | `403` `ESSAY_QUOTA_EXCEEDED` com `limit`, `used`, `resetsAt` |
+| `ConsentRequired` | `403` `CONSENT_REQUIRED` |
+| `EssayPagesMissing` | `409` `ESSAY_PAGES_MISSING` com `missingPages` |
+| `EssaySubmissionLimitReached` | `429` `RATE_LIMITED` com `dailyLimit` ou com `failedLimit` e `resetsAt` |
+| `EssayImagesUnavailable` | `503` `SERVICE_UNAVAILABLE` |
 | `CommandIdConflict` | `409` `COMMAND_ID_CONFLICT` |
 | Falha de validação | `400` `VALIDATION_FAILED` |
 | Token ausente ou inválido | `401` `UNAUTHENTICATED` |
@@ -1123,7 +1150,7 @@ Um único tratador de erros traduz erros de domínio para o `ApiError` do §1.7 
 - `@fastify/helmet` com os cabeçalhos padrão; `@fastify/cors` **desabilitado** (o app nativo não precisa de CORS); habilitar só se a web for adotada, com lista explícita de origens.
 - `@fastify/rate-limit` global e mais restrito em `/v1/auth/*`. Chave de limite: `userId` quando autenticado, IP caso contrário.
 - `trustProxy` ligado, porque a API fica atrás do Caddy; o IP real vem de `X-Forwarded-For` somente do proxy.
-- `bodyLimit` baixo para comandos (valor a calibrar com o limite do texto da redação) e tempo limite de requisição.
+- `bodyLimit` de 64 KiB (as fotos não passam pela API) e tempo limite de requisição.
 - O servidor escuta em `0.0.0.0` apenas dentro da rede do Compose; a única porta pública é a do proxy (guia de DevOps).
 
 ## 13. Autenticação e identidade
@@ -1181,11 +1208,13 @@ NODE_ENV=development DATABASE_URL=... npm run premium:test -- revoke <userId>
 
 Resposta (`GetEntitlements`): `plan`, `essayQuota` (`limit`, `used` do período atual, `resetsAt`) ou `null` quando o plano não dá direito, e `asOf` igual ao instante da leitura.
 
+**`GetConsents` também lê do write store**, pela `ConsentReader`, pelo mesmo motivo: o app decide com ela se mostra a tela de consentimento logo depois de um aceite ou de uma revogação.
+
 ## 15. Observabilidade
 
 ### 15.1 Logs
 
-`pino` em JSON no `stdout` (o Docker coleta). Todo log e todo job carrega `correlationId` (o `commandId`). Campos comuns: `level`, `time`, `msg`, `correlationId`, `route` ou `queue`, `jobId`, `eventId`. O `redact` do `pino` remove `req.headers.authorization`, `*.text`, `*.idToken`, `*.refreshToken`, `*.accessToken`, `*.token` e `*.pushToken`. As mensagens de erro do Drizzle trazem os parâmetros da consulta; por isso, os erros que saem do `UnitOfWork` levam só o motivo e o código do Postgres e o SQL sem valores. **Texto de redação, tokens e chaves nunca aparecem em log.**
+`pino` em JSON no `stdout` (o Docker coleta). Todo log e todo job carrega `correlationId` (o `commandId`). Campos comuns: `level`, `time`, `msg`, `correlationId`, `route` ou `queue`, `jobId`, `eventId`. O `redact` do `pino` remove `req.headers.authorization`, `*.text`, `*.idToken`, `*.refreshToken`, `*.accessToken`, `*.token`, `*.pushToken`, `*.transcript` e `*.fields` (a assinatura do envio). As mensagens de erro do Drizzle trazem os parâmetros da consulta; por isso, os erros que saem do `UnitOfWork` levam só o motivo e o código do Postgres e o SQL sem valores. **Texto de redação, tokens e chaves nunca aparecem em log.**
 
 ### 15.2 Métricas
 
@@ -1223,8 +1252,9 @@ O alerta de 80% do orçamento é `ai_cost_month_to_date_usd / ai_monthly_budget_
 - **Validação na borda** de comando, consulta, evento e saída da IA.
 - **Autorização por objeto:** toda consulta e todo comando filtram por `userId` do token; trocar `essayId` na rota não pode expor a redação de outro usuário (teste obrigatório).
 - **Dados em trânsito:** TLS pelo Caddy; Postgres e Redis só na rede interna, com senha. Redis com `requirepass`.
-- **Minimização:** o texto do aluno só trafega do servidor para o provedor de IA, sem identificadores; o Redis e os logs nunca recebem o texto.
-- **LGPD em aberto** (§14 da arquitetura): base legal, retenção, exclusão e consentimento para envio ao provedor. Nenhum comando ou consulta que dependa deles é implementado sem a decisão; não crie rotina de exclusão por conta própria.
+- **Minimização:** as fotos e o texto do aluno só trafegam do servidor para o provedor de IA, sem identificadores; o Redis e os logs nunca os recebem. As fotos são apagadas quando a redação termina.
+- **Consentimento:** exigido antes da primeira foto (§7.6), com o texto da tela ainda por definir.
+- **LGPD em aberto** (§14 da arquitetura): base legal e retenção. Nenhum comando ou consulta que dependa deles é implementado sem a decisão. A exclusão de conta foi aprovada em 27/12/2026 e ainda não está implementada.
 - **Dependências:** `npm audit` e atualizações regulares; novas dependências só com aprovação.
 - **Reprocesso de `dead-letter`:** feito por script administrativo, nunca por rota pública.
 
@@ -1236,11 +1266,12 @@ Executor proposto: Vitest (P7). Os testes de integração leem `DATABASE_URL` e 
 | --- | --- |
 | `quota-period` | Os quatro casos do §7.3, incluindo a virada em Brasília |
 | Idempotência | Reenvio devolve o mesmo `202`; payload diferente com o mesmo `commandId` dá `409`; reenvio concorrente cria um único efeito |
-| `SubmitEssay` | Sem Premium (`403`); com 0, 4 e 5 usos; duas submissões simultâneas com 4 usos (uma passa); reenvio não consome a cota de novo; perda do Premium depois da aceitação não invalida o reenvio |
+| `SubmitEssay` | Sem Premium (`403`); com 0, 4 e 5 usos; duas submissões simultâneas com 4 usos (uma passa); reenvio não consome a cota de novo; perda do Premium depois da aceitação não invalida o reenvio; páginas que faltam; tema retirado ou sem rubrica; consentimento ausente, antigo ou revogado; limites de envio, com envios simultâneos |
 | Devolução da cota | Falha permanente devolve 1 e o contador nunca fica negativo |
 | Outbox e relay | Linha gravada com a transação; relay publica uma vez por fila de destino; queda após publicar gera duplicata absorvida; reconciliador republica uma redação `processing` cujo job sumiu do Redis |
 | BullMQ (integração) | `jobId` duplicado ignorado; retry com backoff; `UnrecoverableError` encerra sem repetir; `dead-letter` recebe a mensagem; processador idempotente por `eventId` |
-| Worker de correção | Com um `AiPort` falso e determinístico (um dublê de teste, não dado de produto): sucesso, erro transitório seguido de sucesso, saída inválida, falha permanente |
+| Worker de correção | Com um `AiPort` falso e determinístico (um dublê de teste, não dado de produto): sucesso, erro transitório seguido de sucesso, saída inválida em cada passo, falha permanente, foto que não serve, texto de até 7 linhas, reentrega que só apaga as fotos |
+| Nota do Enem | Escala, competências exatas, motivo de zero, soma do servidor, trecho inexistente descartado |
 | Projeções | Evento antigo ignorado; evento repetido não duplica contador; `asOf` atualizado |
 | API | Cada status e `code` do §1.7; `404` de `GetEssay`; um usuário não lê a redação de outro; tokens inválidos e expirados; limite de taxa |
 | Autenticação | `idToken` com `aud`, `iss` ou `exp` errado é recusado; rotação de refresh; reuso de token revogado revoga a família |
@@ -1261,13 +1292,17 @@ Somente nomes: valores nunca entram no repositório, nos logs nem nesta document
 | `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` | Tokens de acesso | Segredo com pelo menos 32 bytes |
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_ID` | Validação do `idToken` | Valores públicos |
 | `OPENAI_API_KEY` | IA | **Segredo**; só no servidor e apenas no ambiente do Worker |
-| `AI_MODEL`, `AI_TIMEOUT_MS` | IA | Modelo confirmado na documentação da API; `AI_TIMEOUT_MS` deve ficar abaixo do `stop_grace_period` do Worker (150 s), com folga para gravar o resultado (proposta: até 120000) |
+| `AI_MODEL`, `AI_TIMEOUT_MS` | IA | Modelo confirmado na documentação da API; `AI_TIMEOUT_MS` deve ficar abaixo do `stop_grace_period` do Worker (150 s), com folga para gravar o resultado. Vale para cada chamada, e cada redação faz duas: até 60000 cabe a redação inteira |
 | `AI_PRICE_INPUT_PER_M`, `AI_PRICE_CACHED_INPUT_PER_M`, `AI_PRICE_OUTPUT_PER_M` | Cálculo de custo | 1,00 / 0,05 / 5,00 em 30/10/2026 |
 | `AI_MONTHLY_BUDGET_USD` | Orçamento mensal da IA | Opcional; hoje só alimenta `ai_monthly_budget_usd` (o freio depende de aprovação) |
 | `ESSAY_MONTHLY_LIMIT` | Cota por mês | 5 (D9) |
-| `ESSAY_MAX_CHARS` | Tamanho do texto | **Definido pelo produto; sem padrão** |
+| `ESSAY_MONTHLY_FAILED_LIMIT` | Envios por mês sem gasto da cota | 10 |
+| `ESSAY_DAILY_SUBMISSIONS` | Envios em 24 horas | 10 (proposta) |
+| `ESSAY_MAX_PAGES` | Páginas por redação | 4 (proposta) |
+| `ESSAY_IMAGE_MAX_BYTES` | Tamanho de cada foto | 8 MiB (proposta; medir em aparelhos) |
+| `ESSAY_TRANSCRIPT_MAX_CHARS` | Limite técnico da transcrição, no Worker | 10.000. Cerca de três vezes uma redação longa de uma página. Substitui `ESSAY_MAX_CHARS`, que não é mais lida |
 | `ESSAY_WORKER_CONCURRENCY`, `ESSAY_RATE_LIMIT_PER_MIN` | Worker | Propostas iniciais a calibrar |
-| `AI_PROMPT_VERSION` | Versão do prompt de correção usada pelo Worker | Precisa estar registrada em `infrastructure/ai/prompts`; sem ela a fila `essay-correction` não é consumida |
+| `AI_PROMPT_VERSION` | Versão do prompt de correção usada pelo Worker | Precisa estar registrada em `infrastructure/ai/prompts`; sem ela a fila `essay-correction` não é consumida. Deixe vazia em produção até a comparação com corretores (§10.4) |
 | `EXPO_ACCESS_TOKEN` | Push | **Segredo**, opcional; só no ambiente do Worker. Exigido apenas se a segurança reforçada de push estiver ligada no projeto do Expo |
 | `METRICS_PORT` | Métricas | Porta interna; padrão `9464` |
 | `GIT_SHA` | Versão em execução | Devolvida no corpo do `/readyz` (`version`); definida pela entrega |
@@ -1306,11 +1341,13 @@ Os marcos `F#` e `D#` referem-se aos guias do Front-End e do DevOps.
 | Aprovação de P1, P2, P3, P6, P7, P8 e P9 | Responsável pelo produto | B0 em diante |
 | Exceção de `GetEntitlements` (leitura do write store) | Arquiteto responsável | B2 |
 | Fonte do plano Premium e preenchimento de `write.entitlements` | Produto | Premium real em produção |
-| Rubrica, formato do `result` e prompt da correção | Produto | B4 |
-| Identificador, limites de contexto e de saída e formato estruturado do GPT 6.1 - Terra; limite de taxa da conta | Equipe do backend, na documentação da API | B4 |
-| Campos de negócio dos comandos, `ESSAY_MAX_CHARS` e regras de simulado | Produto | B3 a B5 |
+| Comparação das notas da `enem-v1` com as de corretores, numa amostra autorizada | Produto | Ativar a correção em produção |
+| Texto da tela de consentimento | Produto e jurídico | Trocar a versão provisória (§7.6) |
+| Aprovação da especificação da foto e do armazenamento | Produto | Ligar o envio real (§7.5) |
+| Limite de taxa da conta na OpenAI e tokens por imagem | Equipe do backend | B4 |
+| Campos de negócio dos comandos e regras de simulado | Produto | B3 a B5 |
 | Premium de teste (§14), textos dos avisos e envio a quem não escolheu a preferência de avisos (§21.5) | Produto | Merge da implementação, já pronta |
-| LGPD: base legal, retenção, exclusão e consentimento | Produto e jurídico | Dados pessoais em produção |
+| LGPD: base legal e retenção | Produto e jurídico | Dados pessoais em produção |
 | Janela da cota (mês corrido) e política de tolerância do relógio | Produto | B4 |
 
 ## 21. Estado da implementação
@@ -1325,7 +1362,7 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 | B1 | Feito | Migrações `0000_initial_schema` (§5) e `0001_database_roles` (§16). O drizzle-kit não gera reversão: as migrações só avançam (expandir e depois contrair). |
 | B2 | Feito | O login real em aparelho depende do app (F#) e dos identificadores de cliente do Google e da Apple. |
 | B3 | Feito | O projetor de desempenho está bloqueado (§21.3). |
-| B4 | Feito, exceto a chamada real à IA | Faltam o prompt e a rubrica do produto e a confirmação do formato de saída do `gpt-6.1-terra`. |
+| B4 | Feito, exceto o armazenamento real e a chamada real à IA | Ver §21.6. |
 | B5 | Parcial | `CompleteMockExam`, evento, roteamento e projeção `mock_exam_view` existem; o Worker de simulados espera as regras de simulado. |
 | B6 | Parcial | Logs, métricas e papéis de banco feitos; Sentry, alertas e freio orçamentário pendentes. |
 | B7 | Não iniciado | Depende do D3 (VM). |
@@ -1336,15 +1373,15 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 - **Configuração do Vitest.** Os imports de `@contracts/*` são só de tipo e somem antes da execução, então os testes não precisam do alias. O `vitest.config.ts` só desliga a execução de arquivos em paralelo, porque os testes de integração recriam os esquemas do mesmo banco de teste.
 - **Regras de camada no lint.** O `eslint.config.js` aplica as regras do §4.1 com `no-restricted-imports`. `application` e `workers` usam só portas (`QueuePort`, `Logger`, `AiPort`); BullMQ, pino e o SDK da OpenAI ficam em `infrastructure`.
 - **`NOT_FOUND` no `ErrorCode`.** O `404` de `GetEssay` (§1.7) precisava de um código, que foi adicionado em `contracts/api-error.ts`. O §1.7 dos guias de Front-End e DevOps deve receber a mesma linha.
-- **Códigos de falha da redação.** São `AI_REJECTED`, `AI_INVALID_OUTPUT` e `PROCESSING_FAILED` (`EssayFailureCode` em `contracts/queries/get-essay.query.ts`). `GetEssay` expõe só o código, nunca o erro do provedor.
+- **Códigos de falha da redação.** São `IMAGE_UNREADABLE`, `NO_ESSAY_TEXT`, `AI_REJECTED`, `AI_INVALID_OUTPUT` e `PROCESSING_FAILED` (`EssayFailureCode` em `contracts/queries/get-essay.query.ts`). `GetEssay` expõe só o código, nunca o erro do provedor.
 - **Identificadores reutilizados.** Um `essayId` ou `mockExamId` já usado por outro comando é recusado com `400 VALIDATION_FAILED`, e a transação inteira é desfeita (a cota volta).
 - **Respostas e rotina.** `AnswerQuestion` e `RecordRoutineProgress` usam o `commandId` como identificador do registro, porque um comando registra um fato. `answered_at` e `recorded_at` vêm do `issuedAt`, porque o aluno pode ter agido offline. A tolerância a relógio absurdo continua com o produto (§12.2).
 - **Projeções leem o write store.** Os projetores de `essay_view` e `mock_exam_view` carregam o estado atual do agregado e aplicam a versão dele. Assim, o resultado da correção não passa pelo Redis e um evento atrasado não regride a linha.
-- **Prompt de correção.** `infrastructure/ai/prompts/essay-correction.prompt.ts` define o formato de uma versão de prompt (instruções, montagem da entrada, formato de saída e esquema `zod` do resultado) e um registro vazio. Sem a versão de `AI_PROMPT_VERSION` registrada, o Worker não consome `essay-correction`, e as redações aceitas aguardam na fila.
+- **Prompt de correção.** `infrastructure/ai/prompts/essay-correction.prompt.ts` define o formato de uma versão de prompt (instruções, montagem da entrada, formato de saída e esquema `zod`) e o registro das versões. Sem `AI_PROMPT_VERSION` com uma versão registrada, o Worker não consome `essay-correction`, e as redações aceitas aguardam na fila.
 - **Readiness.** `/readyz` testa Postgres e Redis, como pede o §12.1. Com o Redis fora do ar, a API continua aceitando comandos, mas `/readyz` responde `503`; o healthcheck do DevOps deve levar isso em conta.
 - **Limite de taxa** em memória por processo: 300 por minuto global e 20 por minuto em `/v1/auth/*`, valores a calibrar no B7. Usar o Redis faria a API depender dele.
 - **`trustProxy`** confia apenas em endereços privados (`loopback,uniquelocal`), porque a API só é alcançável pela rede interna do Compose.
-- **`bodyLimit`** é `ESSAY_MAX_CHARS × 4 + 16 KiB` (pior caso de UTF-8 mais o envelope).
+- **`bodyLimit`** é fixo em 64 KiB, porque as fotos vão direto ao armazenamento.
 - **Imagem de produção.** O backend foi validado com o `Dockerfile` do DevOps (`npm ci --omit=dev --ignore-scripts`): as dependências de produção funcionam sem scripts de instalação (o `msgpackr-extract`, opcional do BullMQ, cai na implementação em JavaScript). Na imagem, `migrate`, a API, o Worker e o relay subiram contra Postgres 18 e Redis 8.2; `/readyz` respondeu `200` com a versão e as métricas apareceram na porta `9464`.
 - **Papéis de banco.** A migração `0001` cria os papéis de grupo `aprova_api` (API e relay) e `aprova_worker`, sem login. Os usuários de login e as senhas ficam com o DevOps: cada login recebe o papel com `GRANT aprova_api TO <login>` (ou `GRANT aprova_worker`). As migrações rodam sempre com o mesmo papel dono dos esquemas (`aprova_admin` no Compose), porque os `ALTER DEFAULT PRIVILEGES` da `0001` valem para os objetos criados por esse papel. Como a API serve comandos e consultas no mesmo processo, não há papel separado para consultas. O teste `test/integration/database-roles.test.ts` cria logins nesses grupos, como faz `infra/scripts/create-db-logins.sh`, e roda com eles o login, o refresh, os comandos, o relay (inclusive o reconciliador e a limpeza do outbox), os Workers e as consultas. O teste também confirma que a API não grava no read store, que os Workers não apagam no write store e que nenhum dos dois altera o esquema.
 - **Integração com o app e com a operação (08/11/2026).** Depois dos merges do Front-End e do DevOps no `development`, o backend foi conferido contra o que eles usam:
@@ -1355,12 +1392,12 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 
   Nada precisou mudar no código. A variável `SENTRY_DSN` já está nos arquivos de ambiente, mas o backend ainda não a lê, porque o P9 não foi aprovado. Enquanto `AI_PROMPT_VERSION` não estiver definida, o alerta de atraso da fila `essay-correction` dispara, porque as redações ficam guardadas na fila.
 - **Republicação de job falho.** Se a última tentativa falhar sem que a falha possa ser gravada (banco fora do ar) ou se o BullMQ desistir de um job travado, a redação fica em `processing`, e o job falho continua retido (`removeOnFail`) com o mesmo `jobId`. Por isso, ao publicar, o adaptador procura o job: se ele estiver falho, volta para a fila com as tentativas zeradas (`job.retry`), em vez de a publicação ser ignorada. Assim o reconciliador do §8.4 recupera o caso.
-- **Saídas inválidas da IA.** O limite (proposta: 2) conta as respostas da IA para a redação registradas em `ai_usage`, e não todas as tentativas. Tempos limite e erros `5xx` não consomem esse limite.
+- **Saídas inválidas da IA.** O limite (proposta: 2) conta as respostas da IA registradas em `ai_usage` para a redação, em cada passo, e não todas as tentativas. Tempos limite e erros `5xx` não consomem esse limite.
 - **Erros de configuração da OpenAI** (`401`, `403`, `404`: chave, permissão ou modelo) são tratados como transitórios. Eles não marcam a redação como recusada pelo conteúdo; se persistirem até a última tentativa, a redação termina como `PROCESSING_FAILED`, com a cota devolvida.
 
 - **Payload de `RecordRoutineProgress`.** Passou de objeto livre a sessão de foco (`method`, `startedAt`, `focusSeconds`, `breakSeconds`, `completed`). Nenhum cliente da `development` usava o comando.
 - **Atualização parcial do perfil.** O `UPDATE` só toca os campos enviados, numa única instrução, então duas atualizações simultâneas não se anulam. `null` é recusado: ausente é "não mudou".
-- **Limites técnicos do cronograma.** No máximo 100 blocos e 120 caracteres por título. Não são regra de produto. O `bodyLimit`, que deriva de `ESSAY_MAX_CHARS`, pode recusar antes um cronograma perto desses máximos.
+- **Limites técnicos do cronograma.** No máximo 100 blocos e 120 caracteres por título. Não são regra de produto. O `bodyLimit` de 64 KiB pode recusar antes um cronograma perto desses máximos.
 - **Configurações do Pomodoro** ficam no perfil, com os intervalos da tela de configuração.
 
 ### 21.3 O que continua bloqueado
@@ -1371,12 +1408,15 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 | Envio de lembretes do cronograma, XP, sequência e conquistas | Regras não definidas pelo produto |
 | Campos de negócio de `AnswerQuestion` e `CompleteMockExam` (hoje objeto JSON livre, guardado em `jsonb`) | Produto |
 | Worker `mock-exam-processing` e evento `MockExamProcessed` | Regras de simulado |
-| Prompt, rubrica, esquema do resultado e chamada real à IA | Produto e documentação do `gpt-6.1-terra` |
+| Chamada real à IA e correção em produção | Comparação com corretores (§10.4) e chave da OpenAI |
+| Envio real das fotos | Aprovação do armazenamento (§7.5) |
+| Correção da Fuvest e de outros vestibulares | Rubrica não aprovada |
 | Freio orçamentário (`AI_MONTHLY_BUDGET_USD`) | Aprovação (§10.5) |
 | Sentry (P9) | Marco B6 |
 | Envio real de push | Credenciais do Firebase e da Apple e build de desenvolvimento |
 | Fonte do plano Premium (quem preenche `write.entitlements`) | Produto |
-| Exclusão de conta e retenção | LGPD |
+| Exclusão de conta | Aprovada em 27/12/2026, a implementar |
+| Prazos de retenção | LGPD |
 
 ### 21.4 Validação
 
@@ -1429,3 +1469,37 @@ Validação em `backend/`, com Node 24.24, PostgreSQL 18.7 e Redis 8.2.13 descar
 - **Não verificado:** envio real pelo Expo. O adaptador foi testado contra um servidor local falso, porque faltam credenciais e build de desenvolvimento. `MockExamProcessed` também não tem produtor até as regras de simulado existirem.
 
 Com a frente de perfil, cronograma e foco (migração `0003_study_profile_schedule_focus`) sobre esta, no mesmo ambiente: 161 testes passando, nenhum pulado.
+
+### 21.6 Redação por foto, consentimento e correção do Enem (27/12/2026)
+
+Aprovados pelo responsável pelo produto em 27/12/2026: envio só por foto, 5 correções por mês, consentimento antes da primeira foto, critérios e notas do Enem, texto de até 7 linhas sem gasto da cota e teto de 10 envios com falha por mês. A especificação técnica da foto (limites, prazo das imagens e armazenamento) ainda espera a resposta dele.
+
+- **Mudança incompatível.** `SubmitEssay` perdeu o campo `text`. Como não há servidor em produção, o contrato foi trocado no mesmo lugar: app e backend precisam entrar juntos.
+- **Migração `0005_essay_photo_and_consents`.** Cria `write.consents` e acrescenta colunas. As novas colunas de tema e páginas aceitam nulo por causa das redações anteriores. As falhas antigas são marcadas como cota devolvida.
+- **Janela de 10 minutos.** A autorização de envio continua válida depois do `202`, então uma página ainda pode ser trocada até o Worker ler. Aceito pela especificação.
+- **`schema-base.ts`.** `write`, `read` e `users` saíram de `schema.ts` para que os arquivos de esquema referenciem uns aos outros sem ciclo de imports.
+
+Para desfazer a `0005`, com a API e os Workers parados e o código anterior pronto para subir:
+
+```sql
+BEGIN;
+DROP TABLE write.consents;
+ALTER TABLE read.essay_view DROP COLUMN theme_id, DROP COLUMN transcript;
+ALTER TABLE write.ai_usage DROP COLUMN step;
+ALTER TABLE write.essays DROP COLUMN theme_id, DROP COLUMN theme_version,
+  DROP COLUMN page_count, DROP COLUMN quota_refunded;
+UPDATE write.essays SET text = '' WHERE text IS NULL;
+ALTER TABLE write.essays ALTER COLUMN text SET NOT NULL;
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798401402144;
+COMMIT;
+```
+
+A reversão **apaga os consentimentos registrados** e o tema de cada redação. Depois que houver aceites reais, faça uma cópia de `write.consents` antes.
+
+Validação em `backend/`, com PostgreSQL 18 e Redis 8.2 descartáveis:
+
+- `typecheck` e `lint` sem erros; 226 testes passando, dos quais 38 de integração.
+- A `0005` foi aplicada sobre um banco na `0004` com redações, desfeita e reaplicada. O esquema ficou igual em cada ponto, e nenhuma redação se perdeu.
+- A API e o Worker subiram como processos. O pedido de envio de página respondeu, em sequência, `PREMIUM_REQUIRED`, `CONSENT_REQUIRED` e, depois do aceite, `503` por falta do armazenamento.
+
+Sem verificação: precisão da transcrição e das notas com o modelo real, tokens por imagem, envio real ao armazenamento. Os testes usam IA e armazenamento falsos; que a IA mantém os erros do aluno e ignora pedidos escritos na folha só se confirma com chamadas reais.
