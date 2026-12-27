@@ -1,6 +1,6 @@
 # Especificação: redação enviada por foto
 
-**Estado:** aprovada em parte, em 27/12/2026: o contrato do envio, as bibliotecas `@aws-sdk/client-s3`, `@aws-sdk/s3-presigned-post` e `expo-file-system`, a foto apagada depois da correção e a foto ilegível sem consumir a cota. O restante continua como proposta, inclusive o provedor de armazenamento, os limites do §3.4 marcados sem aprovação, o limiar de palavras ilegíveis e a regra de ciclo de vida.
+**Estado:** aprovada em parte, em 27/12/2026: o contrato do envio, as bibliotecas `@aws-sdk/client-s3`, `@aws-sdk/s3-presigned-post` e `expo-file-system`, a foto apagada depois da correção e a foto ilegível sem consumir a cota. O restante continua como proposta, inclusive o provedor de armazenamento, os limites do §3.4 (menos o teto mensal de falhas, já aprovado), o limiar de palavras ilegíveis e a regra de ciclo de vida.
 **Data:** 27/12/2026.
 **Documentos relacionados:** [correção de redação](correcao-redacao.md), [questões e simulados](questoes-e-simulados.md) e [privacidade](privacidade-e-exclusao-de-conta.md).
 
