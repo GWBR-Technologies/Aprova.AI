@@ -120,6 +120,14 @@ describe('AccountScreen', () => {
     expect(screen.queryByText(/Ana Souza|750 pontos/)).not.toBeOnTheScreen();
   });
 
+  it('leva à exclusão da conta', async () => {
+    await renderAccount();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Excluir minha conta' }));
+
+    expect(mockPush).toHaveBeenCalledWith('/excluir-conta');
+  });
+
   it('na prévia também oferece as conquistas', async () => {
     await renderAccount(true);
 

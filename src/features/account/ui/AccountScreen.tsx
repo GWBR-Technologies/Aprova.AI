@@ -100,7 +100,10 @@ export function AccountScreen({ preview = false }: { preview?: boolean }) {
 
       {error ? <Banner tone="error" announce message={error} /> : null}
       <Button label="Sair da conta" variant="outline" loading={signingOut} onPress={() => void handleSignOut()} />
-      {/* Exclusão de conta, termos e privacidade dependem da decisão de LGPD, ainda em aberto (§9.4). */}
+      <Group title="CONTA">
+        <ListRow label="Excluir minha conta" tone="danger" onPress={() => router.push('/excluir-conta')} last />
+      </Group>
+      {/* Termos e política de privacidade dependem do texto do produto e do jurídico. */}
       <DeveloperCredit />
     </Screen>
   );
