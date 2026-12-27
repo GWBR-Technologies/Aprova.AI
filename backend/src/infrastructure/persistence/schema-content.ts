@@ -204,3 +204,13 @@ export const questionView = read.table(
   },
   (t) => [index('question_view_paper').on(t.paperId), index('question_view_practice').on(t.exam, t.sortKey)],
 );
+
+// Quais imagens cada prova ou tema publicado usa. Uma imagem sem linha aqui não é servida.
+export const contentAssetView = read.table(
+  'content_asset_view',
+  {
+    assetId: text('asset_id').notNull(), // SHA-256 do arquivo, em hexadecimal
+    ownerId: uuid('owner_id').notNull(), // prova ou tema
+  },
+  (t) => [primaryKey({ columns: [t.assetId, t.ownerId] }), index('content_asset_view_owner').on(t.ownerId)],
+);

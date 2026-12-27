@@ -1,3 +1,5 @@
+import { assetIdsOf } from '../../domain/content/image.ts';
+import { questionBlocks } from '../content/question-blocks.ts';
 import type { ExamPaperRecord, QuestionRecord } from '../ports/exam-paper.port.ts';
 import type { Tx } from '../ports/unit-of-work.port.ts';
 
@@ -14,5 +16,6 @@ export async function projectExamPaperView(tx: Tx, paperId: string): Promise<boo
   return tx.contentReadModels.replaceExamPaperView(
     paper,
     questions.map((q) => ({ ...q, exam, year, stage, sortKey: sortKey(paper, q) })),
+    assetIdsOf(questions.flatMap((q) => questionBlocks(q, q.explanation))),
   );
 }
