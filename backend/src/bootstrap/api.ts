@@ -15,6 +15,8 @@ import { makeSubmitEssayHandler } from '../application/commands/submit-essay.han
 import { makeUpdateStudyProfileHandler } from '../application/commands/update-study-profile.handler.ts';
 import { EssayQuotaExceeded, PremiumRequired } from '../application/errors.ts';
 import { makeGetEntitlementsHandler } from '../application/queries/get-entitlements.handler.ts';
+import { makeGetEssayThemeListHandler } from '../application/queries/get-essay-theme-list.handler.ts';
+import { makeGetEssayThemeHandler } from '../application/queries/get-essay-theme.handler.ts';
 import { makeGetEssayHandler } from '../application/queries/get-essay.handler.ts';
 import { makeGetEssayListHandler } from '../application/queries/get-essay-list.handler.ts';
 import { makeGetFocusSummaryHandler } from '../application/queries/get-focus-summary.handler.ts';
@@ -28,6 +30,7 @@ import { jwtAccessTokens } from '../infrastructure/auth/jwt.access-token.adapter
 import { oidcIdentityProvider } from '../infrastructure/auth/oidc.identity-provider.adapter.ts';
 import { createLogger } from '../infrastructure/observability/logger.ts';
 import { createMetrics, startMetricsServer } from '../infrastructure/observability/metrics.ts';
+import { contentReadStore } from '../infrastructure/persistence/content-read-models.repository.ts';
 import { createDatabase } from '../infrastructure/persistence/database.ts';
 import { entitlementRepository } from '../infrastructure/persistence/entitlement.repository.ts';
 import { readStore } from '../infrastructure/persistence/read-models.repository.ts';
@@ -48,6 +51,7 @@ const redis = createProducerConnection(requireEnv('REDIS_URL'), logger);
 const uow = drizzleUnitOfWork(db);
 const reads = readStore(db);
 const studyReads = studyReadStore(db);
+const contentReads = contentReadStore(db);
 const now = () => new Date();
 
 const essayMaxChars = requirePositiveInt('ESSAY_MAX_CHARS');
@@ -112,6 +116,8 @@ const app = await buildServer({
     getStudyProfile: makeGetStudyProfileHandler({ reads: studyReads, now }),
     getStudySchedule: makeGetStudyScheduleHandler({ reads: studyReads, now }),
     getFocusSummary: makeGetFocusSummaryHandler({ reads: studyReads, now, dayOf: localDay }),
+    getEssayThemeList: makeGetEssayThemeListHandler({ reads: contentReads, now }),
+    getEssayTheme: makeGetEssayThemeHandler({ reads: contentReads }),
   },
 });
 
