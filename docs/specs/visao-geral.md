@@ -9,7 +9,7 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | [Redação por foto](redacao-por-foto.md) | Envio, limites, cota, transcrição e retenção | Proposta |
 | [Correção de redação](correcao-redacao.md) | Rubrica, resultado, validação e custo | Proposta; critérios e notas não aprovados |
 | [Questões e simulados](questoes-e-simulados.md) | Acervo, licença, carga, gabarito e nota | Acervo e decisões aprovados; contratos propostos |
-| [Privacidade e exclusão de conta](privacidade-e-exclusao-de-conta.md) | Inventário, consentimento, exclusão e retenção | Proposta; depende de parecer jurídico |
+| [Privacidade e exclusão de conta](privacidade-e-exclusao-de-conta.md) | Inventário, consentimento, exclusão e retenção | Consentimento e exclusão aprovados; o resto depende do produto e de parecer jurídico |
 
 ## O que já está decidido
 
@@ -21,6 +21,8 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | Correção exclusiva do Premium, 5 por mês. | 27/12/2026 |
 | Temas e questões de provas anteriores, começando pelo Enem. | 27/12/2026 |
 | Só se publica conteúdo com uso liberado; o simulado mostra acertos. | 27/12/2026 |
+| O aluno autoriza o uso da IA antes da primeira foto. | 27/12/2026 |
+| Excluir a conta apaga os dados do aluno; os backups expiram em cerca de três meses. | 27/12/2026 |
 
 ## Pendências
 
@@ -30,13 +32,13 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | Prazo de retenção das fotos | Produto e jurídico | [Foto](redacao-por-foto.md) §6 | Envio de fotos em produção |
 | Cota quando a foto é ilegível, limites e dependências do envio | Produto | [Foto](redacao-por-foto.md) §6 | Envio de fotos |
 | Parecer sobre o Enem e autorizações da Fuvest e da Comvest | Jurídico e bancas | [Questões](questoes-e-simulados.md) §3 | Primeira carga de conteúdo |
-| Consentimento, exclusão de conta, idade mínima e transferência internacional | Produto e jurídico | [Privacidade](privacidade-e-exclusao-de-conta.md) §8 | Publicação nas lojas |
+| Idade mínima, anúncios, página de exclusão na web, demais prazos e transferência internacional | Produto e jurídico | [Privacidade](privacidade-e-exclusao-de-conta.md) §8 | Publicação nas lojas |
 | Assinatura, preço e ativação do Premium | Produto | Fora destas especificações | Venda do Premium |
 | Fila de revisão, indicadores de desempenho, sequência e XP | Produto | Fora destas especificações | As telas correspondentes |
 
 ## Ordem sugerida
 
-1. Consentimento e retenção das fotos, porque travam o envio.
+1. Retenção das fotos e implementação do consentimento, porque travam o envio.
 2. Envio por foto e rubrica do Enem, para fechar a primeira redação corrigida.
 3. Licença, carga e simulados.
 4. Exclusão de conta, antes de qualquer publicação nas lojas.

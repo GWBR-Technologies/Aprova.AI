@@ -83,7 +83,7 @@ Regras do servidor:
 - A chave do objeto é montada pelo servidor, com o `userId` do token: `essays/{userId}/{essayId}/{page}`. O app nunca informa nem recebe a chave.
 - A política assinada fixa a chave exata, `Content-Type: image/jpeg`, o tamanho exato informado em `sizeBytes` e a validade de 10 minutos.
 - A autorização continua valendo depois do `202`, então o próprio aluno ainda pode trocar uma página, por outra do mesmo tamanho, até o Worker lê-la. A brecha é aceita: só alcança a foto dele, não muda tema nem cota, e a transcrição mostra o que foi lido.
-- Recusa com `PREMIUM_REQUIRED`, `ESSAY_QUOTA_EXCEEDED` ou, quando o consentimento existir, `CONSENT_REQUIRED` antes de assinar, para o aluno não enviar fotos que não poderão ser corrigidas. Isso não reserva cota.
+- Recusa com `PREMIUM_REQUIRED`, `ESSAY_QUOTA_EXCEEDED` ou `CONSENT_REQUIRED` (consentimento aprovado em 27/12/2026) antes de assinar, para o aluno não enviar fotos que não poderão ser corrigidas. Isso não reserva cota.
 - Recusa com `VALIDATION_FAILED` se o `essayId` já foi submetido, para as páginas não mudarem depois do envio.
 
 ### 3.3 Comando `SubmitEssay`

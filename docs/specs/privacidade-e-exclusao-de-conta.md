@@ -1,6 +1,6 @@
 # Especificação: privacidade, consentimento e exclusão de conta
 
-**Estado:** proposta técnica. Só vale depois de aprovada.
+**Estado:** aprovada em parte, em 27/12/2026: o consentimento antes da primeira foto (§3) e a exclusão de conta pela opção A (§4.1 e §4.2), com os backups expirando em cerca de três meses. O resto continua como proposta.
 **Data:** 27/12/2026.
 **Documentos relacionados:** [redação por foto](redacao-por-foto.md), [correção de redação](correcao-redacao.md) e [questões e simulados](questoes-e-simulados.md).
 
@@ -64,9 +64,11 @@ Vários desses serviços ficam fora do Brasil. A transferência internacional te
 
 ## 3. Consentimento para a correção por IA (SDD)
 
+**Aprovado em 27/12/2026.**
+
 - Antes do primeiro envio, uma tela diz o que é enviado (foto da folha), para quem (o provedor de IA, fora do Brasil), para quê e por quanto tempo fica, com aceite explícito e separado dos termos.
 - O servidor registra `userId`, finalidade, versão do texto, data do aceite e da revogação.
-- `SubmitEssay` é recusado com `CONSENT_REQUIRED` sem aceite vigente da versão atual.
+- Sem aceite vigente da versão atual, o pedido de envio de página e o `SubmitEssay` são recusados com `403` e `CONSENT_REQUIRED`, de modo que nenhuma foto sai do aparelho antes do aceite.
 - Revogar impede novos envios. O que acontece com o que já foi corrigido é decisão de retenção.
 - A tela orienta a não escrever nome nem outro dado de identificação na folha.
 
@@ -87,7 +89,13 @@ Os textos da tela são do produto e do jurídico, e não estão aqui.
 | B. Anonimizar | Apaga o vínculo e o texto, mantendo números. | Exige garantir que o que sobra não identifica ninguém. |
 | C. Desativar | Bloqueia a conta sem apagar. | **Não atende** ao que as lojas pedem. |
 
-### 4.2 Fluxo proposto (opção A)
+### 4.2 Fluxo (opção A)
+
+**Aprovado em 27/12/2026.** Nem tudo some na hora: o registro mínimo do passo 5 e os custos sem vínculo do passo 4 permanecem, e os backups só expiram depois.
+
+| Contrato | Rota | Observação |
+| --- | --- | --- |
+| `RequestAccountDeletion` | `POST /v1/commands/request-account-deletion` | Os campos, inclusive o da revogação na Apple (§4.3), são definidos em `contracts/`. |
 
 1. O aluno pede a exclusão no app e confirma. Se houver assinatura, é avisado de que a cobrança continua na loja até ser cancelada.
 2. `RequestAccountDeletion` responde `202`. Na mesma transação, revoga as sessões e remove os tokens de aviso, e grava `AccountDeletionRequested`.
@@ -116,7 +124,7 @@ A loja do Google pede uma página fora do app. Como não há e-mail guardado, a 
 | Tokens de renovação expirados ou revogados | Manter; limpar | Limpar 30 dias depois |
 | `command_log`, outbox publicado, eventos processados | Manter; limpar | Limpar depois de 90 dias. `[PRECISA ESCLARECER: prazo compatível com reenvios do app]` |
 | Logs | 14, 30 ou 90 dias | 30 dias |
-| Backups | Manter 3 mensais; reduzir | Manter, informando o prazo |
+| Backups | Manter 3 mensais; reduzir | Manter, informando o prazo (**aprovado em 27/12/2026**) |
 
 A limpeza periódica ainda não existe e precisaria de um trabalho agendado. O papel de banco dos Workers hoje só apaga tokens de aviso: a exclusão e a limpeza exigem ampliar essa permissão de forma restrita.
 
@@ -160,7 +168,7 @@ A limpeza periódica ainda não existe e precisaria de um trabalho agendado. O p
 
 Para o produto:
 
-1. Apagar a conta (opção A) e os prazos do §5?
+1. Quais são os demais prazos do §5? A exclusão (opção A) e o prazo dos backups já foram aprovados.
 2. Qual a idade mínima, e como lidar com menores?
 3. Os anúncios do plano gratuito continuam previstos? Eles precisam respeitar a restrição de publicidade para menores.
 4. Como será a página de exclusão na web?

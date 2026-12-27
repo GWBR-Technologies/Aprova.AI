@@ -100,12 +100,13 @@ flowchart TB
 - Todo comando carrega `commandId` (UUID gerado no cliente), `issuedAt` (ISO 8601 UTC) e o `payload`. O `commandId` é a chave de idempotência: reenviar o mesmo comando devolve a mesma resposta e não repete o efeito.
 - O handler valida o comando na borda, aplica as regras de `domain/`, grava o novo estado e a mensagem de saída na mesma transação e responde `202`.
 - O write store é otimizado para gravações rápidas: inserções e atualizações simples, sem joins de leitura. É o esquema `write` do PostgreSQL (§14).
-- Um comando técnico, que registra um dado de infraestrutura e não um fato do domínio, grava o estado sem publicar evento. Hoje só `RegisterPushToken` está nesse caso: nada consumiria o evento, e o token de push não deve sair do banco.
+- Um comando técnico, que registra um dado de infraestrutura e não um fato do domínio, grava o estado sem publicar evento. Estão nesse caso `RegisterPushToken`, porque nada consumiria o evento e o token de push não deve sair do banco, e `RecordConsent`, que grava o aceite ou a revogação sem consumidor para avisar.
 
 ### Elegibilidade e cota da correção de redação (D9)
 
 - Só usuários com plano `PREMIUM` ativo podem enviar redação para correção por IA. O handler de `SubmitEssay` consulta o plano por uma porta (`EntitlementPort`) e nunca confia em dado informado pelo app.
 - O limite é de 5 correções por usuário por mês corrido, contado no fuso `America/Sao_Paulo` (premissa a confirmar com o produto, §14). A reserva da cota e a gravação da redação acontecem na mesma transação do comando.
+- Sem consentimento vigente para a correção por IA (aprovado em 27/12/2026), o envio das fotos e o `SubmitEssay` são rejeitados com `403` e `CONSENT_REQUIRED`.
 - Sem plano Premium, o comando é rejeitado com `403` e o código `PREMIUM_REQUIRED`. Com a cota esgotada, a rejeição é `403` com `ESSAY_QUOTA_EXCEEDED`, `limit`, `used` e `resetsAt`. Nenhuma das duas consome cota nem cria job.
 - Uma correção que termina em `EssayCorrectionFailed` permanente devolve a cota reservada, na mesma transação que grava a falha. Reenviar o mesmo `commandId` não reserva cota de novo.
 - Como o usuário se torna Premium (assinatura e cobrança) está em aberto (§14); a arquitetura exige apenas que o plano seja consultável pela `EntitlementPort`.
@@ -118,7 +119,7 @@ flowchart TB
 
 ### Catálogo de comandos e consultas
 
-Um comando ou uma consulta só existe no código depois de entrar nestas tabelas e ter o contrato aprovado em `contracts/`. Os itens com situação "Proposta" ainda não foram aprovados. Os itens marcados como aprovados em 27/12/2026 têm implementação que ainda aguarda o merge.
+Um comando ou uma consulta só existe no código depois de entrar nestas tabelas e ter o contrato aprovado em `contracts/`. Os itens com situação "Proposta" ainda não foram aprovados. Um item aprovado pode ainda não estar implementado ou aguardar o merge.
 
 | Comando | Rota | Efeito | Evento | Situação |
 | --- | --- | --- | --- | --- |
@@ -129,6 +130,8 @@ Um comando ou uma consulta só existe no código depois de entrar nestas tabelas
 | `UpdateStudyProfile` | `POST /v1/commands/update-study-profile` | Atualização parcial do perfil de estudo e das configurações do Pomodoro. | `StudyProfileUpdated` | Aprovado em 27/12/2026 |
 | `SaveStudySchedule` | `POST /v1/commands/save-study-schedule` | Substitui o cronograma inteiro. | `StudyScheduleSaved` | Aprovado em 27/12/2026 |
 | `RegisterPushToken` | `POST /v1/commands/register-push-token` | Comando técnico: associa o aparelho à conta. | Nenhum | Aprovado em 27/12/2026 |
+| `RecordConsent` | `POST /v1/commands/record-consent` | Registra o aceite ou a revogação do consentimento (`purpose`, `version`, `granted`). | Nenhum | Aprovado em 27/12/2026 |
+| `RequestAccountDeletion` | `POST /v1/commands/request-account-deletion` | Inicia a exclusão da conta e revoga as sessões. | `AccountDeletionRequested` | Aprovado em 27/12/2026 |
 
 | Consulta | Rota | Resposta | Situação |
 | --- | --- | --- | --- |
@@ -138,6 +141,7 @@ Um comando ou uma consulta só existe no código depois de entrar nestas tabelas
 | `GetPerformanceSummary` | `GET /v1/me/performance` | Desempenho. Os indicadores seguem em aberto. | Inicial, sem projetor |
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados. | Inicial |
 | `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | Estado e resultado de um simulado. | Inicial |
+| `GetConsents` | `GET /v1/me/consents` | Consentimentos do aluno (exceção do §14). | Aprovada em 27/12/2026 |
 | `GetStudyProfile` | `GET /v1/me/study-profile` | Perfil de estudo; campos nulos quando não informados. | Aprovada em 27/12/2026 |
 | `GetStudySchedule` | `GET /v1/me/study-schedule` | Cronograma; listas vazias quando não há um. | Aprovada em 27/12/2026 |
 | `GetFocusSummary` | `GET /v1/me/focus-summary` | Totais de foco do dia em `America/Sao_Paulo`. | Aprovada em 27/12/2026 |
@@ -190,10 +194,14 @@ O catálogo inicial deriva dos fluxos descritos no pedido de arquitetura. Um eve
 | `MockExamProcessed` | Worker `mock-exam-processing` | Projetor de desempenho e Worker `notifications` |
 | `StudyProfileUpdated` | Comando `UpdateStudyProfile` | Projetor de perfil de estudo |
 | `StudyScheduleSaved` | Comando `SaveStudySchedule` | Projetor de cronograma |
+| `AccountDeletionRequested` | Comando `RequestAccountDeletion` | Worker `account-deletion` |
+| `AccountDeleted` | Worker `account-deletion` | Nenhum consumidor definido |
 | `ExamPaperPublished` e `ExamPaperWithdrawn` (propostos) | Carga de conteúdo, por operador | Projetor de provas |
 | `EssayThemePublished` e `EssayThemeWithdrawn` (propostos) | Carga de conteúdo, por operador | Projetor de temas de redação |
 
 `StudyProfileUpdated` e `StudyScheduleSaved` (aprovados em 27/12/2026) usam o `userId` como `aggregateId`, porque há um perfil e um cronograma por aluno. Os valores não vão no evento: o projetor lê o estado atual no banco.
+
+Os eventos de exclusão de conta (aprovados em 27/12/2026) usam o `userId` como `aggregateId`; o fluxo está em [`specs/privacidade-e-exclusao-de-conta.md`](specs/privacidade-e-exclusao-de-conta.md), §4.
 
 Os comandos e as consultas estão no catálogo do §4. Os campos ainda em aberto serão definidos em `contracts/` com aprovação.
 
@@ -207,6 +215,7 @@ Os comandos e as consultas estão no catálogo do §4. Os campos ainda em aberto
 | `mock-exam-processing` | Processamento de simulados concluídos. | `backend/src/workers/mock-exam-processing` |
 | `projections` | Eventos que atualizam modelos de leitura. | `backend/src/workers/projections` |
 | `notifications` | `EssayCorrected`, `EssayCorrectionFailed` e `MockExamProcessed`, para o aviso por push. | `backend/src/workers/notifications` |
+| `account-deletion` | Exclusão de conta: revoga o acesso no provedor de login e apaga imagens e dados. | `backend/src/workers/account-deletion` |
 | `dead-letter` | Mensagens que esgotaram as tentativas ou falharam de forma permanente. | Reprocesso manual e alerta |
 
 Nomes de fila usam kebab-case. Uma fila nova entra nesta tabela antes de existir no código.
@@ -527,9 +536,10 @@ Cada item abaixo exige decisão antes de qualquer implementação que dependa de
 | Fonte do plano Premium (assinatura, cobrança, preço, período de teste) | Implementação real de `EntitlementPort` e custos de loja. | Em aberto; custos estimados nos guias. |
 | Janela da cota de redação (mês corrido ou 30 dias móveis) | Regra de `SubmitEssay` e texto da interface. | Premissa: mês corrido em `America/Sao_Paulo`; confirmar com o produto. |
 | Exceção: `GetEntitlements` lê o write store pela `EntitlementPort` | O plano e a cota precisam ser exatos; a alternativa são os eventos `PlanChanged` e `UserRegistered` mais uma projeção. | Decidido: a exceção foi aprovada. |
+| Exceção: `GetConsents` lê o write store | O consentimento precisa ser exato. | Decidido em 27/12/2026. |
 | Comando `RegisterPushToken`, consulta `GetEssayList` e fila `notifications` | Push e histórico de redações. | Aprovados em 27/12/2026 e registrados nos §4 e §6. |
 | Perfil de estudo, cronograma e sessões de foco | Dados salvos por aluno. | Aprovados em 27/12/2026 (§4 e §5). As sessões de foco ficam em `write.focus_sessions`, que substitui `write.routine_progress`; a tabela antiga deixa de receber linhas e sua remoção fica para uma migração posterior. Lembretes, XP, sequência e conquistas seguem sem regra. |
-| LGPD: base legal, retenção e exclusão | Dados enviados à IA e guardados no servidor. | Em aberto. |
+| LGPD: base legal, retenção e exclusão | Dados enviados à IA e guardados no servidor. | Parcial: em 27/12/2026 foram aprovados o consentimento antes da primeira foto e a exclusão de conta, que apaga os dados e deixa os backups expirarem em cerca de três meses. Em aberto: base legal, demais prazos, idade mínima, página de exclusão na web e parecer jurídico. |
 | Redação enviada como imagem, com transcrição e correção pela IA | `SubmitEssay` (hoje `text`), armazenamento do arquivo, `AiPort` com visão, custo da IA, LGPD (a foto é dado pessoal) e o estado do app. | Decidido pelo produto em 02/11/2026. Em 27/12/2026 decidiu-se que a foto é a única forma de envio, sem redação digitada. Contrato, armazenamento e Worker ainda não definidos; proposta em [`specs/redacao-por-foto.md`](specs/redacao-por-foto.md). O app já tem a captura local da foto. |
 | Executor de testes e integração contínua | Seção 12. | Decidido para o backend: Vitest e scripts `lint` e `typecheck` em `backend/`. Aprovado no app (P7 e P8): `jest-expo`, Testing Library e ESLint, com scripts `lint`, `typecheck` e `test` na raiz. GitHub Actions aguarda aprovação. |
 
