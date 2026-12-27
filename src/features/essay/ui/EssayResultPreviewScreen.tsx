@@ -31,7 +31,7 @@ export function EssayResultPreviewScreen() {
         result={r.resultado}
         transcript={r.transcricao}
         themeTitle={r.tema}
-        chip={<Chip label={`+${r.deltaAnterior} vs. anterior`} tone="onDark" />}
+        chip={<Chip label={`+${r.deltaAnterior} vs. anterior`} tone="onDark" centered />}
       />
     </Screen>
   );
