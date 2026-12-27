@@ -51,9 +51,11 @@ Cores por vestibular (`Vestibulares`): Enem `#1351B4`, Unicamp `#E2231A` e “Ou
 
 ## 4. Tipografia
 
-O Design System escolhe Poppins (títulos) e Inter (corpo). Os pacotes de fonte não foram instalados (dependência sem aprovação); `Fonts.heading` e `Fonts.body` apontam para a fonte do sistema. `Fonts.script` é a cursiva do sistema, usada só no monograma até a logo ser vetorizada.
+Poppins nos títulos e Inter no corpo, como no Design System (instalação aprovada em 27/12/2026). Os arquivos são carregados em `src/constants/fonts.ts`, um módulo por peso, e o app só abre depois deles; se uma fonte falhar, abre com a do sistema. Cada peso é uma família própria em `Fonts`: não use `fontWeight`, porque no Android ele não troca o arquivo de uma fonte carregada pelo app. `Fonts.script` é a cursiva do sistema, usada só no monograma até a logo ser vetorizada.
 
-Variantes de `Typography` (tamanho/peso): `title` 28/700, `section` 20/600, `screenTitle` 18/700, `subsection` 15/700, `body` 16/400, `bodyStrong` 16/600, `reading` 16/400 com entrelinha 26, `label` 13/600, `caption` 13/500, `tiny` 11/500, `tag` 11/700, `button` 16/600, `display` 36, `number` 20 e `timer` 52 (números tabulares). O layout não desliga `allowFontScaling`.
+`display`, `number` e `timer` usam Inter, e não Poppins: a Poppins não tem algarismos de largura fixa, e o cronômetro mudaria de largura a cada segundo. Nos títulos em Poppins a entrelinha é de pelo menos 1,25 do corpo, para não cortar o acento das maiúsculas (coberto por teste); quem mudar `fontSize` num título precisa mudar `lineHeight` junto.
+
+Variantes de `Typography` (tamanho/peso): `title` 28/700 (entrelinha 36), `section` 20/600, `screenTitle` 18/700, `subsection` 15/700, `body` 16/400, `bodyStrong` 16/600, `reading` 16/400 com entrelinha 26, `label` 13/600, `caption` 13/500, `tiny` 11/500, `tag` 11/700, `button` 16/600, `display` 36, `number` 20 e `timer` 52 (números tabulares). O layout não desliga `allowFontScaling`.
 
 ## 5. Componentes (`src/components/`)
 
@@ -68,7 +70,7 @@ Variantes de `Typography` (tamanho/peso): `title` 28/700, `section` 20/600, `scr
 | `FilterPills`, `Segmented`, `Stepper`, `Toggle` | Escolhas e ajustes, com estado anunciado |
 | `ProgressBar`, `Ring`, `LineChart` | Gráficos próprios sobre `react-native-svg`; o valor também aparece em texto |
 | `Banner`, `OfflineBanner`, `Notice` | Avisos; o estado é dito em texto. `Notice` é a ressalva obrigatória de respostas de IA |
-| `ListenButton` | Ouvir e pausar; sem áudio até a leitura em voz alta ser aprovada |
+| `ListenButton` | Ouvir e parar, com a voz do aparelho em português (`useReadAloud` e `expo-speech`); uma leitura por vez, interrompida ao sair da tela |
 | `Brand` | Monograma, wordmark e crédito da GWBR Technologies |
 | `TabBar` | Cinco destinos, com o Início no centro e elevado |
 
@@ -124,6 +126,6 @@ O Design System cita o Gluestack UI v5. O app usa React Native com `StyleSheet` 
 - [x] Cores, espaçamento e raios vêm de `src/constants/theme.ts`, sem valores soltos por tela.
 - [x] Estados assíncronos de comando e consulta cobertos na redação.
 - [x] No aplicativo publicado nenhuma tela mostra dados fictícios (coberto por testes).
-- [ ] Fontes Poppins e Inter instaladas (depende de aprovação).
+- [x] Fontes Poppins e Inter instaladas (falta conferir em aparelho).
 - [ ] Conferência com TalkBack e VoiceOver em aparelho real.
 - [ ] Variantes `accentText`, `successText`, `warningText` e `errorText` aprovadas pelo design.

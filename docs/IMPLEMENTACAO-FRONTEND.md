@@ -777,7 +777,7 @@ O plano gratuito oferece 15 builds Android e 15 iOS por mês, em fila de baixa p
 
 ### 15.2 Identidade do app e das lojas
 
-`bundleIdentifier` (iOS) e `package` (Android) são **permanentes depois da primeira publicação** e precisam ser definidos pelo responsável pelo produto antes de qualquer build de loja; não os invente. `app.json` hoje não tem esses campos.
+`bundleIdentifier` (iOS) e `package` (Android) são **permanentes depois da primeira publicação**. O responsável pelo produto definiu `com.gwbrtechnologies.aprovaai` para os dois (27/12/2026), e o `app.json` já traz o valor, com `ios.usesAppleSignIn`. O `APPLE_CLIENT_ID` da API é esse mesmo identificador.
 
 ### 15.3 Publicação
 
@@ -825,7 +825,7 @@ Os marcos `B#` e `D#` referem-se aos guias do Back-End e do DevOps. Cada marco s
 | Aprovação de P1, P4, P5, P7 e P8 | Responsável pelo produto | F0 a F6 |
 | Comando técnico `RegisterPushToken` | Responsável pelo produto | F6 |
 | Identidade visual em `docs/DESIGN.md` | Produto e design | F1 em diante (telas) |
-| `bundleIdentifier` e `package` | Produto | Builds de loja |
+| Cliente OAuth do Google para iOS (`iosUrlScheme`) | Produto | Login com Google no build nativo |
 | Campos de negócio dos comandos e limites de texto | Produto | F3, F5, F7 |
 | Rubrica e formato do resultado da correção | Produto | Tela de resultado da redação |
 | Fonte do plano Premium e oferta | Produto | `PremiumGate` real |
@@ -842,7 +842,7 @@ Atualizado em 27/12/2026. Verificação: `npm run lint`, `npm run typecheck` e `
 | --- | --- | --- |
 | F0 | Feito | `.gitignore` cobre `.env`; aliases; scripts `lint`, `typecheck` e `test`; dependências de P5, P7 e P8 (sem Sentry, que é P9) |
 | F1 | Feito | `theme.ts` (identidade em `docs/DESIGN.md`), componentes, cliente HTTP com classificação de erro e renovação única, Expo Router |
-| F2 | Código feito, sem verificação | Sessão, refresh rotativo, login Google e Apple. A API de autenticação (B2) está pronta; faltam o client id do Google, `bundleIdentifier` e `package` para configurar os plugins nativos e conferir o login em aparelho |
+| F2 | Código feito, sem verificação | Sessão, refresh rotativo, login Google e Apple. A API de autenticação (B2) está pronta; falta o cliente OAuth do Google para iOS, para configurar o plugin `@react-native-google-signin` com o `iosUrlScheme` e conferir o login em aparelho |
 | F3 | Feito | Outbox em SQLite com testes sobre SQL real (`node:sqlite`). Só o comando `SubmitEssay` existe |
 | F4 | Feito para redação | `GetEssay` e `GetEntitlements`, intervalo crescente e parada aos 5 minutos; `asOf` formatado em `useUpdatedAgo` e usado na redação concluída. Telas de estatística dependem do F7 |
 | F5 | Feito para texto; foto parcial | Gate Premium, cota do servidor, envio de texto pelo outbox, estados do §6.5, rejeições e reenvio com novo `commandId`. A captura local da foto (câmera, várias páginas, tirar outra, remover) existe em `redacao/foto`, mas o envio da foto depende do contrato |
@@ -879,11 +879,11 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | Aprovação de P1, P4 e P9; comando `RegisterPushToken`; consulta `GetEssayList` | Produto | O acompanhamento de redações vem do outbox deste aparelho (7 dias) até `GetEssayList` existir |
 | Formato de `result` e `failure` de `GetEssay` e rubrica | Produto e Back-End | A tela de redação concluída avisa que o resultado ainda não é exibido |
 | Campos de `AnswerQuestion`, `RecordRoutineProgress` e `CompleteMockExam`; formato de `GetPerformanceSummary`, `GetMockExamHistory` e `GetMockExamResult`; limites de texto | Produto | As telas de questões, rotina, simulados e desempenho existem só em desenvolvimento |
-| Leitura em voz alta (`expo-speech`), fontes Poppins e Inter (`expo-font`) e logo final | Aprovação | O botão “Ouvir” não toca áudio e o app usa a fonte do sistema |
+| Logo final | Design | O monograma usa a cursiva do sistema |
 | Fonte do Premium e oferta; política de privacidade e LGPD | Produto e jurídico | `PremiumGate` só informa que o recurso é Premium |
-| `bundleIdentifier`, `package`, client id do Google, credenciais do Firebase e da Apple, `projectId` do EAS | Produto e DevOps | Plugins nativos e token de push não configurados em `app.json` |
+| Cliente OAuth do Google para iOS, credenciais do Firebase e da Apple, `projectId` do EAS | Produto e DevOps | O plugin do Google Sign-In e o token de push não estão configurados em `app.json` |
 | `EXPO_PUBLIC_API_URL` de desenvolvimento | DevOps | Sem ela o cliente falha na primeira chamada |
-| Poppins e Inter; biblioteca de gráficos; Gluestack citado no Design System | Aprovação | App usa fonte do sistema, `StyleSheet` e barras próprias |
+| Biblioteca de gráficos; Gluestack citado no Design System | Aprovação | App usa `StyleSheet` e gráficos próprios |
 | Variantes de cor `successText`, `warningText` e `errorText`; texto escuro no botão coral | Design | Necessárias para contraste AA (ver `docs/DESIGN.md`) |
 
 ### 18.4 Dependências adicionadas além das listadas no §3
@@ -891,6 +891,8 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 `jest` e `@types/jest` (exigidos por `jest-expo`), `@react-native/jest-preset` na versão 0.86.3 (peer do `jest-expo`; a 0.88 é incompatível com o React Native 0.86) e `test-renderer` (peer do `@testing-library/react-native` 14). Todas são de desenvolvimento. `expo-doctor` aponta uma divergência de patch já existente no pacote `expo` (`57.0.24` instalado, `~57.0.31` esperado), que não foi alterada.
 
 Para as telas do canvas entraram `lucide-react-native`, `react-native-svg` e `react-dom` (na mesma versão exata do `react`), com o lockfile gerado com `legacy-peer-deps`. Os ícones são importados um a um em `src/components/icons.ts`, para o bundle não levar a biblioteca inteira; o Jest aponta esses subcaminhos para o build CommonJS (`moduleNameMapper` no `package.json`).
+
+Aprovadas em 27/12/2026: `expo-font`, `@expo-google-fonts/poppins`, `@expo-google-fonts/inter` (fontes, licença OFL) e `expo-speech` (leitura em voz alta com a voz do aparelho).
 
 ### 18.5 Limitações conhecidas
 
@@ -902,6 +904,7 @@ Para as telas do canvas entraram `lucide-react-native`, `react-native-svg` e `re
 - `EssayListItem` abre uma consulta por redação enquanto ela não concluir; com muitos itens em processamento há várias consultas simultâneas.
 - Um comando `submit-essay` descartado depois de o servidor já tê-lo aceito não cancela a correção.
 - Os ajustes do Pomodoro valem até o app ser fechado; o som de troca de fase não existe.
+- A leitura em voz alta e as fontes não foram conferidas em aparelho; no iPhone, a voz pode não tocar com o modo silencioso ligado. A opção “Reproduzir automaticamente ao abrir” da revisão de conteúdo (só em desenvolvimento) ainda não faz nada.
 - Os testes de interface usam mocks de módulo para rede e outbox; o SQL do outbox é testado com `node:sqlite`, que não é o mesmo motor do `expo-sqlite`.
 
 ### 18.6 Envio da redação por foto: o que o app precisa do contrato
