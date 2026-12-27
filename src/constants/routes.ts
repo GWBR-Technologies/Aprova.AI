@@ -5,6 +5,7 @@
 export const SIGNED_IN_ROUTES = [
   '(tabs)',
   'redacao/nova',
+  'redacao/tema/[themeId]',
   'redacao/foto',
   'redacao/[essayId]',
   '(foco)/metodos-estudo',

@@ -87,7 +87,7 @@ export function PhotoCapture({ onCaptured, onCancel }: PhotoCaptureProps) {
         {/* Sobre o fundo escuro, o botão contornado em azul não teria contraste. */}
         <IconButton icon={X} variant="overlay" color={Colors.onPrimary} accessibilityLabel="Cancelar" onPress={onCancel} />
         <AppText tone="onPrimary" style={styles.hint}>
-          Enquadre a folha inteira, com boa luz e sem sombras.
+          Enquadre a folha inteira, em pé, com boa luz e sem sombras.
         </AppText>
       </View>
 
