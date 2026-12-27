@@ -1030,6 +1030,8 @@ Cada versão é um arquivo em `infrastructure/ai/prompts`, com instruções, for
 
 Zero na C2 anula a redação na cartilha, então a saída que traz esse zero sem o motivo é inválida.
 
+**Identificação fora do espaço destinado não zera a nota.** Na prova, nome, assinatura ou rubrica fora do lugar é motivo de nota zero. No app, o aluno fotografa a própria folha, sem um espaço oficial para se identificar. Por isso a transcrição deixa de fora o nome e outros dados do aluno, e a correção não vê nem penaliza a identificação. O mesmo vale para desenhos, que a transcrição não carrega.
+
 Só o Enem tem rubrica (`domain/essay/rubric.ts`). Temas de outros vestibulares não aceitam redação.
 
 **A `enem-v1` ainda não pode ser ativada em produção.** Antes, é preciso conferir a descrição dos níveis de cada competência com o PDF da cartilha, porque ela foi escrita a partir de um resumo, e comparar as notas com as de corretores qualificados numa amostra autorizada. Estar registrada não a ativa: sem `AI_PROMPT_VERSION`, o Worker não consome a fila.
@@ -1252,7 +1254,7 @@ O alerta de 80% do orçamento é `ai_cost_month_to_date_usd / ai_monthly_budget_
 - **Validação na borda** de comando, consulta, evento e saída da IA.
 - **Autorização por objeto:** toda consulta e todo comando filtram por `userId` do token; trocar `essayId` na rota não pode expor a redação de outro usuário (teste obrigatório).
 - **Dados em trânsito:** TLS pelo Caddy; Postgres e Redis só na rede interna, com senha. Redis com `requirepass`.
-- **Minimização:** as fotos e o texto do aluno só trafegam do servidor para o provedor de IA, sem identificadores; o Redis e os logs nunca os recebem. As fotos são apagadas quando a redação termina.
+- **Minimização:** as fotos e o texto do aluno só trafegam do servidor para o provedor de IA, sem identificadores da conta; o Redis e os logs nunca os recebem. As fotos são apagadas quando a redação termina. Se o aluno escrever o nome na folha, a foto o leva ao provedor: a tela de envio deve orientar a não escrever.
 - **Consentimento:** exigido antes da primeira foto (§7.6), com o texto da tela ainda por definir.
 - **LGPD em aberto** (§14 da arquitetura): base legal e retenção. Nenhum comando ou consulta que dependa deles é implementado sem a decisão. A exclusão de conta foi aprovada em 27/12/2026 e ainda não está implementada.
 - **Dependências:** `npm audit` e atualizações regulares; novas dependências só com aprovação.
