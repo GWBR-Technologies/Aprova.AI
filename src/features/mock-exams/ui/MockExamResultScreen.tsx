@@ -44,34 +44,18 @@ export function MockExamResultScreen() {
       }>
       <Card tone="primary" padding={20}>
         <AppText variant="display" color={Colors.onPrimary} align="center">
-          {r.notaEstimada}
+          {r.acertos}/{r.total}
         </AppText>
         <AppText variant="caption" color={Colors.onPrimaryMuted} align="center">
-          de 1000 pontos estimados
+          questões corretas
         </AppText>
         <View style={styles.heroStats}>
-          <View style={styles.heroStat}>
-            <AppText variant="number" color={Colors.onPrimary}>
-              {r.acertos}/{r.total}
-            </AppText>
-            <AppText variant="tiny" color={Colors.onPrimaryMuted}>
-              acertos
-            </AppText>
-          </View>
           <View style={styles.heroStat}>
             <AppText variant="number" color={Colors.onPrimary}>
               {duracao(r.tempoGastoSeg)}
             </AppText>
             <AppText variant="tiny" color={Colors.onPrimaryMuted}>
-              de {duracao(r.tempoTotalSeg)}
-            </AppText>
-          </View>
-          <View style={styles.heroStat}>
-            <AppText variant="number" color={Colors.successOnPrimary}>
-              +{r.deltaAnterior}
-            </AppText>
-            <AppText variant="tiny" color={Colors.onPrimaryMuted}>
-              vs. anterior
+              de {duracao(r.tempoTotalSeg)} de prova
             </AppText>
           </View>
         </View>
@@ -103,20 +87,24 @@ export function MockExamResultScreen() {
         })}
       </View>
 
-      <AppText variant="subsection" style={styles.section}>
-        Onde focar
-      </AppText>
-      <Card padding={13}>
-        <View style={styles.focus}>
-          <IconChip icon={TriangleAlert} background={Colors.accentTint} color={Colors.warning} />
-          <View style={styles.flex}>
-            <AppText variant="bodyStrong">{r.focar.tema}</AppText>
-            <AppText variant="caption" tone="muted">
-              {r.focar.erros} questões erradas nesta prova
-            </AppText>
-          </View>
-        </View>
-      </Card>
+      {r.focar ? (
+        <>
+          <AppText variant="subsection" style={styles.section}>
+            Onde focar
+          </AppText>
+          <Card padding={13}>
+            <View style={styles.focus}>
+              <IconChip icon={TriangleAlert} background={Colors.accentTint} color={Colors.warning} />
+              <View style={styles.flex}>
+                <AppText variant="bodyStrong">{r.focar.tema}</AppText>
+                <AppText variant="caption" tone="muted">
+                  {r.focar.erros} questões erradas nesta prova
+                </AppText>
+              </View>
+            </View>
+          </Card>
+        </>
+      ) : null}
 
       <Card tone="success" padding={13} style={styles.queue}>
         <View style={styles.focus}>
@@ -138,7 +126,7 @@ export function MockExamResultScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   footer: { flexDirection: 'row', gap: 10 },
-  heroStats: { flexDirection: 'row', justifyContent: 'center', gap: 28, marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: Colors.onPrimaryOverlay },
+  heroStats: { flexDirection: 'row', justifyContent: 'center', marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: Colors.onPrimaryOverlay },
   heroStat: { alignItems: 'center' },
   statRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   section: { marginTop: 24, marginBottom: 12 },

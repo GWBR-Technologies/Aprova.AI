@@ -43,6 +43,7 @@ export function MockExamsScreen({ preview = false }: { preview?: boolean }) {
 function MockExamsPreview() {
   const router = useRouter();
   const [filtro, setFiltro] = useState<Filtro>('todos');
+  const [escolhendoLingua, setEscolhendoLingua] = useState<string | null>(null);
   const visiveis = simulados.filter((s) => filtro === 'todos' || s.titulo.startsWith(filtro));
 
   return (
@@ -97,7 +98,24 @@ function MockExamsPreview() {
                 <AppText variant="caption" tone="muted" style={styles.meta}>
                   {simulado.total} questões · {horas(simulado.duracaoSeg)} · correção automática
                 </AppText>
-                <Button label="Iniciar simulado" variant="primary" onPress={() => router.push('/questao')} />
+                {escolhendoLingua === simulado.id ? (
+                  <View style={styles.language}>
+                    <AppText variant="bodyStrong">Qual língua estrangeira você vai fazer?</AppText>
+                    <View style={styles.languages}>
+                      {['Inglês', 'Espanhol'].map((lingua) => (
+                        <View key={lingua} style={styles.flex}>
+                          <Button label={lingua} variant="outline" onPress={() => router.push('/questao')} />
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                ) : (
+                  <Button
+                    label="Iniciar simulado"
+                    variant="primary"
+                    onPress={() => (simulado.perguntaLingua ? setEscolhendoLingua(simulado.id) : router.push('/questao'))}
+                  />
+                )}
               </>
             ) : null}
           </Card>
@@ -116,4 +134,6 @@ const styles = StyleSheet.create({
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 12 },
   tabular: { fontVariant: ['tabular-nums'] },
   meta: { marginTop: 6, marginBottom: 12 },
+  language: { gap: 8 },
+  languages: { flexDirection: 'row', gap: 10 },
 });

@@ -21,6 +21,18 @@ type Estado = 'respondendo' | 'correta' | 'incorreta';
 
 const noop = () => undefined;
 
+function AskAssistant() {
+  const router = useRouter();
+  return (
+    <Pressable accessibilityRole="link" onPress={() => router.push('/assistente-texto')} style={styles.ask}>
+      <MessageCircle size={14} color={Colors.primary} strokeWidth={1.8} />
+      <AppText variant="label" color={Colors.primary}>
+        Ainda com dúvida? Perguntar ao assistente
+      </AppText>
+    </Pressable>
+  );
+}
+
 export function QuestionScreen() {
   const router = useRouter();
   const [escolhida, setEscolhida] = useState<Alternativa['id'] | null>(null);
@@ -31,7 +43,7 @@ export function QuestionScreen() {
   useEffect(() => setRunning(true), [setRunning]);
 
   const lerEnunciado = useReadAloud(questao.enunciado);
-  const lerExplicacao = useReadAloud(questao.explicacao);
+  const lerExplicacao = useReadAloud(questao.explicacao ?? '');
   const respondida = estado !== 'respondendo';
   const enem = Vestibulares[questao.vestibular];
 
@@ -94,7 +106,7 @@ export function QuestionScreen() {
       <View style={styles.meta}>
         <View style={styles.chips}>
           <Chip label="ENEM" color={enem.color} background={Colors.primaryTint} />
-          <Chip label="MATEMÁTICA" tone="neutral" />
+          {questao.materia ? <Chip label={questao.materia.toUpperCase()} tone="neutral" /> : null}
         </View>
         <ListenButton speaking={lerEnunciado.speaking} onPress={lerEnunciado.toggle} label="a pergunta" />
       </View>
@@ -132,7 +144,7 @@ export function QuestionScreen() {
         })}
       </View>
 
-      {respondida ? (
+      {respondida && questao.explicacao ? (
         <Card padding={14} style={styles.explanation}>
           <View style={styles.explainHead}>
             <AppText variant="label" style={styles.flex}>
@@ -143,13 +155,12 @@ export function QuestionScreen() {
           <AppText variant="caption" tone="muted" style={styles.explainText}>
             {questao.explicacao}
           </AppText>
-          <Pressable accessibilityRole="link" onPress={() => router.push('/assistente-texto')} style={styles.ask}>
-            <MessageCircle size={14} color={Colors.primary} strokeWidth={1.8} />
-            <AppText variant="label" color={Colors.primary}>
-              Ainda com dúvida? Perguntar ao assistente
-            </AppText>
-          </Pressable>
+          <AskAssistant />
         </Card>
+      ) : respondida ? (
+        <View style={styles.explanation}>
+          <AskAssistant />
+        </View>
       ) : null}
     </Screen>
   );

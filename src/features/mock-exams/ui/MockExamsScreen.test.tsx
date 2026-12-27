@@ -1,9 +1,11 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { MockExamsScreen } from './MockExamsScreen';
 
+const mockPush = jest.fn();
+
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true }),
+  useRouter: () => ({ push: mockPush, back: jest.fn(), replace: jest.fn(), canGoBack: () => true }),
 }));
 jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
 
@@ -19,5 +21,21 @@ describe('MockExamsScreen', () => {
     await render(<MockExamsScreen preview />);
 
     expect(screen.getByText('Enem 2023 · 1º dia')).toBeOnTheScreen();
+  });
+
+  it('pergunta a língua estrangeira antes de começar a prova que tem inglês e espanhol', async () => {
+    mockPush.mockClear();
+    await render(<MockExamsScreen preview />);
+    const [semLingua, comLingua] = screen.getAllByRole('button', { name: 'Iniciar simulado' });
+
+    await fireEvent.press(comLingua);
+    expect(screen.getByText('Qual língua estrangeira você vai fazer?')).toBeOnTheScreen();
+    expect(mockPush).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Espanhol' }));
+    expect(mockPush).toHaveBeenCalledWith('/questao');
+
+    mockPush.mockClear();
+    await fireEvent.press(semLingua);
+    expect(mockPush).toHaveBeenCalledWith('/questao');
   });
 });

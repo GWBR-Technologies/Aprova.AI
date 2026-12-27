@@ -1,6 +1,21 @@
 export type Alternativa = { id: 'A' | 'B' | 'C' | 'D' | 'E'; texto: string };
 
-export const questao = {
+type Questao = {
+  vestibular: 'enem';
+  /** Matéria e explicação são opcionais: a prova oficial não as traz, e a tela esconde o que faltar. */
+  materia: string | null;
+  numero: number;
+  total: number;
+  enunciado: string;
+  alternativas: readonly Alternativa[];
+  correta: Alternativa['id'];
+  explicacao: string | null;
+  xpPorAcerto: number;
+  streakAposAcerto: number;
+  restanteSimuladoSeg: number;
+};
+
+export const questao: Questao = {
   vestibular: 'enem',
   materia: 'Matemática',
   numero: 12,
@@ -13,11 +28,11 @@ export const questao = {
     { id: 'C', texto: 'igual' },
     { id: 'D', texto: '4% maior' },
     { id: 'E', texto: '20% maior' },
-  ] satisfies readonly Alternativa[],
+  ],
   correta: 'B',
   explicacao:
     'Aumentar 20% multiplica o preço por 1,2. Aplicar 20% de desconto sobre esse novo valor multiplica por 0,8. O resultado final é 1,2 × 0,8 = 0,96 do preço original, ou seja, 4% menor. Os dois percentuais não se cancelam porque incidem sobre valores diferentes: o desconto de 20% foi calculado sobre um preço já maior.',
   xpPorAcerto: 10,
   streakAposAcerto: 8,
   restanteSimuladoSeg: 4 * 3600 + 32 * 60 + 18,
-} as const;
+};
