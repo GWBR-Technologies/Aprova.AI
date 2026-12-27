@@ -72,7 +72,7 @@ Duas observações que importam para todos. Primeiro, as regras do projeto citam
 | D6 | A IA só é chamada por Workers, atrás de `AiPort`. |
 | D7 | Repositório único: app Expo na raiz, `backend/` e `contracts/`, sem workspaces nesta fase. |
 | D8 | O lado de leitura é eventualmente consistente; a interface mostra estados explícitos. |
-| D9 | Correção de redação por IA é exclusiva do plano `PREMIUM`, com 4 correções por mês (§1.6). |
+| D9 | Correção de redação por IA é exclusiva do plano `PREMIUM`, com 5 correções por mês (§1.6). |
 | D10 | Todo recurso precisa de opção gratuita; custo só com aprovação explícita, exceto a IA (§1.8). |
 | D11 | Hospedagem inicial na Oracle Cloud Always Free com Docker Compose; migração planejada para o Render (pago). |
 | D12 | Lançamento em Android e iOS; as contas de desenvolvedor da Apple e do Google já existem e as licenças ficam fora do orçamento. |
@@ -101,7 +101,7 @@ A coluna de custo vale enquanto o uso ficar dentro dos limites gratuitos do §1.
 
 Esta é uma regra de produto que atravessa as três equipes.
 
-**Regra.** Apenas usuários com plano `PREMIUM` ativo podem enviar redação para correção por IA, e cada um tem direito a 4 correções por mês. A regra é aplicada pelo servidor no comando `SubmitEssay`; o app apenas reflete o resultado.
+**Regra.** Apenas usuários com plano `PREMIUM` ativo podem enviar redação para correção por IA, e cada um tem direito a 5 correções por mês (eram 4 até 27/12/2026). A regra é aplicada pelo servidor no comando `SubmitEssay`; o app apenas reflete o resultado.
 
 **Premissas a confirmar com o produto** (nenhuma foi definida na conversa de arquitetura):
 
@@ -226,15 +226,15 @@ Regra do projeto: toda decisão deve ter opção gratuita, exceto a IA. A tabela
 
 **Custo da IA (GPT 6.1 - Terra), único custo que cresce por usuário.** Preços por 1 milhão de tokens na página oficial de preços da OpenAI (modelo `gpt-6.1-terra`, camada padrão): entrada US$ 1,00; entrada em cache US$ 0,05; saída US$ 5,00; gravação em cache de 30 minutos US$ 1,25; de 12 horas US$ 2,50. A mesma página mostra uma segunda linha para o modelo com metade desses valores, que parece ser a camada flex ou batch (o rótulo não está explícito, por isso não é usada nas contas).
 
-As quantidades de tokens abaixo são **estimativas de arquitetura, não medições**: cerca de 3.500 tokens de entrada por correção (texto da redação mais prompt e critérios, dos quais cerca de 1.500 formam um prefixo estável) e 1.000 de saída. A tabela de custo por 1.000 assinantes Premium assume o teto de uso (todos usam as 4 correções do mês, ou seja, 4.000 correções):
+As quantidades de tokens abaixo são **estimativas de arquitetura, não medições**: cerca de 3.500 tokens de entrada por correção (texto da redação mais prompt e critérios, dos quais cerca de 1.500 formam um prefixo estável) e 1.000 de saída. A tabela de custo por 1.000 assinantes Premium assume o teto de uso (todos usam as 5 correções do mês, ou seja, 5.000 correções):
 
 | Cenário | Custo por correção | Custo por mês a cada 1.000 assinantes Premium |
 | --- | --- | --- |
-| Sem cache (3.500 de entrada e 1.000 de saída) | US$ 0,0085 | **US$ 34,00** |
-| Prefixo de 1.500 tokens servido do cache em todas as chamadas | US$ 0,0071 | US$ 28,30 |
-| Saída de 2.000 tokens, sem cache | US$ 0,0135 | US$ 54,00 |
+| Sem cache (3.500 de entrada e 1.000 de saída) | US$ 0,0085 | **US$ 42,50** |
+| Prefixo de 1.500 tokens servido do cache em todas as chamadas | US$ 0,0071 | US$ 35,38 |
+| Saída de 2.000 tokens, sem cache | US$ 0,0135 | US$ 67,50 |
 
-O custo por assinante fica em no máximo US$ 0,034 por mês no cenário base. Para estimar o custo por mil usuários totais, multiplique pela fração de assinantes: com 10% de Premium, US$ 3,40 a cada 1.000 usuários; com 25%, US$ 8,50. O cache só compensa se o prefixo for reaproveitado: escrever custa 25% a mais que a entrada comum e cada leitura economiza cerca de 95%, então basta uma leitura a cada quatro escritas para valer a pena. Todos os números serão substituídos pelo consumo real registrado pelo Worker (tabela `ai_usage`, guia do Back-End) logo nas primeiras semanas.
+O custo por assinante fica em no máximo US$ 0,043 por mês no cenário base. Para estimar o custo por mil usuários totais, multiplique pela fração de assinantes: com 10% de Premium, US$ 4,25 a cada 1.000 usuários; com 25%, US$ 10,63. O cache só compensa se o prefixo for reaproveitado: escrever custa 25% a mais que a entrada comum e cada leitura economiza cerca de 95%, então basta uma leitura a cada quatro escritas para valer a pena. Todos os números serão substituídos pelo consumo real registrado pelo Worker (tabela `ai_usage`, guia do Back-End) logo nas primeiras semanas.
 
 **Custos que dependem do Premium e ainda não foram decididos.** Se o Premium for vendido pelas lojas, as comissões consultadas hoje são: Apple 15% no Small Business Program (receita de até US$ 1 milhão no ano anterior); Google Play 15% sobre assinaturas nos mercados que não estão entre os de estrutura nova (a página lista Austrália, Espaço Econômico Europeu, Japão, Reino Unido e EUA com 10% mais 5% de cobrança). Se for usado o RevenueCat para gerir assinaturas, a página informa que não há cobrança até US$ 2.500 de receita mensal rastreada e 1% acima disso (a página não esclarece se o 1% incide só sobre o excedente). Se o Premium precisa ou não usar a cobrança das lojas depende das diretrizes de cada loja e deve ser confirmado antes de implementar. Nada disso está aprovado: o item segue em aberto (§14 do documento de arquitetura).
 
@@ -254,7 +254,7 @@ O custo por assinante fica em no máximo US$ 0,034 por mês no cenário base. Pa
 | `asOf` | Instante da última projeção aplicada; indica o possível atraso do dado. |
 | Dead-letter | Fila de mensagens que esgotaram as tentativas ou falharam de forma permanente. |
 | AOF | Persistência do Redis por log de comandos, exigida pelo BullMQ em produção. |
-| Premium | Plano com direito à correção de redação por IA (4 por mês). |
+| Premium | Plano com direito à correção de redação por IA (5 por mês). |
 | MAU | Usuários ativos por mês (base de cobrança do EAS Update). |
 
 ### 1.10 Fontes consultadas em 30/10/2026
@@ -653,8 +653,8 @@ Antes de criar qualquer tela, leia o percurso afetado, os componentes reutilizá
 
 | Passo | Comportamento |
 | --- | --- |
-| Entrada | Lê `GetEntitlements`. Plano `FREE`: mostra `PremiumGate` no lugar do campo de envio, com a oferta definida pelo produto. Plano `PREMIUM`: mostra o editor e “Restam N de 4 correções neste mês. Renova em dd/mm” (com `limit`, `used` e `resetsAt` do servidor). |
-| Cota zerada | Editor visível para rascunho, botão de envio desabilitado, com o texto “Você usou as 4 correções deste mês. Renova em dd/mm.” e o motivo acessível. |
+| Entrada | Lê `GetEntitlements`. Plano `FREE`: mostra `PremiumGate` no lugar do campo de envio, com a oferta definida pelo produto. Plano `PREMIUM`: mostra o editor e “Restam N de 5 correções neste mês. Renova em dd/mm” (com `limit`, `used` e `resetsAt` do servidor; o app não fixa o número). |
+| Cota zerada | Editor visível para rascunho, botão de envio desabilitado, com o texto “Você usou as 5 correções deste mês. Renova em dd/mm.” e o motivo acessível. |
 | Edição | Campo multilinha, contador de caracteres e o limite de tamanho definido pelo produto (não inventado aqui). O rascunho pode ser guardado localmente. |
 | Envio | `submitEssay` grava no outbox. Estados do §6.5. A confirmação “Redação recebida com sucesso!” aparece só após o `202`. |
 | Rejeição | `PREMIUM_REQUIRED` leva ao `PremiumGate`; `ESSAY_QUOTA_EXCEEDED` mostra quando renova. O texto é preservado. |
@@ -715,7 +715,7 @@ Toda mensagem é compreensível e oferece uma ação de recuperação; **nunca**
 | `VALIDATION_FAILED` | “Não foi possível enviar. Confira o texto e tente de novo.” | Editar e reenviar |
 | `UNAUTHENTICATED` | “Sua sessão terminou. Entre de novo para continuar.” | Ir ao login |
 | `PREMIUM_REQUIRED` | “A correção de redação é um recurso Premium.” | Ver a oferta do Premium |
-| `ESSAY_QUOTA_EXCEEDED` | “Você usou as 4 correções deste mês. Renova em dd/mm.” | Aguardar renovação |
+| `ESSAY_QUOTA_EXCEEDED` | “Você usou as 5 correções deste mês. Renova em dd/mm.” | Aguardar renovação |
 | `COMMAND_ID_CONFLICT` | “Algo deu errado ao enviar. Tente novamente.” | Reenviar com novo identificador e registrar no Sentry |
 | `RATE_LIMITED`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR` | “Estamos com instabilidade. Vamos tentar de novo automaticamente.” | Automática, com atraso crescente |
 | Falha de correção (`failed`) | “Não conseguimos corrigir sua redação. Você pode enviar de novo.” | Reenviar (§6.6) |

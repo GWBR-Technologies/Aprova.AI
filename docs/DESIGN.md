@@ -105,12 +105,15 @@ Os estados de um comando (`queued-locally`, `sending`, `received`, `processing`,
 | --- | --- | --- | --- |
 | Login | E-mail e senha, “Esqueci minha senha” e “Criar conta gratuita” | Login com Google e Apple, sem senha (proposta P1) | Decidido pelo produto (02/11/2026): só Google e Apple. Cadastro e recuperação de senha não serão implementados, porque exigiriam um banco remoto de credenciais. Os termos de uso não são citados enquanto não existirem |
 | Redação, envio | Foto da folha manuscrita | `SubmitEssay` recebe `text` | Decidido pelo produto (02/11/2026): o aluno envia a foto; a IA transcreve, corrige e devolve o resultado. A captura local existe (`redacao/foto`); o envio depende do contrato de imagem. Até lá o app envia texto e o botão da foto fica desabilitado com o motivo |
-| Planos | “Redações ilimitadas” e preço | Cota de correções definida pelo servidor | O texto virou “Correção de redação por IA”. A tela e o preço de exemplo só aparecem em desenvolvimento, com a assinatura desabilitada |
+| Planos | “Redações ilimitadas” e preço | O Premium tem 5 correções por mês (decisão de 27/12/2026); a cota usada vem do servidor | A tela informa “5 correções por mês”. A tela e o preço de exemplo só aparecem em desenvolvimento, com a assinatura desabilitada |
 | Configurações | Nome, e-mail, notificações, lembrete, termos e ajuda | A API não guarda nome nem e-mail; o restante não tem destino | Omitidos. Aparecem plano, cota, perfil de estudo e sair da conta |
 | Métodos de foco | “Seu progresso e XP contam do mesmo jeito” e “XP ganho hoje” | Sessões são salvas; XP não tem regra definida | Frase removida; os totais de hoje vêm do servidor, com a maior sessão no lugar do XP |
 | Questionário inicial | “Montar minha Home” e promessa de priorizar conteúdo | Não há regra de personalização | O botão é “Salvar respostas” e os textos de ajuda não prometem efeito. Abre por Configurações, não no primeiro acesso |
 | Cronograma | “Vamos te lembrar nesses horários” e “Adicionar” com bloco pronto | Lembretes não têm regra definida | Frase removida; “Adicionar” abre um formulário (nome, horário, duração, dias e vestibular), que o canvas não desenha |
 | Objetivo de nota | Estimativa atual e distância até o objetivo | Não há contrato de estimativa | Só em desenvolvimento. Sem objetivo salvo, o contador mostra “—” até o primeiro toque |
+| Resultado do simulado | “712 de 1000 pontos estimados” e a variação | Sem os parâmetros oficiais não há nota (decisão de 27/12/2026) | Mostra acertos, no total e por área; “Onde focar” só aparece quando as questões têm tema |
+| Simulado do Enem | Começa direto | As provas com inglês e espanhol exigem a escolha | “Iniciar simulado” pergunta a língua antes de abrir a primeira questão |
+| Questão | Matéria e explicação sempre presentes | A prova oficial não as traz; são opcionais | A tela esconde o que a questão não tiver |
 | Todas as telas com números | Notas, XP, sequência, desempenho | Sem contrato nem regra pedagógica | Só em desenvolvimento, com dados de `src/mocks/` |
 
 ## 10. Biblioteca de componentes
