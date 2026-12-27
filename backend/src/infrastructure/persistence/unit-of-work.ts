@@ -4,6 +4,7 @@ import type { Tx, UnitOfWork } from '../../application/ports/unit-of-work.port.t
 import { refreshTokenRepository, userRepository } from './auth.repository.ts';
 import { commandLogRepository } from './command-log.repository.ts';
 import { contentReadModelWriter } from './content-read-models.repository.ts';
+import { consentRepository } from './consent.repository.ts';
 import type { Database, Executor } from './database.ts';
 import { entitlementRepository } from './entitlement.repository.ts';
 import { essayThemeCatalog } from './essay-theme.repository.ts';
@@ -22,6 +23,7 @@ function bind(db: Executor): Tx {
     outbox: outboxRepository(db),
     processedEvents: processedEventsRepository(db),
     entitlements: entitlementRepository(db),
+    consents: consentRepository(db),
     essays: essayRepository(db),
     essayQuota: essayQuotaRepository(db),
     aiUsage: aiUsageRepository(db),

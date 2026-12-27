@@ -5,6 +5,8 @@ export type EssayViewRow = {
   essayId: string;
   userId: string;
   status: EssayStatus;
+  themeId: string | null;
+  transcript: string | null;
   result: Record<string, unknown> | null;
   failureCode: EssayFailureCode | null;
   aggregateVersion: number;

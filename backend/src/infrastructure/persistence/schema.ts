@@ -1,24 +1,26 @@
 import { sql } from 'drizzle-orm';
 import {
   bigserial,
+  boolean,
   check,
   customType,
   index,
   integer,
   jsonb,
   numeric,
-  pgSchema,
   primaryKey,
   text,
   timestamp,
-  unique,
   uuid,
 } from 'drizzle-orm/pg-core';
 
 import type { OutboxMessage } from '../../application/messages.ts';
+import type { AiStep } from '../../application/ports/essay-store.port.ts';
+import { read, users, write } from './schema-base.ts';
+import { essayThemes } from './schema-content.ts';
 
-import type { IdentityProvider } from '@contracts/auth/auth.ts';
 import type { CommandAccepted } from '@contracts/commands/command-envelope.ts';
+import type { ConsentPurpose } from '@contracts/commands/record-consent.command.ts';
 import type { Plan } from '@contracts/queries/get-entitlements.query.ts';
 import type { EssayFailureCode, EssayStatus } from '@contracts/queries/get-essay.query.ts';
 import type { MockExamStatus } from '@contracts/queries/get-mock-exam-result.query.ts';
@@ -31,20 +33,7 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
-export const write = pgSchema('write');
-export const read = pgSchema('read');
-
-// E-mail e nome não são guardados: minimização de dados até haver necessidade (LGPD).
-export const users = write.table(
-  'users',
-  {
-    id: uuid('id').primaryKey(),
-    provider: text('provider').$type<IdentityProvider>().notNull(),
-    providerSub: text('provider_sub').notNull(),
-    createdAt: timestamptz('created_at').notNull().defaultNow(),
-  },
-  (t) => [unique().on(t.provider, t.providerSub), check('users_provider_check', sql`${t.provider} IN ('google', 'apple')`)],
-);
+export { read, users, write } from './schema-base.ts';
 
 export const refreshTokens = write.table('refresh_tokens', {
   id: uuid('id').primaryKey(),
@@ -92,9 +81,14 @@ export const essays = write.table(
       .notNull()
       .references(() => users.id),
     commandId: uuid('command_id').notNull(),
-    text: text('text').notNull(),
+    // Tema e páginas só são nulos nas redações anteriores ao envio por foto.
+    themeId: uuid('theme_id').references(() => essayThemes.id),
+    themeVersion: integer('theme_version'),
+    pageCount: integer('page_count'),
+    text: text('text'), // transcrição da folha, gravada pelo Worker
     status: text('status').$type<EssayStatus>().notNull(),
     quotaPeriod: text('quota_period').notNull(), // 'AAAA-MM' em America/Sao_Paulo
+    quotaRefunded: boolean('quota_refunded').notNull().default(false),
     version: integer('version').notNull().default(1),
     result: jsonb('result').$type<Record<string, unknown>>(),
     promptVersion: text('prompt_version'),
@@ -106,6 +100,26 @@ export const essays = write.table(
   (t) => [
     check('essays_status_check', sql`${t.status} IN ('processing', 'completed', 'failed')`),
     index('essays_user_created').on(t.userId, t.createdAt.desc()),
+  ],
+);
+
+// Histórico de aceites e revogações: o último registro de cada finalidade é o que vale.
+export const consents = write.table(
+  'consents',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    commandId: uuid('command_id').notNull(),
+    purpose: text('purpose').$type<ConsentPurpose>().notNull(),
+    version: text('version').notNull(),
+    granted: boolean('granted').notNull(),
+    recordedAt: timestamptz('recorded_at').notNull(),
+  },
+  (t) => [
+    check('consents_purpose_check', sql`${t.purpose} IN ('essay_ai')`),
+    index('consents_user_purpose').on(t.userId, t.purpose, t.id.desc()),
   ],
 );
 
@@ -178,18 +192,23 @@ export const processedEvents = write.table(
   (t) => [primaryKey({ columns: [t.consumer, t.eventId] })],
 );
 
-export const aiUsage = write.table('ai_usage', {
-  id: bigserial('id', { mode: 'number' }).primaryKey(),
-  essayId: uuid('essay_id').notNull(),
-  attempt: integer('attempt').notNull(),
-  model: text('model').notNull(),
-  promptVersion: text('prompt_version').notNull(),
-  inputTokens: integer('input_tokens').notNull(),
-  cachedInputTokens: integer('cached_input_tokens').notNull(),
-  outputTokens: integer('output_tokens').notNull(),
-  costUsd: numeric('cost_usd', { precision: 12, scale: 6, mode: 'number' }).notNull(),
-  createdAt: timestamptz('created_at').notNull().defaultNow(),
-});
+export const aiUsage = write.table(
+  'ai_usage',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    essayId: uuid('essay_id').notNull(),
+    step: text('step').$type<AiStep>().notNull().default('correction'), // as linhas antigas são todas de correção
+    attempt: integer('attempt').notNull(),
+    model: text('model').notNull(),
+    promptVersion: text('prompt_version').notNull(),
+    inputTokens: integer('input_tokens').notNull(),
+    cachedInputTokens: integer('cached_input_tokens').notNull(),
+    outputTokens: integer('output_tokens').notNull(),
+    costUsd: numeric('cost_usd', { precision: 12, scale: 6, mode: 'number' }).notNull(),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [check('ai_usage_step_check', sql`${t.step} IN ('transcription', 'correction')`)],
+);
 
 // O token é a chave: um aparelho avisa só a última conta que entrou nele.
 export const pushTokens = write.table(
@@ -211,6 +230,8 @@ export const essayView = read.table(
     essayId: uuid('essay_id').primaryKey(),
     userId: uuid('user_id').notNull(),
     status: text('status').$type<EssayStatus>().notNull(),
+    themeId: uuid('theme_id'),
+    transcript: text('transcript'),
     result: jsonb('result').$type<Record<string, unknown>>(),
     failureCode: text('failure_code').$type<EssayFailureCode>(),
     aggregateVersion: integer('aggregate_version').notNull(),

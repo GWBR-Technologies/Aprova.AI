@@ -1,4 +1,4 @@
-import { and, eq, gte, sql } from 'drizzle-orm';
+import { and, eq, gte, isNull, or, sql } from 'drizzle-orm';
 
 import type {
   AiUsageRepository,
@@ -12,6 +12,9 @@ import { aiUsage, essayQuota, essays } from './schema.ts';
 const essayColumns = {
   id: essays.id,
   userId: essays.userId,
+  themeId: essays.themeId,
+  themeVersion: essays.themeVersion,
+  pageCount: essays.pageCount,
   text: essays.text,
   status: essays.status,
   quotaPeriod: essays.quotaPeriod,
@@ -46,9 +49,32 @@ export function essayRepository(db: Executor): EssayRepository {
       return row ?? null;
     },
 
+    async countSince(userId, since) {
+      const [row] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(essays)
+        .where(and(eq(essays.userId, userId), gte(essays.createdAt, since)));
+      return row?.count ?? 0;
+    },
+
+    async countUnspent(userId, period) {
+      const [row] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(essays)
+        .where(and(eq(essays.userId, userId), eq(essays.quotaPeriod, period), or(eq(essays.quotaRefunded, true), eq(essays.status, 'processing'))));
+      return row?.count ?? 0;
+    },
+
+    async saveTranscript(id, text, at) {
+      await db
+        .update(essays)
+        .set({ text, updatedAt: at })
+        .where(and(eq(essays.id, id), eq(essays.status, 'processing'), isNull(essays.text)));
+    },
+
     complete: (id, outcome, at) => finish(id, { status: 'completed', ...outcome }, at),
 
-    fail: (id, failureCode, at) => finish(id, { status: 'failed', failureCode }, at),
+    fail: (id, failureCode, at) => finish(id, { status: 'failed', failureCode, quotaRefunded: true }, at),
   };
 }
 
@@ -84,8 +110,11 @@ export function aiUsageRepository(db: Executor): AiUsageRepository {
       await db.insert(aiUsage).values(usage);
     },
 
-    async countForEssay(essayId) {
-      const [row] = await db.select({ count: sql<number>`count(*)::int` }).from(aiUsage).where(eq(aiUsage.essayId, essayId));
+    async countForEssay(essayId, step) {
+      const [row] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(aiUsage)
+        .where(and(eq(aiUsage.essayId, essayId), eq(aiUsage.step, step)));
       return row?.count ?? 0;
     },
 

@@ -14,7 +14,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import type { ContentStatus } from '../../application/ports/essay-theme.port.ts';
-import { read, users, write } from './schema.ts';
+import { read, users, write } from './schema-base.ts';
 
 import type { ContentBlock, ForeignLanguage, OptionId, Question } from '@contracts/queries/get-exam-paper-questions.query.ts';
 import type { ExamId, StudyArea } from '@contracts/queries/get-study-profile.query.ts';

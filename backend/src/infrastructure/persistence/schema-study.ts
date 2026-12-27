@@ -14,7 +14,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
-import { read, users, write } from './schema.ts';
+import { read, users, write } from './schema-base.ts';
 
 import type { FocusMethod } from '@contracts/commands/record-routine-progress.command.ts';
 import type {
