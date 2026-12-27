@@ -69,6 +69,14 @@ groups:
           summary: Job mais antigo da fila essay-correction espera há mais de 10 minutos
           runbook: R11 e R8
 
+      - alert: ExclusaoDeContaAtrasada
+        expr: queue_oldest_waiting_age_seconds{queue="account-deletion"} > 3600
+        for: 5m
+        labels: { severity: medium }
+        annotations:
+          summary: Exclusão de conta esperando na fila há mais de 1 hora
+          runbook: R13
+
       - alert: ProjecaoAtrasada
         expr: queue_oldest_waiting_age_seconds{queue="projections"} > 120
         for: 2m
@@ -137,6 +145,14 @@ groups:
         annotations:
           summary: Último backup do PostgreSQL com mais de 26 horas
           runbook: R3
+
+      - alert: ExclusoesDeContaSemCopia
+        expr: aprova_backup_deletions_enabled == 1 and time() - aprova_backup_deletions_last_success_timestamp_seconds > 26 * 3600
+        for: 10m
+        labels: { severity: high }
+        annotations:
+          summary: Registro das exclusões de conta sem cópia fora do banco há mais de 26 horas
+          runbook: R13
 
       - alert: BackupSemMetrica
         expr: absent(aprova_backup_last_success_timestamp_seconds)

@@ -874,6 +874,8 @@ API (taxa, erros por rota e latência), filas (profundidade, idade do job mais a
 | Latência dos comandos | `p95` acima de 1 s por 10 minutos | Média |
 | Outbox parado | Linha pendente mais antiga com mais de 2 minutos | Alta |
 | Correção de redação atrasada | Job mais antigo da fila `essay-correction` com mais de 10 minutos | Média |
+| Exclusão de conta atrasada | Job mais antigo da fila `account-deletion` com mais de 1 hora | Média |
+| Exclusões de conta sem cópia | Registro das exclusões sem exportação há mais de 26 horas | Alta |
 | Projeção atrasada | Job mais antigo da fila `projections` com mais de 2 minutos | Média |
 | Avisos por push atrasados | Job mais antigo da fila `notifications` com mais de 10 minutos | Média |
 | Avisos por push falhando | Mais de 20% de avisos com falha ou recusa em 15 minutos, com mais de 10 avisos | Média |
@@ -895,6 +897,7 @@ Notificações por e-mail no plano gratuito. Todo alerta aponta para o runbook c
 - **Diário**, às 03:30 no horário de Brasília, por temporizador do systemd: `pg_dump` em formato personalizado (`-Fc`) de todo o banco, comprimido, **criptografado com `age`** (a chave pública fica na VM, a privada fica fora dela, com a equipe).
 - **Retenção:** 7 diários, 4 semanais e 3 mensais.
 - **Destino:** disco local (`/opt/aprova/backups`) mais uma cópia **fora da VM**. O destino gratuito de cópia externa a confirmar: o armazenamento de objetos da Oracle (verificar no console se há cota Always Free e qual) ou outro armazenamento que a empresa já pague. Uma cópia só na VM não é backup (a VM pode ser recuperada pelo provedor, §4.3).
+- **Exclusões de conta:** o dump não tem as exclusões feitas depois dele, e restaurá-lo traria de volta contas já excluídas. Quando a imagem tem `account-deletions.ts`, o `backup.sh` exporta o registro mínimo (código derivado e datas), cifra com a mesma chave, guarda 100 dias em `/opt/aprova/backups/deletions/` e copia para fora da VM. O que foi excluído depois da última exportação está no log do Worker (“Conta excluída”, campo `accountHash`), também no Grafana por 14 dias.
 - **Meta proposta:** perda máxima de 24 horas (RPO) e retorno em até 2 horas (RTO). Para RPO menor, arquivar o WAL (por exemplo com `pgBackRest` ou `WAL-G`, ambos de código aberto) é uma evolução futura.
 
 ### 14.2 Redis
@@ -992,14 +995,22 @@ Cada runbook começa por confirmar o alerta e termina por registrar a causa e a 
      -c 'ALTER DATABASE aprovaai RENAME TO aprovaai_antes' -c 'ALTER DATABASE aprovaai_restore RENAME TO aprovaai'
    ```
 
-7. `./scripts/create-db-logins.sh`, `./scripts/create-monitor-role.sh`, `docker compose up -d` e conferir `/readyz`. O reconciliador do relay republica o que estava em processamento.
-8. Religar os temporizadores (`sudo systemctl start aprova-deploy.timer aprova-backup.timer`). Apagar `aprovaai_antes` só depois de conferir os dados. Registrar a duração (compara com o RTO de 2 horas).
+7. `./scripts/create-db-logins.sh`, `./scripts/create-monitor-role.sh` e `docker compose up -d relay worker`, ainda sem a API.
+8. **Reaplicar as exclusões de conta antes de abrir a API** (pule se a imagem não tiver a exclusão de conta). Use o arquivo `exclusoes-*.json.age` mais recente **anterior ao incidente**: um gerado depois da restauração não tem o que se quer recuperar. Na dúvida, aplique mais de um; repetir é seguro.
+
+   ```bash
+   age -d -i <chave-age> exclusoes-<data>.json.age \
+     | ssh <operador>@<ip> "sudo -u deploy sh -c 'cd /opt/aprova/repo/infra && docker compose run --rm --no-deps -T relay node src/bootstrap/account-deletions.ts reapply /dev/stdin --database aprovaai'"
+   ```
+
+9. `docker compose up -d` e conferir `/readyz`. O reconciliador do relay republica o que estava em processamento, e o Worker conclui as exclusões.
+10. Religar os temporizadores (`sudo systemctl start aprova-deploy.timer aprova-backup.timer`). Apagar `aprovaai_antes` só depois de conferir os dados. Registrar a duração (compara com o RTO de 2 horas).
 
 **R4. Reprocessar `dead-letter`.** Investigar a causa (log por `correlationId`); corrigir; usar o script administrativo do Back-End para republicar as mensagens no outbox com `jobId` novo; acompanhar a drenagem. Nunca por rota pública.
 
 **R5. Redis cheio ou com AOF corrompido.** Memória acima de 70%: verificar a retenção de jobs concluídos e falhos (§9.2 do Back-End) e a profundidade das filas. AOF corrompido: `redis-check-aof --fix` num backup do arquivo; se falhar, subir um Redis vazio e deixar o reconciliador republicar.
 
-**R6. VM recuperada, perdida ou corrompida.** Criar nova VM A1 (§4); rodar `bootstrap-host.sh` (ele clona o repositório); restaurar os segredos do cofre da equipe; baixar o último arquivo da **cópia externa** e restaurá-lo pelo R3, do passo 2 em diante (a imagem `production` precisa estar no GHCR); atualizar o registro `A` de `api` se o IP mudou (TTL curto ajuda); validar HTTPS e `/readyz`; religar os temporizadores com o `bootstrap-host.sh`. Meta: cerca de 2 horas.
+**R6. VM recuperada, perdida ou corrompida.** Criar nova VM A1 (§4); rodar `bootstrap-host.sh` (ele clona o repositório); restaurar os segredos do cofre da equipe; baixar da **cópia externa** o último dump e o último arquivo de exclusões e restaurá-los pelo R3, do passo 2 em diante (a imagem `production` precisa estar no GHCR); atualizar o registro `A` de `api` se o IP mudou (TTL curto ajuda); validar HTTPS e `/readyz`; religar os temporizadores com o `bootstrap-host.sh`. Meta: cerca de 2 horas.
 
 **R7. HTTPS ou certificado com falha.** Ver o log do Caddy; confirmar o DNS e as portas 80 e 443; se houve emissões repetidas com erro, aguardar o limite de taxa e usar o ambiente de testes da Let's Encrypt para depurar.
 
@@ -1012,6 +1023,8 @@ Cada runbook começa por confirmar o alerta e termina por registrar a causa e a 
 **R11. Fila de redação parada.** Se `AI_PROMPT_VERSION` estiver vazia no `worker.env`, o Worker não consome essa fila de propósito (a correção ainda não foi liberada), e o alerta é esperado quando há redação aceita. Caso contrário, ver o Worker (`docker compose logs worker`), a conexão com o Redis e o limite de taxa da IA; reiniciar o Worker (o `worker.close()` evita jobs travados); conferir o outbox.
 
 **R12. Avisos por push falhando ou atrasados.** Ver o log do Worker e a página de status do Expo; conferir a saída da VM para `exp.host:443` e, se a segurança reforçada de push estiver ligada, o `EXPO_ACCESS_TOKEN`. Depois de cerca de 2 minutos e meio de tentativas, o aviso vai para a `dead-letter` (R4). Nada se perde para o aluno: o resultado continua disponível pela consulta do app. `invalid_token` é normal (aparelho sem o app) e o Worker apaga o registro sozinho.
+
+**R13. Exclusão de conta parada, ou sem cópia dos registros.** É obrigação com o aluno: não descarte a mensagem. Para a fila `account-deletion` atrasada, ver o log do Worker e reiniciá-lo (a exclusão é retomada de onde parou); se foi para a `dead-letter`, seguir o R4. Para a cópia atrasada, ver `journalctl -u aprova-backup` e rodar o backup de novo (`sudo systemctl start aprova-backup.service`).
 
 ## 19. Ordem de implementação e critérios de aceite
 
@@ -1143,7 +1156,7 @@ A API **não sobe** sem `GOOGLE_CLIENT_IDS` e `APPLE_CLIENT_ID`. O segundo já v
 4. Criar o cliente **Android** com o `package` `com.gwbrtechnologies.aprovaai` e a impressão **SHA-1** da chave que assina o build (a do EAS aparece em `eas credentials`, depois do passo 9). Após o primeiro envio ao Google Play, crie **outro** cliente Android com a SHA-1 da assinatura do Play (*Versão → Configuração → Integridade do app*).
 5. Criar o cliente **iOS** com o `bundleIdentifier` `com.gwbrtechnologies.aprovaai`. O identificador invertido (`com.googleusercontent.apps.<id>`) vai no plugin de login do `app.json` (`iosUrlScheme`). Se o primeiro login no iPhone for recusado por audiência, acrescente o identificador iOS em `GOOGLE_CLIENT_IDS`, separado por vírgula.
 
-**Apple** (developer.apple.com → *Certificates, Identifiers & Profiles → Identifiers*): criar o App ID `com.gwbrtechnologies.aprovaai` e ligar **Sign in with Apple** e **Push Notifications**. `APPLE_CLIENT_ID` é o próprio `bundleIdentifier`. O app usa só o login nativo do iOS, então não precisa de *Services ID* nem de chave `.p8` de login.
+**Apple** (developer.apple.com → *Certificates, Identifiers & Profiles → Identifiers*): criar o App ID `com.gwbrtechnologies.aprovaai` e ligar **Sign in with Apple** e **Push Notifications**. `APPLE_CLIENT_ID` é o próprio `bundleIdentifier`. O app usa só o login nativo do iOS, então não precisa de *Services ID*. Para **excluir a conta**, a Apple pede que o servidor revogue o acesso, o que exige uma chave `.p8` de *Sign in with Apple* (**segredo**). O backend ainda não a usa: até lá a conta é excluída e o aluno revoga o acesso nos ajustes da conta Apple.
 
 Esses identificadores são públicos.
 
@@ -1224,7 +1237,7 @@ Por fim: rodar o `bootstrap-host.sh` de novo, promover a primeira imagem (*Actio
 3. Criar as variáveis do EAS, por ambiente (`eas env:create`): `EXPO_PUBLIC_API_URL` e `EXPO_PUBLIC_GOOGLE_CLIENT_ID`. São públicas: tudo que começa com `EXPO_PUBLIC_` vai dentro do app.
 4. **Android (push):** criar o projeto no Firebase, adicionar o app com o `package` `com.gwbrtechnologies.aprovaai` e baixar o `google-services.json`. O `.gitignore` do projeto o ignora; quem cuida do app decide como entregá-lo ao build. Gerar a chave da conta de serviço (**segredo**) e carregá-la só no EAS (`eas credentials`, chave FCM V1).
 5. **iOS (push):** no primeiro build, deixe o EAS criar e guardar a chave do APNs. Exige a conta paga da Apple, que já existe.
-6. **Lojas:** política de privacidade em URL pública e conta de teste para a revisão. Se a conta do Google Play for **pessoal** e criada depois de 13/11/2023, a produção só é liberada após teste fechado com pelo menos 12 pessoas por 14 dias seguidos.
+6. **Lojas:** política de privacidade em URL pública, conta de teste para a revisão e, no Google Play, uma página na web para pedir a exclusão da conta (ainda não existe). Se a conta do Google Play for **pessoal** e criada depois de 13/11/2023, a produção só é liberada após teste fechado com pelo menos 12 pessoas por 14 dias seguidos.
 
 ### 22.11 Onde fica cada segredo e o que pode ser enviado
 
