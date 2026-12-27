@@ -86,7 +86,8 @@ Os textos da tela são do produto e do jurídico, e não estão aqui.
 - Antes de **cada** chamada à IA, inclusive em novas tentativas, o Worker confere no write store se o consentimento foi revogado.
 - Se foi, ele encerra sem chamar a IA: grava a falha `CONSENT_REVOKED`, devolve a cota na mesma transação, apaga as fotos e a transcrição que já existir e publica `EssayCorrectionFailed`. Não vai para a `dead-letter`.
 - Vale o estado no momento da chamada: se o aluno autorizou de novo antes dela, a correção segue. Uma versão nova do texto, sozinha, não cancela um envio já aceito.
-- Uma chamada que já saiu não é desfeita, e o resultado dela é gravado se nenhuma outra chamada faltar.
+- Uma chamada que já está em andamento não é cancelada. Se for a transcrição, a correção não é chamada e o texto é apagado. Se for a correção, o resultado é gravado.
+- Se a transcrição já existe e tem até 7 linhas, a redação termina como `TOO_SHORT` mesmo com a revogação, porque nenhuma chamada nova é feita. A transcrição permanece, como em qualquer redação concluída.
 - A devolução **conta** no teto de 10 envios com falha por mês, como qualquer falha permanente. Assim há uma regra só, e revogar depois da transcrição não gera custo sem limite.
 
 ## 4. Exclusão de conta (SDD)
@@ -176,6 +177,7 @@ A limpeza periódica ainda não existe e precisaria de um trabalho agendado. O p
 | 13 | Redação na fila e consentimento revogado (proposta) | Worker | Nenhuma chamada à IA; `CONSENT_REVOKED`, cota devolvida, fotos apagadas. |
 | 14 | Revogação entre a transcrição e a correção (proposta) | Worker | A correção não é chamada; a transcrição é apagada; o envio conta no teto. |
 | 15 | Revogado e autorizado de novo antes do Worker (proposta) | Worker | A correção segue. |
+| 16 | Transcrição com até 7 linhas já gravada e consentimento revogado (proposta) | Nova tentativa | `TOO_SHORT`, sem chamada à IA; a transcrição permanece. |
 
 ## 8. Perguntas
 
