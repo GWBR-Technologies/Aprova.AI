@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
@@ -8,7 +8,7 @@ import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Toggle } from '@/components/Toggle';
-import { Spacing } from '@/constants/theme';
+import { MinTouchTarget, Spacing } from '@/constants/theme';
 
 const UNAVAILABLE = 'A exclusão ainda não está disponível nesta versão do app.';
 const UNDERSTOOD = 'Entendi que não é possível desfazer';
@@ -65,10 +65,11 @@ export function DeleteAccountScreen({ onClose, onConfirm }: DeleteAccountScreenP
         código derivado do seu login e a data, é mantido para a exclusão continuar valendo se uma cópia for restaurada.
       </AppText>
 
-      <View style={styles.confirm}>
+      {/* A linha inteira alterna, para o toque não depender do tamanho da chave; o leitor de tela foca a chave. */}
+      <Pressable accessible={false} style={styles.confirm} onPress={() => setUnderstood((value) => !value)}>
         <AppText style={styles.confirmText}>{UNDERSTOOD}</AppText>
         <Toggle value={understood} onValueChange={setUnderstood} label={UNDERSTOOD} />
-      </View>
+      </Pressable>
     </Screen>
   );
 }
@@ -76,6 +77,6 @@ export function DeleteAccountScreen({ onClose, onConfirm }: DeleteAccountScreenP
 const styles = StyleSheet.create({
   actions: { gap: Spacing.two },
   list: { gap: Spacing.two },
-  confirm: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  confirm: { minHeight: MinTouchTarget, flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   confirmText: { flex: 1 },
 });
