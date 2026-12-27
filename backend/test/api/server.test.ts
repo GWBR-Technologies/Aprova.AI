@@ -30,7 +30,7 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore()): ApiDeps 
       answerQuestion: makeAnswerQuestionHandler(commandDeps),
       recordRoutineProgress: makeRecordRoutineProgressHandler(commandDeps),
       completeMockExam: makeCompleteMockExamHandler(commandDeps),
-      submitEssay: makeSubmitEssayHandler({ ...commandDeps, monthlyLimit: 4 }),
+      submitEssay: makeSubmitEssayHandler({ ...commandDeps, monthlyLimit: 5 }),
       registerPushToken: makeRegisterPushTokenHandler(commandDeps),
     },
     essayMaxChars: 50,
@@ -221,7 +221,7 @@ describe('SubmitEssay pela API', () => {
   it('aceita a redação do Premium e informa a cota esgotada com limit, used e resetsAt', async () => {
     const store = memoryStore();
     store.setPlan('user-1', 'PREMIUM');
-    store.state.quota.set(`user-1|${quotaPeriod(new Date())}`, 3);
+    store.state.quota.set(`user-1|${quotaPeriod(new Date())}`, 4);
     const app = await buildServer(deps({}, store));
 
     const accepted = await app.inject({ method: 'POST', url: '/v1/commands/submit-essay', headers: auth, payload: submit() });
@@ -229,7 +229,7 @@ describe('SubmitEssay pela API', () => {
 
     const rejected = await app.inject({ method: 'POST', url: '/v1/commands/submit-essay', headers: auth, payload: submit() });
     expect(rejected.statusCode).toBe(403);
-    expect(rejected.json<ApiError>()).toMatchObject({ code: 'ESSAY_QUOTA_EXCEEDED', details: { limit: 4, used: 4 } });
+    expect(rejected.json<ApiError>()).toMatchObject({ code: 'ESSAY_QUOTA_EXCEEDED', details: { limit: 5, used: 5 } });
   });
 
   it('recusa texto vazio ou acima do limite configurado', async () => {

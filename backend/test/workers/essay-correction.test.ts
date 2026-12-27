@@ -33,7 +33,7 @@ async function setup(steps: (AiCorrection | Error)[]) {
   const store = memoryStore(() => new Date('2026-10-31T12:00:00Z'));
   store.setPlan('user-1', 'PREMIUM');
   const essayId = randomUUID();
-  await makeSubmitEssayHandler({ uow: store.uow, now: () => new Date('2026-10-31T12:00:00Z'), newId: randomUUID, monthlyLimit: 4 })('user-1', {
+  await makeSubmitEssayHandler({ uow: store.uow, now: () => new Date('2026-10-31T12:00:00Z'), newId: randomUUID, monthlyLimit: 5 })('user-1', {
     commandId: randomUUID(),
     issuedAt: '2026-10-31T12:00:00.000Z',
     payload: { essayId, text: 'Texto da redação.' },

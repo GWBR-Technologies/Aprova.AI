@@ -114,7 +114,7 @@ describe.skipIf(!dbUrl || !redisUrl)('papéis de banco: API, relay e Workers com
     // Comandos (API).
     const essayId = randomUUID();
     const mockExamId = randomUUID();
-    const submitted = await makeSubmitEssayHandler({ uow: apiUow, now, newId: randomUUID, monthlyLimit: 4 })(userId, {
+    const submitted = await makeSubmitEssayHandler({ uow: apiUow, now, newId: randomUUID, monthlyLimit: 5 })(userId, {
       commandId: randomUUID(),
       issuedAt: now().toISOString(),
       payload: { essayId, text: 'Texto de teste.' },
@@ -194,7 +194,7 @@ describe.skipIf(!dbUrl || !redisUrl)('papéis de banco: API, relay e Workers com
     await expect.poll(() => apiUow.run((tx) => tx.pushTokens.listByUser(userId))).toEqual([]);
 
     // Exceção do §14: GetEntitlements lê o write store com o papel da API.
-    const view = await makeGetEntitlementsHandler({ entitlements: entitlementRepository(apiDb), now, monthlyLimit: 4 })(userId);
+    const view = await makeGetEntitlementsHandler({ entitlements: entitlementRepository(apiDb), now, monthlyLimit: 5 })(userId);
     expect(view.essayQuota?.used).toBe(1);
 
     // Manutenção do relay e métricas: reconciliador, limpeza do outbox, outbox pendente e custo da IA.

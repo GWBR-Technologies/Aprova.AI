@@ -76,7 +76,7 @@ Duas observações que importam para todos. Primeiro, as regras do projeto citam
 | D6 | A IA só é chamada por Workers, atrás de `AiPort`. |
 | D7 | Repositório único: app Expo na raiz, `backend/` e `contracts/`, sem workspaces nesta fase. |
 | D8 | O lado de leitura é eventualmente consistente; a interface mostra estados explícitos. |
-| D9 | Correção de redação por IA é exclusiva do plano `PREMIUM`, com 4 correções por mês (§1.6). |
+| D9 | Correção de redação por IA é exclusiva do plano `PREMIUM`, com 5 correções por mês (§1.6). |
 | D10 | Todo recurso precisa de opção gratuita; custo só com aprovação explícita, exceto a IA (§1.8). |
 | D11 | Hospedagem inicial na Oracle Cloud Always Free com Docker Compose; migração planejada para o Render (pago). |
 | D12 | Lançamento em Android e iOS; as contas de desenvolvedor da Apple e do Google já existem e as licenças ficam fora do orçamento. |
@@ -105,7 +105,7 @@ A coluna de custo vale enquanto o uso ficar dentro dos limites gratuitos do §1.
 
 Esta é uma regra de produto que atravessa as três equipes.
 
-**Regra.** Apenas usuários com plano `PREMIUM` ativo podem enviar redação para correção por IA, e cada um tem direito a 4 correções por mês. A regra é aplicada pelo servidor no comando `SubmitEssay`; o app apenas reflete o resultado.
+**Regra.** Apenas usuários com plano `PREMIUM` ativo podem enviar redação para correção por IA, e cada um tem direito a 5 correções por mês. A regra é aplicada pelo servidor no comando `SubmitEssay`; o app apenas reflete o resultado.
 
 **Premissas a confirmar com o produto** (nenhuma foi definida na conversa de arquitetura):
 
@@ -128,7 +128,7 @@ Esta é uma regra de produto que atravessa as três equipes.
 
 **O que a interface precisa mostrar.** Para o usuário Premium, quantas correções restam no mês e quando renovam (`used`, `limit` e `resetsAt` vêm da consulta de direitos, §1.7). Para quem não é Premium, a oferta do Premium no ponto de envio da redação; o texto e o preço dependem do produto e não são inventados aqui. Em ambos os casos a informação vem do servidor, nunca de contagem local.
 
-**Testes exigidos para esta regra** (back-end, com apoio do front-end nas telas): usuário sem Premium; Premium com 0, 3 e 4 usos; duas submissões simultâneas com 3 usos (apenas uma passa); reenvio do mesmo `commandId`; falha permanente devolvendo a cota; virada de mês em `America/Sao_Paulo` (por exemplo 31/10 às 23h59 e 01/11 às 00h00 no horário de Brasília); e perda do Premium durante o processamento.
+**Testes exigidos para esta regra** (back-end, com apoio do front-end nas telas): usuário sem Premium; Premium com 0, 4 e 5 usos; duas submissões simultâneas com 4 usos (apenas uma passa); reenvio do mesmo `commandId`; falha permanente devolvendo a cota; virada de mês em `America/Sao_Paulo` (por exemplo 31/10 às 23h59 e 01/11 às 00h00 no horário de Brasília); e perda do Premium durante o processamento.
 
 **Em aberto (§1.8 e §14 do documento de arquitetura).** Como o usuário se torna Premium (assinatura, cobrança, preço, período de teste) ainda não foi decidido. A arquitetura isola isso atrás da `EntitlementPort`: o backend só pergunta “qual é o plano deste usuário agora?”. Enquanto a fonte real não existir, nenhuma equipe deve criar um mecanismo de concessão de Premium por conta própria. A única exceção é o comando de operador para desenvolvimento e teste do §14, que não roda em produção e ainda espera a aprovação do produto.
 
@@ -230,15 +230,15 @@ Regra do projeto: toda decisão deve ter opção gratuita, exceto a IA. A tabela
 
 **Custo da IA (GPT 6.1 - Terra), único custo que cresce por usuário.** Preços por 1 milhão de tokens na página oficial de preços da OpenAI (modelo `gpt-6.1-terra`, camada padrão): entrada US$ 1,00; entrada em cache US$ 0,05; saída US$ 5,00; gravação em cache de 30 minutos US$ 1,25; de 12 horas US$ 2,50. A mesma página mostra uma segunda linha para o modelo com metade desses valores, que parece ser a camada flex ou batch (o rótulo não está explícito, por isso não é usada nas contas).
 
-As quantidades de tokens abaixo são **estimativas de arquitetura, não medições**: cerca de 3.500 tokens de entrada por correção (texto da redação mais prompt e critérios, dos quais cerca de 1.500 formam um prefixo estável) e 1.000 de saída. A tabela de custo por 1.000 assinantes Premium assume o teto de uso (todos usam as 4 correções do mês, ou seja, 4.000 correções):
+As quantidades de tokens abaixo são **estimativas de arquitetura, não medições**: cerca de 3.500 tokens de entrada por correção (texto da redação mais prompt e critérios, dos quais cerca de 1.500 formam um prefixo estável) e 1.000 de saída. A tabela de custo por 1.000 assinantes Premium assume o teto de uso (todos usam as 5 correções do mês, ou seja, 5.000 correções):
 
 | Cenário | Custo por correção | Custo por mês a cada 1.000 assinantes Premium |
 | --- | --- | --- |
-| Sem cache (3.500 de entrada e 1.000 de saída) | US$ 0,0085 | **US$ 34,00** |
-| Prefixo de 1.500 tokens servido do cache em todas as chamadas | US$ 0,0071 | US$ 28,30 |
-| Saída de 2.000 tokens, sem cache | US$ 0,0135 | US$ 54,00 |
+| Sem cache (3.500 de entrada e 1.000 de saída) | US$ 0,0085 | **US$ 42,50** |
+| Prefixo de 1.500 tokens servido do cache em todas as chamadas | US$ 0,0071 | US$ 35,38 |
+| Saída de 2.000 tokens, sem cache | US$ 0,0135 | US$ 67,50 |
 
-O custo por assinante fica em no máximo US$ 0,034 por mês no cenário base. Para estimar o custo por mil usuários totais, multiplique pela fração de assinantes: com 10% de Premium, US$ 3,40 a cada 1.000 usuários; com 25%, US$ 8,50. O cache só compensa se o prefixo for reaproveitado: escrever custa 25% a mais que a entrada comum e cada leitura economiza cerca de 95%, então basta uma leitura a cada quatro escritas para valer a pena. Todos os números serão substituídos pelo consumo real registrado pelo Worker (tabela `ai_usage`, guia do Back-End) logo nas primeiras semanas.
+O custo por assinante fica em no máximo US$ 0,0425 por mês no cenário base. Para estimar o custo por mil usuários totais, multiplique pela fração de assinantes: com 10% de Premium, US$ 4,25 a cada 1.000 usuários; com 25%, US$ 10,63. O cache só compensa se o prefixo for reaproveitado: escrever custa 25% a mais que a entrada comum e cada leitura economiza cerca de 95%, então basta uma leitura a cada quatro escritas para valer a pena. Todos os números serão substituídos pelo consumo real registrado pelo Worker (tabela `ai_usage`, guia do Back-End) logo nas primeiras semanas.
 
 **Custos que dependem do Premium e ainda não foram decididos.** Se o Premium for vendido pelas lojas, as comissões consultadas hoje são: Apple 15% no Small Business Program (receita de até US$ 1 milhão no ano anterior); Google Play 15% sobre assinaturas nos mercados que não estão entre os de estrutura nova (a página lista Austrália, Espaço Econômico Europeu, Japão, Reino Unido e EUA com 10% mais 5% de cobrança). Se for usado o RevenueCat para gerir assinaturas, a página informa que não há cobrança até US$ 2.500 de receita mensal rastreada e 1% acima disso (a página não esclarece se o 1% incide só sobre o excedente). Se o Premium precisa ou não usar a cobrança das lojas depende das diretrizes de cada loja e deve ser confirmado antes de implementar. Nada disso está aprovado: o item segue em aberto (§14 do documento de arquitetura).
 
@@ -258,7 +258,7 @@ O custo por assinante fica em no máximo US$ 0,034 por mês no cenário base. Pa
 | `asOf` | Instante da última projeção aplicada; indica o possível atraso do dado. |
 | Dead-letter | Fila de mensagens que esgotaram as tentativas ou falharam de forma permanente. |
 | AOF | Persistência do Redis por log de comandos, exigida pelo BullMQ em produção. |
-| Premium | Plano com direito à correção de redação por IA (4 por mês). |
+| Premium | Plano com direito à correção de redação por IA (5 por mês). |
 | MAU | Usuários ativos por mês (base de cobrança do EAS Update). |
 
 ### 1.10 Fontes consultadas em 30/10/2026
@@ -420,7 +420,7 @@ Só `bootstrap/` conhece adaptadores concretos: é lá que `AiPort` recebe o ada
 - O alias `@contracts/*` só existe para o `tsc`. Como `contracts/` contém apenas tipos, todo import dele é `import type`, que é apagado antes da execução; por isso o alias não precisa existir em tempo de execução e a imagem de produção não precisa copiar `contracts/`.
 - Não há aliases para `src/`: use caminhos relativos dentro de `backend/`.
 - O `package.json` precisa de `"type": "module"` (sem isso o Node avisa e relê o arquivo).
-- O limite da cota (4) **não** está em `contracts/`: é configuração do servidor (`ESSAY_MONTHLY_LIMIT`), e o app lê o valor pela consulta `GetEntitlements`.
+- O limite da cota (5) **não** está em `contracts/`: é configuração do servidor (`ESSAY_MONTHLY_LIMIT`), e o app lê o valor pela consulta `GetEntitlements`.
 
 ## 5. Modelo de dados
 
@@ -648,7 +648,7 @@ WHERE write.essay_quota.used < $3
 RETURNING used;
 ```
 
-`$3` é o limite (`ESSAY_MONTHLY_LIMIT`, hoje 4). A primeira submissão do mês cria a linha com `used = 1`. As seguintes só incrementam se `used < limite`; quando a condição falha, o `UPDATE` não afeta linha e nada é devolvido. Duas submissões simultâneas com 3 usos serializam no bloqueio da linha: a segunda reavalia a condição sobre o valor confirmado e é recusada. Isso é o que torna a regra correta com dois aparelhos ao mesmo tempo.
+`$3` é o limite (`ESSAY_MONTHLY_LIMIT`, hoje 5). A primeira submissão do mês cria a linha com `used = 1`. As seguintes só incrementam se `used < limite`; quando a condição falha, o `UPDATE` não afeta linha e nada é devolvido. Duas submissões simultâneas com 4 usos serializam no bloqueio da linha: a segunda reavalia a condição sobre o valor confirmado e é recusada. Isso é o que torna a regra correta com dois aparelhos ao mesmo tempo.
 
 Devolução da cota (falha permanente, §10.4), na mesma transação que grava a falha:
 
@@ -1010,7 +1010,7 @@ Cada chamada grava em `write.ai_usage` os tokens (entrada, entrada em cache e sa
 
 `cost_usd = (entrada_sem_cache × preço_entrada + entrada_em_cache × preço_cache + saída × preço_saída) ÷ 1.000.000`
 
-Com esses registros, as estimativas do §1.8 (US$ 34 por mês a cada 1.000 assinantes Premium no cenário base) são substituídas por medições logo nas primeiras semanas. Opcionalmente, `AI_MONTHLY_BUDGET_USD` ativa um freio: antes de cada chamada o Worker compara o gasto do mês e, ao ultrapassar o valor, pausa a fila (`worker.pause()`) e dispara um alerta. As redações continuam na fila, não falham. O freio é recomendado e entra no marco B6 se aprovado.
+Com esses registros, as estimativas do §1.8 (US$ 42,50 por mês a cada 1.000 assinantes Premium no cenário base) são substituídas por medições logo nas primeiras semanas. Opcionalmente, `AI_MONTHLY_BUDGET_USD` ativa um freio: antes de cada chamada o Worker compara o gasto do mês e, ao ultrapassar o valor, pausa a fila (`worker.pause()`) e dispara um alerta. As redações continuam na fila, não falham. O freio é recomendado e entra no marco B6 se aprovado.
 
 ### 10.6 O que o Worker nunca faz
 
@@ -1218,7 +1218,7 @@ Executor proposto: Vitest (P7). Os testes de integração leem `DATABASE_URL` e 
 | --- | --- |
 | `quota-period` | Os quatro casos do §7.3, incluindo a virada em Brasília |
 | Idempotência | Reenvio devolve o mesmo `202`; payload diferente com o mesmo `commandId` dá `409`; reenvio concorrente cria um único efeito |
-| `SubmitEssay` | Sem Premium (`403`); com 0, 3 e 4 usos; duas submissões simultâneas com 3 usos (uma passa); reenvio não consome a cota de novo; perda do Premium depois da aceitação não invalida o reenvio |
+| `SubmitEssay` | Sem Premium (`403`); com 0, 4 e 5 usos; duas submissões simultâneas com 4 usos (uma passa); reenvio não consome a cota de novo; perda do Premium depois da aceitação não invalida o reenvio |
 | Devolução da cota | Falha permanente devolve 1 e o contador nunca fica negativo |
 | Outbox e relay | Linha gravada com a transação; relay publica uma vez por fila de destino; queda após publicar gera duplicata absorvida; reconciliador republica uma redação `processing` cujo job sumiu do Redis |
 | BullMQ (integração) | `jobId` duplicado ignorado; retry com backoff; `UnrecoverableError` encerra sem repetir; `dead-letter` recebe a mensagem; processador idempotente por `eventId` |
@@ -1246,7 +1246,7 @@ Somente nomes: valores nunca entram no repositório, nos logs nem nesta document
 | `AI_MODEL`, `AI_TIMEOUT_MS` | IA | Modelo confirmado na documentação da API; `AI_TIMEOUT_MS` deve ficar abaixo do `stop_grace_period` do Worker (150 s), com folga para gravar o resultado (proposta: até 120000) |
 | `AI_PRICE_INPUT_PER_M`, `AI_PRICE_CACHED_INPUT_PER_M`, `AI_PRICE_OUTPUT_PER_M` | Cálculo de custo | 1,00 / 0,05 / 5,00 em 30/10/2026 |
 | `AI_MONTHLY_BUDGET_USD` | Orçamento mensal da IA | Opcional; hoje só alimenta `ai_monthly_budget_usd` (o freio depende de aprovação) |
-| `ESSAY_MONTHLY_LIMIT` | Cota por mês | 4 (D9) |
+| `ESSAY_MONTHLY_LIMIT` | Cota por mês | 5 (D9) |
 | `ESSAY_MAX_CHARS` | Tamanho do texto | **Definido pelo produto; sem padrão** |
 | `ESSAY_WORKER_CONCURRENCY`, `ESSAY_RATE_LIMIT_PER_MIN` | Worker | Propostas iniciais a calibrar |
 | `AI_PROMPT_VERSION` | Versão do prompt de correção usada pelo Worker | Precisa estar registrada em `infrastructure/ai/prompts`; sem ela a fila `essay-correction` não é consumida |
@@ -1361,7 +1361,7 @@ Executados em `backend/` em 02/11/2026 e repetidos em 08/11/2026:
 - `npm run typecheck`, `npm run lint` e `npm test`: 79 testes passando, dos quais 11 de integração. Os testes de integração rodaram contra contêineres descartáveis de `postgres:18` e `redis:8.2` (AOF ligado, `noeviction`).
 - A integração cobre:
   - migrações em banco limpo;
-  - duas submissões simultâneas com 3 usos, das quais só uma passa;
+  - duas submissões simultâneas com 4 usos, das quais só uma passa;
   - reenvio concorrente do mesmo `commandId`, que gera um único efeito;
   - conflito de payload;
   - devolução da cota sem ficar negativa;

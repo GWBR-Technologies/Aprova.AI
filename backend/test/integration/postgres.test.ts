@@ -41,7 +41,7 @@ describe.skipIf(!url)('integração com PostgreSQL', () => {
   });
 
   const now = new Date('2026-10-31T12:00:00Z');
-  const submitHandler = () => makeSubmitEssayHandler({ uow: drizzleUnitOfWork(db), now: () => now, newId: randomUUID, monthlyLimit: 4 });
+  const submitHandler = () => makeSubmitEssayHandler({ uow: drizzleUnitOfWork(db), now: () => now, newId: randomUUID, monthlyLimit: 5 });
   const essayCommand = () => ({
     commandId: randomUUID(),
     issuedAt: now.toISOString(),
@@ -54,9 +54,9 @@ describe.skipIf(!url)('integração com PostgreSQL', () => {
     expect(result.rows).toHaveLength(2);
   });
 
-  it('duas submissões simultâneas com 3 usos: só uma passa', async () => {
+  it('duas submissões simultâneas com 4 usos: só uma passa', async () => {
     await premium();
-    await db.insert(essayQuota).values({ userId, period: '2026-10', used: 3 });
+    await db.insert(essayQuota).values({ userId, period: '2026-10', used: 4 });
     const submit = submitHandler();
 
     const results = await Promise.allSettled([submit(userId, essayCommand()), submit(userId, essayCommand())]);
@@ -65,7 +65,7 @@ describe.skipIf(!url)('integração com PostgreSQL', () => {
     const rejected = results.find((r) => r.status === 'rejected');
     expect(rejected?.status === 'rejected' && rejected.reason).toBeInstanceOf(EssayQuotaExceeded);
     const [quota] = await db.select().from(essayQuota).where(sql`${essayQuota.userId} = ${userId}`);
-    expect(quota?.used).toBe(4);
+    expect(quota?.used).toBe(5);
   });
 
   it('reenvio concorrente do mesmo commandId gera um único efeito e o mesmo 202', async () => {
@@ -95,7 +95,7 @@ describe.skipIf(!url)('integração com PostgreSQL', () => {
     const uow = drizzleUnitOfWork(db);
     await uow.run((tx) => tx.essayQuota.release(userId, '2026-10'));
     await uow.run(async (tx) => {
-      await tx.essayQuota.reserve(userId, '2026-10', 4);
+      await tx.essayQuota.reserve(userId, '2026-10', 5);
       await tx.essayQuota.release(userId, '2026-10');
       await tx.essayQuota.release(userId, '2026-10');
     });

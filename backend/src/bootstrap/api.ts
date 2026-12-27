@@ -43,7 +43,7 @@ const reads = readStore(db);
 const now = () => new Date();
 
 const essayMaxChars = requirePositiveInt('ESSAY_MAX_CHARS');
-const monthlyLimit = intEnv('ESSAY_MONTHLY_LIMIT', 4);
+const monthlyLimit = intEnv('ESSAY_MONTHLY_LIMIT', 5);
 const accessTokens = jwtAccessTokens({
   secret: requireEnv('JWT_SECRET'),
   issuer: requireEnv('JWT_ISSUER'),
