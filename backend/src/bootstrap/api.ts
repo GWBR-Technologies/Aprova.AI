@@ -18,6 +18,7 @@ import { makeSubmitEssayHandler } from '../application/commands/submit-essay.han
 import { makeUpdateStudyProfileHandler } from '../application/commands/update-study-profile.handler.ts';
 import { CONSENT_VERSIONS } from '../application/consent-versions.ts';
 import { EssayQuotaExceeded, PremiumRequired } from '../application/errors.ts';
+import { makeGetContentAssetHandler } from '../application/queries/get-content-asset.handler.ts';
 import { makeGetConsentsHandler } from '../application/queries/get-consents.handler.ts';
 import { makeGetEntitlementsHandler } from '../application/queries/get-entitlements.handler.ts';
 import { makeGetEssayThemeListHandler } from '../application/queries/get-essay-theme-list.handler.ts';
@@ -47,6 +48,7 @@ import { readStore } from '../infrastructure/persistence/read-models.repository.
 import { studyReadStore } from '../infrastructure/persistence/study-read-models.repository.ts';
 import { drizzleUnitOfWork } from '../infrastructure/persistence/unit-of-work.ts';
 import { createProducerConnection } from '../infrastructure/queue/connections.ts';
+import { contentImages } from './content-images.ts';
 import { intEnv, optionalEnv, requireEnv } from './env.ts';
 import { onShutdown } from './shutdown.ts';
 import { essayImagesFromEnv, storageClientFromEnv } from './storage.ts';
@@ -146,6 +148,7 @@ const app = await buildServer({
     getExamPaperList: makeGetExamPaperListHandler({ reads: contentReads, now }),
     getExamPaperQuestions: makeGetExamPaperQuestionsHandler({ reads: contentReads }),
     getPracticeQuestions: makeGetPracticeQuestionsHandler({ reads: contentReads, now }),
+    getContentAsset: makeGetContentAssetHandler({ reads: contentReads, images: contentImages() }),
     getTopicList: makeGetTopicListHandler({ reads: contentReads, now }),
   },
 });
