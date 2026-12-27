@@ -184,6 +184,7 @@ export type SubmitEssayPayload = {
 | `GetEssayTheme` | `GET /v1/essay-themes/{themeId}` | Instruções, textos de apoio liberados, `supportTextsOmitted`, fonte e crédito, `asOf`; `404` para tema retirado |
 | `GetExamPaperList` | `GET /v1/exam-papers?exam=` | Só provas completas, que podem ser feitas como simulado, `asOf` |
 | `GetExamPaperQuestions` | `GET /v1/exam-papers/{paperId}/questions` | Prova e questões nas duas línguas, sem gabarito nem explicação, `asOf` |
+| `GetContentAsset` | `GET /v1/content-assets/{assetId}` | O arquivo da imagem, PNG ou JPEG, de um item publicado; `304` com `If-None-Match`; `404` depois da retirada (§9.9) |
 | `GetPracticeQuestions` | `GET /v1/questions?exam=&area=&topicId=&after=&limit=` | Questões com gabarito, sem as anuladas; `nextAfter` e `asOf` |
 | `GetTopicList` | `GET /v1/topics?exam=&subject=` | Temas de estudo com alguma questão disponível, `asOf` |
 
@@ -448,6 +449,7 @@ O acervo tem colunas tipadas, em `schema-content.ts` (migração `0004_content_c
 - `write.answer_keys`: só recebe inserções. Um gabarito corrigido é uma versão nova.
 - `write.practice_answers`: respostas de treino. Substitui `write.question_answers`, que continua no banco sem receber linhas.
 - `read.essay_theme_view`, `read.exam_paper_view` e `read.question_view`. A linha da prova guarda a versão e continua lá depois da retirada, para que um evento atrasado não traga a prova de volta.
+- `read.content_asset_view` (migração `0007_content_assets`): as imagens usadas por cada prova ou tema publicado. A retirada apaga as linhas do item.
 
 A carga é feita por operador (§9.9). `write.mock_exams` guarda o `CompleteMockExamPayload` em `payload` e o `MockExamResult` em `result`.
 
@@ -1006,10 +1008,19 @@ Não há rota pública para isto. `--database` repete o nome do banco de `DATABA
 | `npm run content:check -- <pasta>` | Valida `content.json` e as imagens, sem banco, e mostra o identificador |
 | `npm run content:import -- <pasta> --by <nome> --database <banco>` | Grava o rascunho; repetir o mesmo conteúdo não faz nada |
 | `npm run content:review -- <pasta> --by <nome> --database <banco>` | Registra a revisão, que precisa ser de outra pessoa e sobre o mesmo conteúdo |
-| `npm run content:publish -- <identificador> --database <banco>` | Publica o que está liberado e lista o que ficou de fora e por quê |
+| `npm run content:publish -- <pasta> --database <banco>` | Envia as imagens do que está liberado, publica e lista o que ficou de fora e por quê |
 | `npm run content:withdraw -- <identificador> --database <banco>` | Tira das consultas e preserva as respostas |
 
-Os nomes de quem importa e de quem revisa são informados pelo operador, e não autenticados. Questão com imagem fica de fora enquanto não houver armazenamento para as imagens das provas.
+Os nomes de quem importa e de quem revisa são informados pelo operador, e não autenticados.
+
+**Imagens das provas.** São PNG ou JPEG de até 1 MB (1.000.000 bytes); `content:check` confere o formato pelo conteúdo do arquivo e recusa o que passar do limite. O `assetId` é o SHA-256 do arquivo, então uma imagem publicada nunca muda.
+
+- **Publicação.** O comando recebe a pasta, que precisa ser igual ao rascunho revisado. As imagens dos itens liberados são enviadas antes de a publicação ser gravada: se um envio falhar, nada é publicado, e basta repetir o comando. A imagem de um item sem licença liberada não sai da pasta.
+- **Armazenamento.** Bucket privado, separado do das fotos, com a chave `content/{assetId}` (`s3.content-image.adapter.ts`, sobre o cliente do §7.5). O que já está lá não é reenviado. A leitura confere o SHA-256 e recusa um arquivo diferente.
+- **Leitura.** `GET /v1/content-assets/{assetId}` consulta primeiro `read.content_asset_view`, e por isso a retirada vale também para o que está em cache no servidor. A cópia que o app já baixou continua no aparelho.
+- **Cache.** A API guarda em `CONTENT_CACHE_DIR` cada imagem lida e a busca uma vez só, mesmo com pedidos simultâneos. Um problema no disco vira aviso no log, e a leitura segue pelo armazenamento. Nada é descartado: o tamanho máximo é o do acervo publicado.
+- **Configuração.** Sem `CONTENT_BUCKET_NAME`, o conteúdo sem imagem continua sendo publicado e lido, a publicação com imagem é recusada e a leitura de imagem responde `503`.
+- **Credenciais.** A da API só lê. A da publicação, usada só pelo operador, consulta, lê, lista e grava. Nenhuma apaga. Sem permissão de listar, um armazenamento S3 responde `403`, e não `404`, à consulta de um objeto que não existe, e a publicação falha.
 
 ### 9.10 Worker de exclusão de conta (`account-deletion`)
 
@@ -1192,6 +1203,7 @@ Se o projetor atrasa, a consulta devolve um `asOf` antigo e a interface sinaliza
 | `GET /v1/me/consents` | Consulta | Lê do write store (§14) |
 | `GET /v1/essay-themes`, `/v1/essay-themes/{themeId}` | Consulta | Com `asOf` |
 | `GET /v1/exam-papers`, `/v1/exam-papers/{paperId}/questions` | Consulta | Sem gabarito |
+| `GET /v1/content-assets/{assetId}` | Consulta | Devolve o arquivo, e não JSON; `503` com o armazenamento fora do ar |
 | `GET /v1/questions`, `/v1/topics` | Consulta | Com `asOf` |
 | `GET /v1/me/study-profile` | Consulta | `200` com campos nulos quando não há perfil |
 | `GET /v1/me/study-schedule` | Consulta | `200` com listas vazias quando não há cronograma |
@@ -1402,6 +1414,8 @@ Somente nomes: valores nunca entram no repositório, nos logs nem nesta document
 | `STORAGE_ENDPOINT`, `STORAGE_REGION` | Endereço e região do armazenamento compatível com S3, na API e no Worker | HTTPS; HTTP só para um servidor local |
 | `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` | Credencial do armazenamento | **Segredo**; só na API e no Worker |
 | `PHOTO_BUCKET_NAME` | Bucket das fotos das redações | Sem ela, o envio responde `503` (§7.5). O mesmo valor na API e no Worker |
+| `CONTENT_BUCKET_NAME` | Bucket das imagens das provas, na API e em `content:publish` | Separado do das fotos. Sem ela, só o conteúdo sem imagem é publicado e lido (§9.9) |
+| `CONTENT_CACHE_DIR` | Pasta do cache das imagens das provas, só na API | Obrigatória com `CONTENT_BUCKET_NAME`; o processo precisa poder gravar nela |
 | `ESSAY_TRANSCRIPT_MAX_CHARS` | Limite técnico da transcrição, no Worker | 10.000. Cerca de três vezes uma redação longa de uma página. Substitui `ESSAY_MAX_CHARS`, que não é mais lida |
 | `ESSAY_WORKER_CONCURRENCY`, `ESSAY_RATE_LIMIT_PER_MIN` | Worker | Propostas iniciais a calibrar |
 | `AI_PROMPT_VERSION` | Versão do prompt de correção usada pelo Worker | Precisa estar registrada em `infrastructure/ai/prompts`; sem ela a fila `essay-correction` não é consumida. Deixe vazia em produção até a comparação com corretores (§10.4) |
@@ -1509,7 +1523,7 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 | --- | --- |
 | Projetor de `performance_summary` e conteúdo de `GetPerformanceSummary` (hoje `404` até existir projeção) | Campos de desempenho definidos com o produto |
 | Envio de lembretes do cronograma, XP, sequência e conquistas | Regras não definidas pelo produto |
-| Questões com imagem | Armazenamento das imagens das provas |
+| Publicação de questões com imagem | Bucket e credenciais na Oracle (§9.9) e direito de uso de cada item |
 | Chamada real à IA e correção em produção | Comparação com corretores (§10.4) e chave da OpenAI |
 | Envio real das fotos | Bucket e credencial na Oracle (§7.5) |
 | Correção da Fuvest e de outros vestibulares | Rubrica não aprovada |
@@ -1659,3 +1673,26 @@ Validação em `backend/`, com PostgreSQL 18, Redis 8.2 e um servidor MinIO loca
 - `npm audit` mostra os mesmos 17 alertas de antes das bibliotecas novas, e nenhum vem delas.
 
 Sem verificação na Oracle: o POST pré-assinado, a listagem e a exclusão com a API compatível dela, as permissões da credencial e a regra de ciclo de vida. Antes de liberar o envio, repita `test/integration/essay-images.test.ts` contra ela, com `TEST_STORAGE_REGION` e uma credencial só de teste. A suíte cria o próprio bucket e não o apaga.
+
+### 21.10 Imagens das provas (27/12/2026)
+
+O armazenamento num bucket privado separado, com as imagens servidas pela API, foi aprovado pelo responsável pelo produto em 27/12/2026. A rota ainda espera aprovação no merge. Não há biblioteca nova além das do §21.9.
+
+A migração `0007_content_assets` cria `read.content_asset_view`. Para desfazer, retire antes as provas e os temas com imagem, pare a API, os Workers e o relay e volte o código para a versão anterior:
+
+```sql
+BEGIN;
+DROP TABLE "read"."content_asset_view";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798413386222;
+COMMIT;
+```
+
+Se a `0007` for reaplicada, a tabela volta vazia: publique uma versão nova dos itens com imagem.
+
+Validação em `backend/`, com PostgreSQL 18, Redis 8.2 e um servidor MinIO local, todos descartáveis:
+
+- `typecheck` e `lint` sem erros; 339 testes passando, dos quais 72 de integração.
+- A API, o relay e o Worker rodaram juntos, com os papéis restritos do banco: a publicação foi recusada sem armazenamento e com ele fora do ar, a imagem do item liberado foi servida igual à enviada, a do item pendente respondeu `404`, e a retirada passou a responder `404`.
+- As imagens dos testes são inventadas.
+
+Sem verificação na Oracle: as permissões das duas credenciais e a leitura e a gravação com a API compatível dela. Antes da primeira publicação com imagem, repita `test/integration/content-images.test.ts` contra ela, com uma credencial só de teste. A suíte cria o próprio bucket e não o apaga.
