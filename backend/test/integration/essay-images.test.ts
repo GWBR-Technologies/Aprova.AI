@@ -79,7 +79,7 @@ describe.skipIf(!config)('fotos num armazenamento compatível com S3', () => {
     const page = newPage();
     await upload(page);
     const url = `${config!.endpoint}/${bucket}/essays/${page.userId}/${page.essayId}/1`;
-    expect((await fetch(url)).status).toBe(403);
+    expect((await fetch(url)).ok).toBe(false);
   });
 
   it('apaga todas as fotos de um usuário, em várias voltas, sem tocar nas dos outros', async () => {

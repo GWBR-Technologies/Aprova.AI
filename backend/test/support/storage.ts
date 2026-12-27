@@ -5,10 +5,11 @@ import { CreateBucketCommand } from '@aws-sdk/client-s3';
 import type { EssayUploadForm } from '../../src/application/ports/essay-image.port.ts';
 import { createStorageClient } from '../../src/infrastructure/storage/s3-client.ts';
 
-/** Servidor S3 local e descartável; null quando as variáveis TEST_STORAGE_* faltam. */
+/** Servidor S3 de teste, com objetos descartáveis; null quando as variáveis TEST_STORAGE_* faltam. */
 export function testStorageConfig() {
   const { TEST_STORAGE_ENDPOINT: endpoint, TEST_STORAGE_ACCESS_KEY_ID: accessKeyId, TEST_STORAGE_SECRET_ACCESS_KEY: secretAccessKey } = process.env;
-  return endpoint && accessKeyId && secretAccessKey ? { endpoint, accessKeyId, secretAccessKey, region: 'us-east-1' } : null;
+  const region = process.env.TEST_STORAGE_REGION || 'us-east-1';
+  return endpoint && accessKeyId && secretAccessKey ? { endpoint, accessKeyId, secretAccessKey, region } : null;
 }
 
 /** Um bucket novo por suíte, para uma não ver os objetos da outra. */

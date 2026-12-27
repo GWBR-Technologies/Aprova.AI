@@ -2,6 +2,7 @@ import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsCo
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 
 import { type EssayImagePort, EssayImagesUnavailable, type EssayPage } from '../../application/ports/essay-image.port.ts';
+import { isMissingObject, storageFailure } from './s3-errors.ts';
 
 const CONTENT_TYPE = 'image/jpeg';
 // Fotos apagadas ao mesmo tempo na exclusão de uma conta.
@@ -11,29 +12,19 @@ const DELETE_BATCH = 20;
 const prefixOf = (userId: string) => `essays/${userId}/`;
 const keyOf = ({ userId, essayId, page }: EssayPage) => `${prefixOf(userId)}${essayId}/${page}`;
 
-/** Só o nome, o código de rede e o status: o erro do cliente pode trazer a chave do objeto e os cabeçalhos assinados. */
-function unavailable(err: unknown): EssayImagesUnavailable {
-  const { name, code, $metadata } = (err ?? {}) as { name?: string; code?: string; $metadata?: { httpStatusCode?: number } };
-  const reason = [name, code, $metadata?.httpStatusCode].filter((part) => part !== undefined).join(' ');
-  return new EssayImagesUnavailable(`Falha no armazenamento de imagens: ${reason}`);
-}
-
-// HEAD responde NotFound; GET, NoSuchKey. Um bucket inexistente (NoSuchBucket) continua sendo erro.
-const isMissing = (err: unknown) => err instanceof Error && (err.name === 'NotFound' || err.name === 'NoSuchKey');
-
 /** Fotos das redações num bucket privado, pela API compatível com S3 (§7.5 do guia). */
 export function s3EssayImages(client: S3Client, bucket: string): EssayImagePort {
   async function reach<T>(operation: () => Promise<T>): Promise<T> {
     try {
       return await operation();
     } catch (err) {
-      throw unavailable(err);
+      throw new EssayImagesUnavailable(`Falha no armazenamento de imagens: ${storageFailure(err)}`);
     }
   }
 
   const nullIfMissing = <T>(result: Promise<T>) =>
     result.catch((err: unknown) => {
-      if (isMissing(err)) return null;
+      if (isMissingObject(err)) return null;
       throw err;
     });
 
