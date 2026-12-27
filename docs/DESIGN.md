@@ -81,7 +81,7 @@ Variantes de `Typography` (tamanho/peso): `title` 28/700 (entrelinha 36), `secti
 Expo Router, com rotas protegidas pela sessão. `src/constants/routes.ts` lista cada rota e o teste confere que todo arquivo de `src/app` está registrado uma vez.
 
 - Deslogado: `login`.
-- Logado: cinco abas, na ordem Estudo, Simulados, Início, Redação e Perfil; telas empilhadas de redação (`redacao/nova`, `redacao/foto`, `redacao/[essayId]`), de foco (métodos, Pomodoro, configuração, 52/17 e Flowtime) e de perfil de estudo (questionário, objetivo de nota e cronograma).
+- Logado: cinco abas, na ordem Estudo, Simulados, Início, Redação e Perfil; telas empilhadas de redação (`redacao/nova` para escolher o tema, `redacao/tema/[themeId]` com a proposta, `redacao/foto` e `redacao/[essayId]`), de foco (métodos, Pomodoro, configuração, 52/17 e Flowtime) e de perfil de estudo (questionário, objetivo de nota e cronograma).
 - Só em desenvolvimento (`__DEV__`): questão, resultado de simulado, fila e revisão de conteúdo, resultado de redação, conquistas, compartilhar, planos e os dois assistentes. Essas telas não têm backend nem conteúdo aprovado; no aplicativo publicado a rota não existe.
 
 Nas telas que continuam em produção e não têm dados (Início, Estudo, Simulados, Redação e Perfil), aparece o estado vazio ou a entrada é escondida. Os valores de exemplo ficam em `src/mocks/` e só são desenhados em rotas de desenvolvimento ou quando a tela recebe `preview={__DEV__}`.
@@ -104,7 +104,9 @@ Os estados de um comando (`queued-locally`, `sending`, `received`, `processing`,
 | Tela do canvas | Mostra | Arquitetura ou produto | Tratamento |
 | --- | --- | --- | --- |
 | Login | E-mail e senha, “Esqueci minha senha” e “Criar conta gratuita” | Login com Google e Apple, sem senha (proposta P1) | Decidido pelo produto (02/11/2026): só Google e Apple. Cadastro e recuperação de senha não serão implementados, porque exigiriam um banco remoto de credenciais. Os termos de uso não são citados enquanto não existirem |
-| Redação, envio | Foto da folha manuscrita | `SubmitEssay` recebe `text` | Decidido pelo produto (02/11/2026): o aluno envia a foto; a IA transcreve, corrige e devolve o resultado. A captura local existe (`redacao/foto`); o envio depende do contrato de imagem. Até lá o app envia texto e o botão da foto fica desabilitado com o motivo |
+| Redação, envio | Foto da folha manuscrita | Só foto (decisão de 27/12/2026) | O editor de texto saiu. O aluno escolhe o tema, lê a proposta, fotografa até 4 páginas e envia |
+| Redação, tema | Não desenha a escolha | Os temas vêm de provas anteriores; só o Enem tem correção | Lista de temas e tela da proposta, com instruções, textos de apoio, crédito e a prova oficial. Imagens aparecem pela descrição |
+| Redação, uso de IA | Não desenha o aceite | Aceite explícito antes da primeira foto | Tela própria antes da câmera, com texto provisório marcado como tal; o texto definitivo é do produto e do jurídico |
 | Planos | “Redações ilimitadas” e preço | O Premium tem 5 correções por mês (decisão de 27/12/2026); a cota usada vem do servidor | A tela informa “5 correções por mês”. A tela e o preço de exemplo só aparecem em desenvolvimento, com a assinatura desabilitada |
 | Configurações | Nome, e-mail, notificações, lembrete, termos e ajuda | A API não guarda nome nem e-mail; o restante não tem destino | Omitidos. Aparecem plano, cota, perfil de estudo e sair da conta |
 | Métodos de foco | “Seu progresso e XP contam do mesmo jeito” e “XP ganho hoje” | Sessões são salvas; XP não tem regra definida | Frase removida; os totais de hoje vêm do servidor, com a maior sessão no lugar do XP |
