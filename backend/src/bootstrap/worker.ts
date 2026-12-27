@@ -6,6 +6,7 @@ import type { QueueName } from '../application/ports/queue.port.ts';
 import { openAiAdapter } from '../infrastructure/ai/openai.ai.adapter.ts';
 import { essayCorrectionPrompts } from '../infrastructure/ai/prompts/essay-correction.prompt.ts';
 import { CURRENT_TRANSCRIPTION_PROMPT, essayTranscriptionPrompts } from '../infrastructure/ai/prompts/essay-transcription.prompt.ts';
+import { unconfiguredAccessRevocation } from '../infrastructure/auth/unconfigured.access-revocation.adapter.ts';
 import { createLogger } from '../infrastructure/observability/logger.ts';
 import { createMetrics, type Metrics, startMetricsServer } from '../infrastructure/observability/metrics.ts';
 import { createDatabase } from '../infrastructure/persistence/database.ts';
@@ -15,6 +16,7 @@ import { expoPush } from '../infrastructure/push/expo.push.adapter.ts';
 import { bullmqQueue } from '../infrastructure/queue/bullmq.queue.adapter.ts';
 import { createProducerConnection, createWorkerConnection } from '../infrastructure/queue/connections.ts';
 import { unconfiguredEssayImages } from '../infrastructure/storage/unconfigured.essay-image.adapter.ts';
+import { makeAccountDeletionProcessor } from '../workers/account-deletion/account-deletion.worker.ts';
 import { type AiPrices, aiCostUsd, makeEssayCorrectionProcessor } from '../workers/essay-correction/essay-correction.worker.ts';
 import { makeMockExamProcessor } from '../workers/mock-exam-processing/mock-exam-processing.worker.ts';
 import { makeNotificationsProcessor } from '../workers/notifications/notifications.worker.ts';
@@ -24,6 +26,7 @@ import { onShutdown } from './shutdown.ts';
 
 const PROJECTIONS_CONCURRENCY = 5;
 const MOCK_EXAMS_CONCURRENCY = 5;
+const ACCOUNT_DELETIONS_CONCURRENCY = 1;
 // O Expo aceita 600 avisos por segundo por projeto; 100 eventos por segundo deixam folga para quem
 // tem mais de um aparelho. Valores iniciais a calibrar no teste de carga.
 const NOTIFICATIONS_CONCURRENCY = 5;
@@ -32,7 +35,7 @@ const PUSH_TIMEOUT_MS = 10_000;
 const MAX_INVALID_OUTPUT_ATTEMPTS = 2;
 // Proposta a calibrar com folhas reais: acima disso, a folha é tratada como ilegível.
 const MAX_ILLEGIBLE_RATIO = 0.1;
-const ALL_QUEUES: QueueName[] = ['essay-correction', 'mock-exam-processing', 'projections', 'notifications', 'dead-letter'];
+const ALL_QUEUES: QueueName[] = ['essay-correction', 'mock-exam-processing', 'projections', 'notifications', 'account-deletion', 'dead-letter'];
 
 const logger = createLogger('worker', optionalEnv('LOG_LEVEL'));
 const metrics = createMetrics('worker');
@@ -42,9 +45,16 @@ const producer = createProducerConnection(redisUrl, logger);
 const queue = bullmqQueue({ producer, createWorkerConnection: () => createWorkerConnection(redisUrl, logger), logger });
 const uow = drizzleUnitOfWork(db);
 const now = () => new Date();
+const images = unconfiguredEssayImages();
 
 queue.port.consume('projections', makeProjectionsProcessor({ uow, logger }), { concurrency: PROJECTIONS_CONCURRENCY });
 queue.port.consume('mock-exam-processing', makeMockExamProcessor({ uow, logger, now, newId: randomUUID }), { concurrency: MOCK_EXAMS_CONCURRENCY });
+
+queue.port.consume(
+  'account-deletion',
+  makeAccountDeletionProcessor({ uow, images, revocation: unconfiguredAccessRevocation(), logger, now, newId: randomUUID }),
+  { concurrency: ACCOUNT_DELETIONS_CONCURRENCY },
+);
 
 /** Conta os avisos por resultado sem mudar o comportamento do adaptador. */
 function meteredPush(push: PushPort, m: Metrics): PushPort {
@@ -117,7 +127,7 @@ if (prompt) {
     makeEssayCorrectionProcessor({
       uow,
       ai: metered(ai, prices, metrics),
-      images: unconfiguredEssayImages(),
+      images,
       logger,
       now,
       newId: randomUUID,

@@ -39,6 +39,10 @@ export function makeProjectionsProcessor(deps: Deps): MessageHandler {
       case 'ExamPaperWithdrawn':
         await deps.uow.run((tx) => projectExamPaperView(tx, message.aggregateId));
         return;
+      case 'AccountDeleted':
+        // Uma projeção que estava em andamento durante o apagamento pode ter regravado uma linha.
+        await deps.uow.run((tx) => tx.accounts.eraseReadModels(message.aggregateId));
+        return;
       default:
         // O projetor de desempenho depende dos campos definidos com o produto. Os fatos continuam
         // em write.practice_answers e write.focus_sessions e serão reaplicados quando ele existir.
