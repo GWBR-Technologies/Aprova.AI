@@ -6,7 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { buildServer, type ApiDeps } from '../../src/api/server.ts';
 import { makeAnswerQuestionHandler } from '../../src/application/commands/answer-question.handler.ts';
 import { makeCompleteMockExamHandler } from '../../src/application/commands/complete-mock-exam.handler.ts';
+import { makeCreateEssayUploadHandler } from '../../src/application/commands/create-essay-upload.handler.ts';
 import { makeRecordRoutineProgressHandler } from '../../src/application/commands/record-routine-progress.handler.ts';
+import { makeRecordConsentHandler } from '../../src/application/commands/record-consent.handler.ts';
 import { makeRegisterPushTokenHandler } from '../../src/application/commands/register-push-token.handler.ts';
 import { makeSaveStudyScheduleHandler } from '../../src/application/commands/save-study-schedule.handler.ts';
 import { makeSubmitEssayHandler } from '../../src/application/commands/submit-essay.handler.ts';
@@ -14,6 +16,7 @@ import { makeUpdateStudyProfileHandler } from '../../src/application/commands/up
 import { Unauthenticated } from '../../src/application/errors.ts';
 import { makeGetEssayThemeListHandler } from '../../src/application/queries/get-essay-theme-list.handler.ts';
 import { makeGetEssayThemeHandler } from '../../src/application/queries/get-essay-theme.handler.ts';
+import { makeGetConsentsHandler } from '../../src/application/queries/get-consents.handler.ts';
 import { makeGetEssayHandler } from '../../src/application/queries/get-essay.handler.ts';
 import { makeGetEssayListHandler } from '../../src/application/queries/get-essay-list.handler.ts';
 import { makeGetFocusSummaryHandler } from '../../src/application/queries/get-focus-summary.handler.ts';
@@ -24,14 +27,19 @@ import { makeGetStudyProfileHandler } from '../../src/application/queries/get-st
 import { makeGetStudyScheduleHandler } from '../../src/application/queries/get-study-schedule.handler.ts';
 import { quotaPeriod } from '../../src/domain/essay/quota-period.ts';
 import { localDay } from '../../src/domain/study/local-day.ts';
-import { memoryStore } from '../support/memory-store.ts';
+import { unconfiguredEssayImages } from '../../src/infrastructure/storage/unconfigured.essay-image.adapter.ts';
+import { memoryEssayImages } from '../support/essay-images.ts';
+import { memoryStore, TEST_CONSENT_VERSION, TEST_ESSAY_RULES } from '../support/memory-store.ts';
 
 import type { ApiError } from '@contracts/api-error.ts';
+import type { ConsentsView } from '@contracts/queries/get-consents.query.ts';
 import type { EssayListView } from '@contracts/queries/get-essay-list.query.ts';
+import type { EssayUploadTicket } from '@contracts/uploads/essay-upload.ts';
 
 const tokens = { accessToken: 'a', accessTokenExpiresAt: '2026-10-31T12:15:00.000Z', refreshToken: 'r' };
 
-function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore()): ApiDeps {
+function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore(), storage = memoryEssayImages()): ApiDeps {
+  const essays = { images: storage.images, rules: TEST_ESSAY_RULES };
   const commandDeps = { uow: store.uow, now: () => new Date(), newId: randomUUID };
   return {
     commands: {
@@ -40,10 +48,12 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore()): ApiDeps 
       completeMockExam: makeCompleteMockExamHandler(commandDeps),
       updateStudyProfile: makeUpdateStudyProfileHandler(commandDeps),
       saveStudySchedule: makeSaveStudyScheduleHandler(commandDeps),
-      submitEssay: makeSubmitEssayHandler({ ...commandDeps, monthlyLimit: 5 }),
+      submitEssay: makeSubmitEssayHandler({ ...commandDeps, ...essays, maxImageBytes: 100 }),
       registerPushToken: makeRegisterPushTokenHandler(commandDeps),
+      recordConsent: makeRecordConsentHandler({ ...commandDeps, versions: { essay_ai: TEST_CONSENT_VERSION } }),
     },
-    essayMaxChars: 50,
+    createEssayUpload: makeCreateEssayUploadHandler({ ...commandDeps, ...essays, ttlMs: 600_000 }),
+    essayLimits: { maxPages: 4, maxImageBytes: 100 },
     logger: pino({ level: 'silent' }),
     bodyLimitBytes: 64 * 1024,
     verifyAccessToken: async (token) => (token === 'valid' ? 'user-1' : null),
@@ -57,6 +67,7 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore()): ApiDeps 
     },
     queries: {
       getEntitlements: async () => ({ plan: 'FREE', essayQuota: null, asOf: '2026-10-31T12:00:00.000Z' }),
+      getConsents: makeGetConsentsHandler({ consents: store.consents, now: () => new Date(), versions: { essay_ai: TEST_CONSENT_VERSION } }),
       getEssay: makeGetEssayHandler({ reads: store.reads }),
       getEssayList: makeGetEssayListHandler({ reads: store.reads, now: () => new Date() }),
       getPerformanceSummary: makeGetPerformanceSummaryHandler({ reads: store.reads }),
@@ -223,39 +234,194 @@ describe('comandos', () => {
 });
 
 describe('SubmitEssay pela API', () => {
-  const submit = (text = 'Uma redação curta.') => ({
-    commandId: randomUUID(),
-    issuedAt: '2026-10-31T12:00:00.000Z',
-    payload: { essayId: randomUUID(), text },
-  });
+  function essayApi(overrides: Partial<ApiDeps> = {}) {
+    const store = memoryStore();
+    const storage = memoryEssayImages();
+    store.acceptAi('user-1');
+    const themeId = store.addTheme();
+    const send = async (payload: Record<string, unknown> = {}, uploaded = 1) => {
+      const essayId = randomUUID();
+      storage.upload('user-1', essayId, uploaded);
+      const app = await buildServer(deps(overrides, store, storage));
+      return app.inject({
+        method: 'POST',
+        url: '/v1/commands/submit-essay',
+        headers: auth,
+        payload: { commandId: randomUUID(), issuedAt: '2026-10-31T12:00:00.000Z', payload: { essayId, themeId, pageCount: 1, ...payload } },
+      });
+    };
+    return { store, storage, send };
+  }
 
   it('responde 403 PREMIUM_REQUIRED para quem não é Premium', async () => {
-    const app = await buildServer(deps());
-    const res = await app.inject({ method: 'POST', url: '/v1/commands/submit-essay', headers: auth, payload: submit() });
+    const res = await essayApi().send();
     expect(res.statusCode).toBe(403);
     expect(res.json<ApiError>().code).toBe('PREMIUM_REQUIRED');
   });
 
   it('aceita a redação do Premium e informa a cota esgotada com limit, used e resetsAt', async () => {
-    const store = memoryStore();
+    const { store, send } = essayApi();
     store.setPlan('user-1', 'PREMIUM');
     store.state.quota.set(`user-1|${quotaPeriod(new Date())}`, 4);
-    const app = await buildServer(deps({}, store));
 
-    const accepted = await app.inject({ method: 'POST', url: '/v1/commands/submit-essay', headers: auth, payload: submit() });
-    expect(accepted.statusCode).toBe(202);
-
-    const rejected = await app.inject({ method: 'POST', url: '/v1/commands/submit-essay', headers: auth, payload: submit() });
+    expect((await send()).statusCode).toBe(202);
+    const rejected = await send();
     expect(rejected.statusCode).toBe(403);
     expect(rejected.json<ApiError>()).toMatchObject({ code: 'ESSAY_QUOTA_EXCEEDED', details: { limit: 5, used: 5 } });
   });
 
-  it('recusa texto vazio ou acima do limite configurado', async () => {
-    const app = await buildServer(deps());
-    const empty = await app.inject({ method: 'POST', url: '/v1/commands/submit-essay', headers: auth, payload: submit('   ') });
-    const long = await app.inject({ method: 'POST', url: '/v1/commands/submit-essay', headers: auth, payload: submit('x'.repeat(51)) });
-    expect(empty.statusCode).toBe(400);
-    expect(long.statusCode).toBe(400);
+  it('responde 403 CONSENT_REQUIRED sem o aceite para a IA', async () => {
+    const { store, send } = essayApi();
+    store.setPlan('user-1', 'PREMIUM');
+    store.acceptAi('user-1', undefined, false);
+    const res = await send();
+    expect(res.statusCode).toBe(403);
+    expect(res.json<ApiError>().code).toBe('CONSENT_REQUIRED');
+  });
+
+  it('informa as páginas que faltam com 409 e o armazenamento fora do ar com 503', async () => {
+    const { store, storage, send } = essayApi();
+    store.setPlan('user-1', 'PREMIUM');
+
+    const missing = await send({ pageCount: 3 });
+    expect(missing.statusCode).toBe(409);
+    expect(missing.json<ApiError>()).toMatchObject({ code: 'ESSAY_PAGES_MISSING', details: { missingPages: [2, 3] } });
+
+    storage.setDown(true);
+    const down = await send();
+    expect(down.statusCode).toBe(503);
+    expect(down.json<ApiError>().code).toBe('SERVICE_UNAVAILABLE');
+  });
+
+  it('informa o limite diário em RATE_LIMITED', async () => {
+    const { store, send } = essayApi();
+    store.setPlan('user-1', 'PREMIUM');
+    for (let i = 0; i < 10; i += 1) {
+      expect((await send()).statusCode).toBe(202);
+      for (const essay of store.state.essays.values()) essay.status = 'completed';
+      store.state.quota.clear();
+    }
+    const res = await send();
+    expect(res.statusCode).toBe(429);
+    expect(res.json<ApiError>()).toMatchObject({ code: 'RATE_LIMITED', details: { dailyLimit: 10 } });
+  });
+
+  it('recusa número de páginas fora do limite, tema inválido e o texto digitado do contrato antigo', async () => {
+    const { store, send } = essayApi();
+    store.setPlan('user-1', 'PREMIUM');
+    const cases: [Record<string, unknown>, string][] = [
+      [{ pageCount: 0 }, 'payload.pageCount'],
+      [{ pageCount: 5 }, 'payload.pageCount'],
+      [{ pageCount: 1.5 }, 'payload.pageCount'],
+      [{ themeId: 'tema' }, 'payload.themeId'],
+      [{ text: 'Redação digitada.', themeId: undefined, pageCount: undefined }, 'payload.themeId'],
+    ];
+    for (const [payload, field] of cases) {
+      const res = await send(payload);
+      expect(res.statusCode).toBe(400);
+      expect(res.json<ApiError>().details).toMatchObject({ fields: expect.arrayContaining([field]) });
+    }
+  });
+});
+
+describe('envio de página pela API', () => {
+  const request = (payload: Record<string, unknown> = {}) => ({
+    method: 'POST' as const,
+    url: '/v1/essay-uploads',
+    headers: auth,
+    payload: { essayId: randomUUID(), page: 1, sizeBytes: 100, ...payload },
+  });
+
+  it('devolve a autorização do Premium e ignora um userId no corpo', async () => {
+    const store = memoryStore();
+    store.acceptAi('user-1');
+    const storage = memoryEssayImages();
+    store.setPlan('user-1', 'PREMIUM');
+    const app = await buildServer(deps({}, store, storage));
+    const res = await app.inject(request({ userId: 'user-2' }));
+
+    expect(res.statusCode).toBe(200);
+    const ticket = res.json<EssayUploadTicket>();
+    expect(ticket).toEqual({ url: expect.any(String), fields: expect.any(Object), expiresAt: expect.stringMatching(/Z$/) });
+    expect(storage.signed[0]?.page.userId).toBe('user-1');
+  });
+
+  it('recusa sem Premium, sem token de acesso e fora dos limites de página e tamanho', async () => {
+    const store = memoryStore();
+    store.acceptAi('user-1');
+    const app = await buildServer(deps({}, store));
+    expect((await app.inject(request())).json<ApiError>().code).toBe('PREMIUM_REQUIRED');
+    expect((await app.inject({ ...request(), headers: {} })).statusCode).toBe(401);
+
+    store.setPlan('user-1', 'PREMIUM');
+    for (const [payload, field] of [[{ page: 0 }, 'page'], [{ page: 5 }, 'page'], [{ sizeBytes: 0 }, 'sizeBytes'], [{ sizeBytes: 101 }, 'sizeBytes']] as const) {
+      const res = await app.inject(request(payload));
+      expect(res.statusCode).toBe(400);
+      expect(res.json<ApiError>()).toMatchObject({ code: 'VALIDATION_FAILED', details: { fields: [field] } });
+    }
+  });
+
+  it('responde 503 enquanto o armazenamento não está configurado', async () => {
+    const store = memoryStore();
+    store.acceptAi('user-1');
+    store.setPlan('user-1', 'PREMIUM');
+    const app = await buildServer(deps({}, store, { ...memoryEssayImages(), images: unconfiguredEssayImages() }));
+    const res = await app.inject(request());
+    expect(res.statusCode).toBe(503);
+    expect(res.json<ApiError>().code).toBe('SERVICE_UNAVAILABLE');
+  });
+
+  it('limita os pedidos por usuário', async () => {
+    const store = memoryStore();
+    store.acceptAi('user-1');
+    store.setPlan('user-1', 'PREMIUM');
+    const app = await buildServer(deps({}, store));
+    const statuses: number[] = [];
+    for (let i = 0; i < 31; i += 1) statuses.push((await app.inject(request())).statusCode);
+    expect(statuses.filter((s) => s === 200)).toHaveLength(30);
+    expect(statuses.at(-1)).toBe(429);
+  });
+});
+
+describe('consentimento pela API', () => {
+  const record = (payload: Record<string, unknown>) => ({
+    method: 'POST' as const,
+    url: '/v1/commands/record-consent',
+    headers: auth,
+    payload: { commandId: randomUUID(), issuedAt: '2026-10-31T12:00:00.000Z', payload },
+  });
+
+  it('registra aceite e revogação sem reescrever o histórico, e GetConsents mostra o vigente', async () => {
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    const read = async () => (await app.inject({ url: '/v1/me/consents', headers: auth })).json<ConsentsView>().consents;
+    const base = { purpose: 'essay_ai', requiredVersion: TEST_CONSENT_VERSION };
+    expect(await read()).toEqual([{ ...base, granted: false, recorded: null }]);
+
+    const accept = record({ purpose: 'essay_ai', version: TEST_CONSENT_VERSION, granted: true });
+    expect((await app.inject(accept)).statusCode).toBe(202);
+    expect((await app.inject(accept)).headers['idempotent-replayed']).toBe('true');
+    expect(await read()).toEqual([{ ...base, granted: true, recorded: { version: TEST_CONSENT_VERSION, granted: true, at: expect.stringMatching(/Z$/) } }]);
+
+    // Revogar vale mesmo a partir de um texto antigo.
+    expect((await app.inject(record({ purpose: 'essay_ai', version: 'antiga', granted: false }))).statusCode).toBe(202);
+    expect(await read()).toMatchObject([{ granted: false, recorded: { version: 'antiga', granted: false } }]);
+    expect(store.state.consents.map((c) => [c.userId, c.granted])).toEqual([['user-1', true], ['user-1', false]]);
+    expect(store.state.outbox).toEqual([]);
+  });
+
+  it('recusa aceite de outra versão, finalidade desconhecida e falta de token de acesso', async () => {
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    for (const payload of [
+      { purpose: 'essay_ai', version: 'antiga', granted: true },
+      { purpose: 'anuncios', version: TEST_CONSENT_VERSION, granted: true },
+      { purpose: 'essay_ai', version: TEST_CONSENT_VERSION },
+    ]) {
+      expect((await app.inject(record(payload))).json<ApiError>().code).toBe('VALIDATION_FAILED');
+    }
+    expect((await app.inject({ url: '/v1/me/consents' })).statusCode).toBe(401);
+    expect(store.state.consents).toEqual([]);
   });
 });
 
@@ -306,6 +472,8 @@ describe('consultas de leitura', () => {
     essayId,
     userId,
     status,
+    themeId: '7f1c2f0e-6f0a-4b52-9a55-3f2d8f0f7a11',
+    transcript: 'Texto lido da folha.',
     result: status === 'completed' ? { resumo: 'ok' } : null,
     failureCode: status === 'failed' ? ('AI_REJECTED' as const) : null,
     aggregateVersion: status === 'processing' ? 1 : 2,
@@ -327,6 +495,8 @@ describe('consultas de leitura', () => {
     expect(after.json()).toEqual({
       essayId,
       status: 'completed',
+      themeId: '7f1c2f0e-6f0a-4b52-9a55-3f2d8f0f7a11',
+      transcript: 'Texto lido da folha.',
       result: { resumo: 'ok' },
       failure: null,
       createdAt: '2026-10-31T12:00:00.000Z',
@@ -353,7 +523,7 @@ describe('consultas de leitura', () => {
 
     const failed = await app.inject({ url: `/v1/essays/${essayId}`, headers: auth });
     const invalid = await app.inject({ url: '/v1/essays/nao-e-uuid', headers: auth });
-    expect(failed.json()).toMatchObject({ status: 'failed', result: null, failure: { code: 'AI_REJECTED' } });
+    expect(failed.json()).toMatchObject({ status: 'failed', transcript: null, result: null, failure: { code: 'AI_REJECTED' } });
     expect(invalid.statusCode).toBe(400);
   });
 
@@ -380,6 +550,7 @@ describe('consultas de leitura', () => {
     expect(second.json()).toMatchObject({ items: [{ status: 'completed', createdAt: '2026-10-01T12:00:00.000Z' }], nextBefore: null });
     // O resultado da correção só sai por GetEssay.
     expect(second.body).not.toContain('resumo');
+    expect(second.body).not.toContain('Texto lido');
   });
 
   it('GetEssayList não mostra redações de outro usuário e devolve a lista vazia com asOf', async () => {
