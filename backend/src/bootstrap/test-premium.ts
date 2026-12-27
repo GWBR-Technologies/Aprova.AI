@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import pg from 'pg';
 import { z } from 'zod';
 
 import { createDatabase } from '../infrastructure/persistence/database.ts';
@@ -31,7 +32,14 @@ const [action, userId, until] = parsed.data;
 const validUntil = until === undefined ? null : new Date(until);
 if (validUntil && validUntil <= new Date()) stop('Recusado: a validade precisa estar no futuro.');
 
-const db = createDatabase(requireEnv('DATABASE_URL'), 1);
+// O NODE_ENV é de quem executa, não do banco. O host vem do próprio pg, que também aceita ?host= na URL.
+const databaseUrl = requireEnv('DATABASE_URL');
+const localHosts = ['localhost', '127.0.0.1', '::1'];
+if (!localHosts.includes(new pg.Client({ connectionString: databaseUrl }).host)) {
+  stop('Recusado: o comando só roda contra um banco local (localhost, 127.0.0.1 ou ::1).');
+}
+
+const db = createDatabase(databaseUrl, 1);
 try {
   const [user] = await db.select({ id: users.id }).from(users).where(eq(users.id, userId));
   if (!user) {

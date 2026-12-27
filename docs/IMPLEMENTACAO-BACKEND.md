@@ -1149,7 +1149,10 @@ O adaptador lê `write.entitlements` (`plan = 'PREMIUM'` e `valid_until` nulo ou
 
 **Premium de teste.** Para testar a redação antes de essa fonte existir, um operador com acesso ao banco usa o comando abaixo (`src/bootstrap/test-premium.ts`). A validade é obrigatória, e o comando recusa rodar se `NODE_ENV` não for `development` ou `test`, inclusive quando a variável está ausente.
 
-**Limite dessa proteção:** o comando confere só o `NODE_ENV` de quem o executa, não o banco de destino. Com `NODE_ENV=development` e a `DATABASE_URL` de produção, ele concederia Premium em produção. Confira a `DATABASE_URL` antes de rodar e nunca use nela a credencial de produção.
+O comando também recusa um banco de destino que não seja local (`localhost`, `127.0.0.1` ou `::1`). Em produção o Postgres atende pelo host `postgres`, na rede interna. Dois limites:
+
+- Um túnel SSH que exponha o banco de produção em `localhost` passaria pela verificação. Nunca use o comando com um túnel aberto para produção.
+- Um banco de desenvolvimento remoto não funciona com o comando.
 
 ```bash
 NODE_ENV=development DATABASE_URL=... npm run premium:test -- grant <userId> 2027-01-31T00:00:00Z
@@ -1391,7 +1394,7 @@ DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798393579941;
 
 Validação em `backend/`, com Node 24.24, PostgreSQL 18.7 e Redis 8.2.13 descartáveis:
 
-- `npm run typecheck`, `npm run lint` e `npm test`: 113 testes passando, nenhum pulado.
+- `npm run typecheck`, `npm run lint` e `npm test`: 119 testes passando, nenhum pulado.
 - A migração foi aplicada, desfeita com o SQL acima e aplicada de novo.
 - A API, o relay e o Worker foram iniciados e atenderam o registro do aparelho, o envio de redação e a lista. Uma falha forçada do banco não levou o token nem o texto para o log.
 - **Não verificado:** envio real pelo Expo. O adaptador foi testado contra um servidor local falso, porque faltam credenciais e build de desenvolvimento. `MockExamProcessed` também não tem produtor até as regras de simulado existirem.

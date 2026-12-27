@@ -34,6 +34,24 @@ describe('Premium de teste: recusas antes de tocar no banco', () => {
     expect(output).toContain('Recusado: o comando só roda com NODE_ENV');
   });
 
+  it.each([
+    'postgres://aprova_admin:segredo@postgres:5432/aprovaai',
+    'postgres://aprova_admin:segredo@db.exemplo.com/aprovaai',
+    'postgres://aprova_admin:segredo@localhost/aprovaai?host=postgres',
+  ])('recusa banco que não é local: %s', async (url) => {
+    const { code, output } = await run(['grant', randomUUID(), tomorrow()], { DATABASE_URL: url, NODE_ENV: 'development' });
+    expect(code).toBe(1);
+    expect(output).toContain('Recusado: o comando só roda contra um banco local');
+    expect(output).not.toContain('segredo');
+  });
+
+  it.each(['localhost', '127.0.0.1', '[::1]'])('aceita o host local %s', async (host) => {
+    const { output } = await run(['grant', randomUUID(), tomorrow()], { DATABASE_URL: `postgres://ninguem@${host}:1/nada`, NODE_ENV: 'test' });
+    expect(output).not.toContain('Recusado');
+    // Passou da verificação e tentou conectar; o código do erro muda se a máquina não tiver IPv6.
+    expect(output).toMatch(/connect E[A-Z]+/);
+  });
+
   it('exige validade no futuro e argumentos válidos', async () => {
     const env = { DATABASE_URL, NODE_ENV: 'test' };
     const outputs = await Promise.all([
