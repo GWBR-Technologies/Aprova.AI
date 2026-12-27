@@ -130,7 +130,7 @@ Esta é uma regra de produto que atravessa as três equipes.
 
 **Testes exigidos para esta regra** (back-end, com apoio do front-end nas telas): usuário sem Premium; Premium com 0, 3 e 4 usos; duas submissões simultâneas com 3 usos (apenas uma passa); reenvio do mesmo `commandId`; falha permanente devolvendo a cota; virada de mês em `America/Sao_Paulo` (por exemplo 31/10 às 23h59 e 01/11 às 00h00 no horário de Brasília); e perda do Premium durante o processamento.
 
-**Em aberto (§1.8 e §14 do documento de arquitetura).** Como o usuário se torna Premium (assinatura, cobrança, preço, período de teste) ainda não foi decidido. A arquitetura isola isso atrás da `EntitlementPort`: o backend só pergunta “qual é o plano deste usuário agora?”. Enquanto a fonte real não existir, nenhuma equipe deve criar um mecanismo de concessão de Premium por conta própria. A única exceção é o comando de operador para desenvolvimento e teste do §14, que não roda em produção.
+**Em aberto (§1.8 e §14 do documento de arquitetura).** Como o usuário se torna Premium (assinatura, cobrança, preço, período de teste) ainda não foi decidido. A arquitetura isola isso atrás da `EntitlementPort`: o backend só pergunta “qual é o plano deste usuário agora?”. Enquanto a fonte real não existir, nenhuma equipe deve criar um mecanismo de concessão de Premium por conta própria. A única exceção é o comando de operador para desenvolvimento e teste do §14, que não roda em produção e ainda espera a aprovação do produto.
 
 ### 1.7 Contratos entre o app e o backend
 
@@ -167,7 +167,7 @@ export type SubmitEssayPayload = {
 | Consulta | Rota | Resposta (resumo) |
 | --- | --- | --- |
 | `GetEssay` | `GET /v1/essays/{essayId}` | `status` (`processing`, `completed`, `failed`), `result` quando concluída, `failure` quando falhou, `asOf`; `404` enquanto a projeção ainda não foi aplicada |
-| `GetEssayList` (proposta, implementada à espera de aprovação) | `GET /v1/me/essays?before=&limit=` | `items` com `essayId`, `status`, `failure` e `createdAt`, da mais recente para a mais antiga; `nextBefore` e `asOf`. Mesma paginação de `GetMockExamHistory` |
+| `GetEssayList` | `GET /v1/me/essays?before=&limit=` | `items` com `essayId`, `status`, `failure` e `createdAt`, da mais recente para a mais antiga; `nextBefore` e `asOf`. Mesma paginação de `GetMockExamHistory` |
 | `GetEntitlements` | `GET /v1/me/entitlements` | `plan` (`FREE` ou `PREMIUM`) e `essayQuota` (`limit`, `used`, `resetsAt`) ou `null` quando não há direito, `asOf` |
 | `GetPerformanceSummary` | `GET /v1/me/performance` | Estatísticas de desempenho do read store, `asOf` |
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados, `asOf` |
@@ -201,7 +201,7 @@ Regra de reenvio do outbox: reenviar erros de rede, `408`, `429` e `5xx`; nunca 
 
 **Autenticação.** `POST /v1/auth/login` (`{ provider, idToken }`, com `provider` igual a `google` ou `apple`), `POST /v1/auth/refresh` e `POST /v1/auth/logout` são endpoints HTTP síncronos, fora do modelo de comandos, porque devolvem tokens e não `202`. O login devolve `{ accessToken, accessTokenExpiresAt, refreshToken }`. Dependem da proposta P1.
 
-**Comando técnico proposto.** `RegisterPushToken` (`{ token }`, idempotente por token) não faz parte do conjunto inicial. Está implementado, e o merge depende da aprovação da proposta P4. O app o envia de novo a cada login. Ao sair, `POST /v1/auth/logout` aceita o campo opcional `pushToken`, que tira o aparelho da lista de avisos da conta.
+**Comando técnico.** `RegisterPushToken` (`{ token }`, idempotente por token) não faz parte do conjunto inicial; foi aprovado em 27/12/2026. O app o envia de novo a cada login. Ao sair, `POST /v1/auth/logout` aceita o campo opcional `pushToken`, que tira o aparelho da lista de avisos da conta.
 
 **Aviso por push.** O push do Expo é só um aviso para o app consultar de novo. O corpo é `{ type, aggregateId, correlationId }`, com `type` igual a `EssayCorrected`, `EssayCorrectionFailed` ou `MockExamProcessed`. Nunca carrega texto de redação, nota ou dado pessoal.
 
@@ -355,7 +355,7 @@ backend/
     └── bootstrap/          # api.ts, worker.ts, relay.ts, migrate.ts, env.ts, shutdown.ts
 ```
 
-`workers/mock-exam-processing/` e `workers/notifications/` nascem quando as regras de simulado e a proposta P4 forem definidas.
+`workers/mock-exam-processing/` nasce quando as regras de simulado forem definidas.
 
 ### 4.1 Regras de dependência (resumo do §10.3 da arquitetura)
 
@@ -556,7 +556,7 @@ CREATE TABLE write.ai_usage (
   created_at          timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE write.push_tokens (       -- migração 0002; exige P4 aprovada
+CREATE TABLE write.push_tokens (       -- migração 0002
   token      text PRIMARY KEY,         -- um aparelho avisa só a última conta que entrou nele
   user_id    uuid NOT NULL REFERENCES write.users (id),
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -775,7 +775,7 @@ O outbox guarda o evento uma vez; o relay decide a quais filas ele vai. A tabela
 | `MockExamProcessed` | `projections`, `notifications` |
 | Mensagem técnica `MessageDeadLettered` | `dead-letter` |
 
-A fila `notifications` depende da aprovação do push (P4) e **precisa entrar na tabela do §6 da arquitetura junto do merge** do código que a usa.
+A fila `notifications`, aprovada em 27/12/2026, **precisa entrar na tabela do §6 da arquitetura junto do merge** do código que a usa.
 
 ### 8.2 Algoritmo
 
@@ -856,7 +856,7 @@ export const createWorkerConnection = (url: string) =>
 
 ### 9.2 Filas e opções padrão
 
-Filas da arquitetura (§6): `essay-correction`, `mock-exam-processing`, `projections` e `dead-letter` (mais `notifications`, com a P4). Nomes em kebab-case.
+Filas da arquitetura (§6): `essay-correction`, `mock-exam-processing`, `projections`, `notifications` e `dead-letter`. Nomes em kebab-case.
 
 ```ts
 const defaultJobOptions = {
@@ -1043,7 +1043,7 @@ O `as_of` de cada linha é o instante da aplicação; é ele que a API devolve.
 Handlers de consulta (`application/queries`) leem **apenas** `read.*`, não importam `domain/` e sempre devolvem `asOf`. Cada consulta filtra por `user_id` do token: um usuário nunca lê dado de outro.
 
 - `GetEssay`: devolve `404` quando a linha não existe. Logo depois de um `202`, a projeção ainda pode não ter sido aplicada; o app sabe disso e trata o `404` transitório como “em processamento” (guia do Front-End).
-- `GetEssayList` (consulta proposta, à espera de aprovação): lista as redações do usuário em `read.essay_view`, paginada por `created_at` (`limit` de 1 a 100, padrão 20). O `result` só sai por `GetEssay`.
+- `GetEssayList`: lista as redações do usuário em `read.essay_view`, paginada por `created_at` (`limit` de 1 a 100, padrão 20). O `result` só sai por `GetEssay`.
 - `GetPerformanceSummary`, `GetMockExamHistory` e `GetMockExamResult`: leitura direta das projeções, com os campos definidos com o produto.
 
 ### 11.3 Consistência e atraso
@@ -1061,8 +1061,8 @@ Se o projetor atrasa, a consulta devolve um `asOf` antigo e a interface sinaliza
 | `POST /v1/commands/record-routine-progress` | Comando | `202` |
 | `POST /v1/commands/submit-essay` | Comando | `202` ou `403` (Premium e cota) |
 | `POST /v1/commands/complete-mock-exam` | Comando | `202` |
-| `POST /v1/commands/register-push-token` | Comando técnico | `202`; à espera da aprovação da P4 |
-| `GET /v1/essays/{essayId}`, `/v1/me/essays` | Consulta | `/v1/me/essays` está à espera de aprovação |
+| `POST /v1/commands/register-push-token` | Comando técnico | `202` |
+| `GET /v1/essays/{essayId}`, `/v1/me/essays` | Consulta | Com `asOf` |
 | `GET /v1/me/entitlements`, `/v1/me/performance`, `/v1/me/mock-exams`, `/v1/mock-exams/{id}` | Consulta | Com `asOf` |
 | `GET /healthz` | Operação | Liveness: o processo responde |
 | `GET /readyz` | Operação | Readiness: Postgres e Redis respondem |
@@ -1291,7 +1291,7 @@ Os marcos `F#` e `D#` referem-se aos guias do Front-End e do DevOps.
 | Rubrica, formato do `result` e prompt da correção | Produto | B4 |
 | Identificador, limites de contexto e de saída e formato estruturado do GPT 6.1 - Terra; limite de taxa da conta | Equipe do backend, na documentação da API | B4 |
 | Campos de negócio dos comandos, `ESSAY_MAX_CHARS` e regras de simulado | Produto | B3 a B5 |
-| Fila `notifications`, comando `RegisterPushToken` e consulta `GetEssayList` | Aprovação do produto | Merge da implementação, já pronta (§21.5) |
+| Premium de teste (§14), textos dos avisos e envio a quem não escolheu a preferência de avisos (§21.5) | Produto | Merge da implementação, já pronta |
 | LGPD: base legal, retenção, exclusão e consentimento | Produto e jurídico | Dados pessoais em produção |
 | Janela da cota (mês corrido) e política de tolerância do relógio | Produto | B4 |
 
@@ -1350,7 +1350,6 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 | Prompt, rubrica, esquema do resultado e chamada real à IA | Produto e documentação do `gpt-6.1-terra` |
 | Freio orçamentário (`AI_MONTHLY_BUDGET_USD`) | Aprovação (§10.5) |
 | Sentry (P9) | Marco B6 |
-| Merge da fila `notifications`, de `RegisterPushToken` e de `GetEssayList` (§21.5) | Aprovação de P4 e da consulta |
 | Envio real de push | Credenciais do Firebase e da Apple e build de desenvolvimento |
 | Fonte do plano Premium (quem preenche `write.entitlements`) | Produto |
 | Exclusão de conta e retenção | LGPD |
@@ -1381,7 +1380,13 @@ Sem verificação até aqui: login real com Google e Apple, chamada real à IA, 
 
 ### 21.5 Histórico e avisos (27/12/2026)
 
-Implementados à espera da aprovação do produto para o merge: `GetEssayList`, `RegisterPushToken`, remoção do aparelho no logout, fila e Worker `notifications` (§9.7) e o Premium de teste (§14).
+Implementados, com os contratos aprovados pelo responsável pelo produto em 27/12/2026: `GetEssayList`, `RegisterPushToken`, remoção do aparelho no logout e a fila e o Worker `notifications` (§9.7).
+
+Implementados, mas ainda sem a aprovação dele:
+
+- o Premium de teste (§14);
+- os textos dos avisos: "Redação corrigida", "Não foi possível corrigir sua redação" e "Simulado processado", com a frase que os acompanha;
+- o envio de avisos a quem deu a permissão no aparelho, mas não escolheu a preferência.
 
 - **`RegisterPushToken` não publica evento.** É um comando técnico: nada consumiria o evento, e o token não deve sair do banco.
 - **A chave de `write.push_tokens` é o token**, e não o par usuário e token do esboço original. Quando outra conta entra no mesmo aparelho, o token muda de dono e a conta anterior deixa de receber avisos nele.
