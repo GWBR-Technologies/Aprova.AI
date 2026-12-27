@@ -130,7 +130,7 @@ Esta é uma regra de produto que atravessa as três equipes.
 
 **Testes exigidos para esta regra** (back-end, com apoio do front-end nas telas): usuário sem Premium; Premium com 0, 3 e 4 usos; duas submissões simultâneas com 3 usos (apenas uma passa); reenvio do mesmo `commandId`; falha permanente devolvendo a cota; virada de mês em `America/Sao_Paulo` (por exemplo 31/10 às 23h59 e 01/11 às 00h00 no horário de Brasília); e perda do Premium durante o processamento.
 
-**Em aberto (§1.8 e §14 do documento de arquitetura).** Como o usuário se torna Premium (assinatura, cobrança, preço, período de teste) ainda não foi decidido. A arquitetura isola isso atrás da `EntitlementPort`: o backend só pergunta “qual é o plano deste usuário agora?”. Enquanto a fonte real não existir, nenhuma equipe deve criar um mecanismo de concessão de Premium por conta própria.
+**Em aberto (§1.8 e §14 do documento de arquitetura).** Como o usuário se torna Premium (assinatura, cobrança, preço, período de teste) ainda não foi decidido. A arquitetura isola isso atrás da `EntitlementPort`: o backend só pergunta “qual é o plano deste usuário agora?”. Enquanto a fonte real não existir, nenhuma equipe deve criar um mecanismo de concessão de Premium por conta própria. A única exceção é o comando de operador para desenvolvimento e teste do §14, que não roda em produção.
 
 ### 1.7 Contratos entre o app e o backend
 
@@ -167,7 +167,7 @@ export type SubmitEssayPayload = {
 | Consulta | Rota | Resposta (resumo) |
 | --- | --- | --- |
 | `GetEssay` | `GET /v1/essays/{essayId}` | `status` (`processing`, `completed`, `failed`), `result` quando concluída, `failure` quando falhou, `asOf`; `404` enquanto a projeção ainda não foi aplicada |
-| `GetEssayList` (proposta, precisa de aprovação) | `GET /v1/me/essays` | Redações do usuário com `status` e data, paginadas, `asOf` |
+| `GetEssayList` (proposta, implementada à espera de aprovação) | `GET /v1/me/essays?before=&limit=` | `items` com `essayId`, `status`, `failure` e `createdAt`, da mais recente para a mais antiga; `nextBefore` e `asOf`. Mesma paginação de `GetMockExamHistory` |
 | `GetEntitlements` | `GET /v1/me/entitlements` | `plan` (`FREE` ou `PREMIUM`) e `essayQuota` (`limit`, `used`, `resetsAt`) ou `null` quando não há direito, `asOf` |
 | `GetPerformanceSummary` | `GET /v1/me/performance` | Estatísticas de desempenho do read store, `asOf` |
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados, `asOf` |
@@ -201,7 +201,7 @@ Regra de reenvio do outbox: reenviar erros de rede, `408`, `429` e `5xx`; nunca 
 
 **Autenticação.** `POST /v1/auth/login` (`{ provider, idToken }`, com `provider` igual a `google` ou `apple`), `POST /v1/auth/refresh` e `POST /v1/auth/logout` são endpoints HTTP síncronos, fora do modelo de comandos, porque devolvem tokens e não `202`. O login devolve `{ accessToken, accessTokenExpiresAt, refreshToken }`. Dependem da proposta P1.
 
-**Comando técnico proposto.** `RegisterPushToken` (idempotente por token) só existe se a proposta P4 for aprovada; não faz parte do conjunto inicial.
+**Comando técnico proposto.** `RegisterPushToken` (`{ token }`, idempotente por token) não faz parte do conjunto inicial. Está implementado, e o merge depende da aprovação da proposta P4. O app o envia de novo a cada login. Ao sair, `POST /v1/auth/logout` aceita o campo opcional `pushToken`, que tira o aparelho da lista de avisos da conta.
 
 **Aviso por push.** O push do Expo é só um aviso para o app consultar de novo. O corpo é `{ type, aggregateId, correlationId }`, com `type` igual a `EssayCorrected`, `EssayCorrectionFailed` ou `MockExamProcessed`. Nunca carrega texto de redação, nota ou dado pessoal.
 
@@ -556,12 +556,13 @@ CREATE TABLE write.ai_usage (
   created_at          timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE write.push_tokens (       -- exige P4 aprovada
+CREATE TABLE write.push_tokens (       -- migração 0002; exige P4 aprovada
+  token      text PRIMARY KEY,         -- um aparelho avisa só a última conta que entrou nele
   user_id    uuid NOT NULL REFERENCES write.users (id),
-  token      text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (user_id, token)
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX push_tokens_user ON write.push_tokens (user_id);
 ```
 
 Sobre `write.entitlements`: é a tabela que a `EntitlementPort` lê. **Quem a preenche** (webhook de assinatura, painel interno) é decisão em aberto (§1.6); até lá ela só recebe dados de teste em ambiente de desenvolvimento, e nenhuma rota pública concede Premium.
@@ -774,7 +775,7 @@ O outbox guarda o evento uma vez; o relay decide a quais filas ele vai. A tabela
 | `MockExamProcessed` | `projections`, `notifications` |
 | Mensagem técnica `MessageDeadLettered` | `dead-letter` |
 
-A fila `notifications` não está na tabela do §6 da arquitetura: ela só existe se o push (P4) for aprovado e **precisa entrar naquela tabela antes de existir no código**.
+A fila `notifications` depende da aprovação do push (P4) e **precisa entrar na tabela do §6 da arquitetura junto do merge** do código que a usa.
 
 ### 8.2 Algoritmo
 
@@ -788,7 +789,7 @@ LIMIT 100
 FOR UPDATE SKIP LOCKED;
 ```
 
-Para cada linha, o relay publica um job por fila de destino com `jobId = <type>_<aggregateId>_<correlationId>` e, ao terminar o lote, marca `published_at = now()` e confirma a transação. Se o BullMQ ou o Redis falhar, a transação reverte, `attempts` e `last_error` são atualizados numa transação separada e o lote é tentado de novo depois, com intervalo crescente.
+Para cada linha, o relay publica um job por fila de destino com `jobId = <type>_<aggregateId>_<correlationId>` (na `dead-letter`, `<type>_<aggregateId>_<eventId>`, para a segunda falha do mesmo agregado não ser descartada como repetida) e, ao terminar o lote, marca `published_at = now()` e confirma a transação. Se o BullMQ ou o Redis falhar, a transação reverte, `attempts` e `last_error` são atualizados numa transação separada e o lote é tentado de novo depois, com intervalo crescente.
 
 ```ts
 // backend/src/workers/relay/outbox-relay.ts (esqueleto)
@@ -855,7 +856,7 @@ export const createWorkerConnection = (url: string) =>
 
 ### 9.2 Filas e opções padrão
 
-Filas da arquitetura (§6): `essay-correction`, `mock-exam-processing`, `projections` e `dead-letter` (mais `notifications`, se P4 for aprovada). Nomes em kebab-case.
+Filas da arquitetura (§6): `essay-correction`, `mock-exam-processing`, `projections` e `dead-letter` (mais `notifications`, com a P4). Nomes em kebab-case.
 
 ```ts
 const defaultJobOptions = {
@@ -922,6 +923,27 @@ Reprocesso manual: um comando administrativo interno (fora da API pública, exec
 ### 9.6 Métricas das filas
 
 O BullMQ 6.5.2 expõe `queue.exportPrometheusMetrics()` (verificado nas definições de tipos), que devolve texto no formato do Prometheus. Métricas mínimas exigidas pela arquitetura (§6): profundidade, idade do job mais antigo, latência de processamento, taxa de falha e crescimento de `dead-letter`. O mais importante é o alerta de crescimento da `dead-letter`.
+
+### 9.7 Worker de avisos (`notifications`)
+
+Consome `EssayCorrected`, `EssayCorrectionFailed` e `MockExamProcessed` e envia o aviso pelo serviço de push do Expo, atrás de `PushPort` (`application/ports/push.port.ts`). O adaptador usa o `fetch` nativo, sem biblioteca nova. Regras conferidas na documentação do Expo em 27/12/2026: até 100 mensagens por requisição e 600 avisos por segundo por projeto.
+
+1. Se o `eventId` já foi processado ou o usuário não tem aparelho registrado, termina sem enviar.
+2. Aplica a projeção do agregado (idempotente). As filas `projections` e `notifications` não têm ordem entre si; assim, quando o aviso chega, a consulta já devolve o estado novo.
+3. Envia `{ type, aggregateId, correlationId }` como dado e um texto fixo por tipo, sem nota, texto de redação ou dado pessoal. Redação usa o canal Android `essay`, criado pelo app; simulado usa o canal padrão.
+4. Registra o `eventId` só depois do envio. Uma queda no meio repete o aviso, em vez de perdê-lo; `collapseId` e `tag` fazem o repetido substituir o anterior no aparelho.
+
+| Resposta do Expo | Tratamento |
+| --- | --- |
+| `DeviceNotRegistered` | Remove o token de `write.push_tokens`; não falha o job |
+| `MessageRateExceeded`, `408`, `429`, `5xx`, tempo limite (10 s) ou resposta fora do formato | Transitório: o BullMQ repete com o backoff do §9.2 |
+| Outros `4xx` ou outra recusa por aparelho | Permanente: copia para a `dead-letter` |
+| Tentativas esgotadas | Copia para a `dead-letter` |
+
+Limites conhecidos:
+
+- Os recibos do Expo (consulta cerca de 15 minutos depois do envio) não são lidos. Falhas que só aparecem neles, como credencial inválida do Firebase ou da Apple, não chegam às métricas. Um aparelho desinstalado só é removido quando o Expo responder `DeviceNotRegistered` num envio seguinte. Ler os recibos exige guardar os identificadores de envio, em outra migração.
+- O reconciliador do §8.4 não republica avisos: se o Redis perder dados, o aviso se perde e o app descobre o resultado pela consulta periódica.
 
 ## 10. Worker de correção de redação e integração com a IA
 
@@ -1021,7 +1043,7 @@ O `as_of` de cada linha é o instante da aplicação; é ele que a API devolve.
 Handlers de consulta (`application/queries`) leem **apenas** `read.*`, não importam `domain/` e sempre devolvem `asOf`. Cada consulta filtra por `user_id` do token: um usuário nunca lê dado de outro.
 
 - `GetEssay`: devolve `404` quando a linha não existe. Logo depois de um `202`, a projeção ainda pode não ter sido aplicada; o app sabe disso e trata o `404` transitório como “em processamento” (guia do Front-End).
-- `GetEssayList` (consulta proposta, precisa de aprovação): lista as redações do usuário em `read.essay_view`, paginada por `created_at`.
+- `GetEssayList` (consulta proposta, à espera de aprovação): lista as redações do usuário em `read.essay_view`, paginada por `created_at` (`limit` de 1 a 100, padrão 20). O `result` só sai por `GetEssay`.
 - `GetPerformanceSummary`, `GetMockExamHistory` e `GetMockExamResult`: leitura direta das projeções, com os campos definidos com o produto.
 
 ### 11.3 Consistência e atraso
@@ -1039,8 +1061,8 @@ Se o projetor atrasa, a consulta devolve um `asOf` antigo e a interface sinaliza
 | `POST /v1/commands/record-routine-progress` | Comando | `202` |
 | `POST /v1/commands/submit-essay` | Comando | `202` ou `403` (Premium e cota) |
 | `POST /v1/commands/complete-mock-exam` | Comando | `202` |
-| `POST /v1/commands/register-push-token` | Comando técnico | Só se P4 for aprovada |
-| `GET /v1/essays/{essayId}`, `/v1/me/essays` | Consulta | `/v1/me/essays` é proposta |
+| `POST /v1/commands/register-push-token` | Comando técnico | `202`; à espera da aprovação da P4 |
+| `GET /v1/essays/{essayId}`, `/v1/me/essays` | Consulta | `/v1/me/essays` está à espera de aprovação |
 | `GET /v1/me/entitlements`, `/v1/me/performance`, `/v1/me/mock-exams`, `/v1/mock-exams/{id}` | Consulta | Com `asOf` |
 | `GET /healthz` | Operação | Liveness: o processo responde |
 | `GET /readyz` | Operação | Readiness: Postgres e Redis respondem |
@@ -1104,7 +1126,7 @@ Recebe `{ provider, idToken }`. A API:
 - **Acesso:** JWT HS256 assinado com `JWT_SECRET` (pelo menos 32 bytes aleatórios), com `sub = userId`, `iss`, `aud`, `iat` e `exp`. Validade curta (proposta inicial: 15 minutos). Só a API o verifica, então a chave simétrica basta.
 - **Refresh:** 32 bytes aleatórios codificados. O banco guarda apenas o SHA-256 (`token_hash`), nunca o token. Validade inicial proposta de 30 dias.
 - **Rotação:** cada renovação (`/v1/auth/refresh`) revoga o token usado e emite outro da mesma `family_id`. **Se um token já revogado for apresentado, toda a família é revogada** (indício de roubo) e o usuário precisa entrar de novo.
-- **Logout:** revoga a família do token apresentado.
+- **Logout:** revoga a família do token apresentado e, se vier `pushToken`, remove aquele aparelho da conta. O valor não é validado: um token desconhecido não remove nada e não impede a saída.
 - Em todas as rotas autenticadas, um hook valida o JWT e coloca `userId` no contexto; o handler nunca confia em `userId` vindo do corpo.
 
 ### 13.3 Dados pessoais
@@ -1125,6 +1147,13 @@ export interface EntitlementPort {
 
 O adaptador lê `write.entitlements` (`plan = 'PREMIUM'` e `valid_until` nulo ou posterior a `at`); sem linha, é `FREE`. **A fonte que preenche essa tabela é decisão em aberto** (§1.6), e o custo de cada caminho está no §1.8. Nenhum endpoint público concede Premium.
 
+**Premium de teste.** Para testar a redação antes de essa fonte existir, um operador com acesso ao banco usa o comando abaixo (`src/bootstrap/test-premium.ts`). A validade é obrigatória, e o comando recusa rodar se `NODE_ENV` não for `development` ou `test`, inclusive quando a variável está ausente.
+
+```bash
+NODE_ENV=development DATABASE_URL=... npm run premium:test -- grant <userId> 2027-01-31T00:00:00Z
+NODE_ENV=development DATABASE_URL=... npm run premium:test -- revoke <userId>
+```
+
 **Exceção proposta: `GetEntitlements` lê do write store.** A consulta mostra o plano e quantas correções restam. Esse dado é pequeno, indexado por usuário e precisa ser exato (o app não pode dizer “restam 2” quando restou 1). Passá-lo por uma projeção exigiria novos eventos (`PlanChanged`, `UserRegistered`) fora do catálogo. A proposta é um handler de consulta que lê `write.entitlements` e `write.essay_quota` **pela `EntitlementPort`** (a mesma porta do comando), documentado como exceção à regra “consultas só leem o read store”. Isso precisa de aprovação e está no §14 do documento de arquitetura; a alternativa é criar os eventos e a projeção.
 
 Resposta (`GetEntitlements`): `plan`, `essayQuota` (`limit`, `used` do período atual, `resetsAt`) ou `null` quando o plano não dá direito, e `asOf` igual ao instante da leitura.
@@ -1133,7 +1162,7 @@ Resposta (`GetEntitlements`): `plan`, `essayQuota` (`limit`, `used` do período 
 
 ### 15.1 Logs
 
-`pino` em JSON no `stdout` (o Docker coleta). Todo log e todo job carrega `correlationId` (o `commandId`). Campos comuns: `level`, `time`, `msg`, `correlationId`, `route` ou `queue`, `jobId`, `eventId`. O `redact` do `pino` remove `req.headers.authorization`, `*.text`, `*.idToken`, `*.refreshToken` e `*.accessToken`. **Texto de redação, tokens e chaves nunca aparecem em log.**
+`pino` em JSON no `stdout` (o Docker coleta). Todo log e todo job carrega `correlationId` (o `commandId`). Campos comuns: `level`, `time`, `msg`, `correlationId`, `route` ou `queue`, `jobId`, `eventId`. O `redact` do `pino` remove `req.headers.authorization`, `*.text`, `*.idToken`, `*.refreshToken`, `*.accessToken`, `*.token` e `*.pushToken`. As mensagens de erro do Drizzle trazem os parâmetros da consulta; por isso, os erros que saem do `UnitOfWork` levam só o motivo e o código do Postgres e o SQL sem valores. **Texto de redação, tokens e chaves nunca aparecem em log.**
 
 ### 15.2 Métricas
 
@@ -1146,7 +1175,8 @@ Servidas por `prom-client` em `GET /metrics`, na porta interna `METRICS_PORT` (p
 | `outbox_pending` | Gauge | — | relay | Linhas do outbox não publicadas |
 | `outbox_oldest_pending_age_seconds` | Gauge | — | relay | Relay parado ou Redis fora |
 | `dead_letter_total` | Contador | — | relay | Mensagens publicadas na `dead-letter` (alerta principal) |
-| `queue_jobs` | Gauge | `queue` (`essay-correction`, `mock-exam-processing`, `projections`, `dead-letter`); `state` (`waiting`, `active`, `delayed`, `failed`) | worker | Profundidade das filas |
+| `push_notifications_total` | Contador | `outcome`: `sent`, `invalid_token`, `retry`, `rejected` (por aparelho), `failed` (requisição inteira: tempo limite, `4xx`, `5xx`) | worker | Avisos por push |
+| `queue_jobs` | Gauge | `queue` (`essay-correction`, `mock-exam-processing`, `projections`, `notifications`, `dead-letter`); `state` (`waiting`, `active`, `delayed`, `failed`) | worker | Profundidade das filas |
 | `queue_oldest_waiting_age_seconds` | Gauge | `queue` | worker | Atraso das filas (idade do job mais antigo à espera) |
 | `ai_requests_total` | Contador | `outcome`: `success`, `rejected` (conteúdo ou requisição recusados), `failed` (tempo limite, `429`, `5xx`, configuração) | worker | Uso e falhas da IA |
 | `ai_tokens_total` | Contador | `kind`: `input`, `cached_input`, `output` | worker | Tokens consumidos |
@@ -1166,7 +1196,7 @@ O alerta de 80% do orçamento é `ai_cost_month_to_date_usd / ai_monthly_budget_
 ## 16. Segurança e LGPD
 
 - **Segredos fora do repositório** (público): `OPENAI_API_KEY`, `JWT_SECRET`, senhas de banco e Redis vêm de variáveis de ambiente entregues pelo servidor; `.env` entra no `.gitignore` antes do primeiro uso.
-- **Papéis de banco com menor privilégio:** um papel para a API e o relay (gravação em `write`, leitura de `read`), outro para Workers (gravação em `write` e `read`) e outro só para migrações. O papel de consultas lê somente `read` (e `write.entitlements` e `write.essay_quota`, pela exceção do §14).
+- **Papéis de banco com menor privilégio:** um papel para a API e o relay (gravação em `write`, leitura de `read`), outro para Workers (gravação em `write` e `read`, sem apagar em `write`, exceto token inválido em `write.push_tokens`) e outro só para migrações. O papel de consultas lê somente `read` (e `write.entitlements` e `write.essay_quota`, pela exceção do §14).
 - **Validação na borda** de comando, consulta, evento e saída da IA.
 - **Autorização por objeto:** toda consulta e todo comando filtram por `userId` do token; trocar `essayId` na rota não pode expor a redação de outro usuário (teste obrigatório).
 - **Dados em trânsito:** TLS pelo Caddy; Postgres e Redis só na rede interna, com senha. Redis com `requirepass`.
@@ -1215,6 +1245,7 @@ Somente nomes: valores nunca entram no repositório, nos logs nem nesta document
 | `ESSAY_MAX_CHARS` | Tamanho do texto | **Definido pelo produto; sem padrão** |
 | `ESSAY_WORKER_CONCURRENCY`, `ESSAY_RATE_LIMIT_PER_MIN` | Worker | Propostas iniciais a calibrar |
 | `AI_PROMPT_VERSION` | Versão do prompt de correção usada pelo Worker | Precisa estar registrada em `infrastructure/ai/prompts`; sem ela a fila `essay-correction` não é consumida |
+| `EXPO_ACCESS_TOKEN` | Push | **Segredo**, opcional; só no ambiente do Worker. Exigido apenas se a segurança reforçada de push estiver ligada no projeto do Expo |
 | `METRICS_PORT` | Métricas | Porta interna; padrão `9464` |
 | `GIT_SHA` | Versão em execução | Devolvida no corpo do `/readyz` (`version`); definida pela entrega |
 | `SENTRY_DSN` | Erros | Público por natureza; entra com o Sentry no B6 |
@@ -1255,7 +1286,7 @@ Os marcos `F#` e `D#` referem-se aos guias do Front-End e do DevOps.
 | Rubrica, formato do `result` e prompt da correção | Produto | B4 |
 | Identificador, limites de contexto e de saída e formato estruturado do GPT 6.1 - Terra; limite de taxa da conta | Equipe do backend, na documentação da API | B4 |
 | Campos de negócio dos comandos, `ESSAY_MAX_CHARS` e regras de simulado | Produto | B3 a B5 |
-| Fila `notifications`, comando `RegisterPushToken` e consulta `GetEssayList` | Aprovação | Push e histórico |
+| Fila `notifications`, comando `RegisterPushToken` e consulta `GetEssayList` | Aprovação do produto | Merge da implementação, já pronta (§21.5) |
 | LGPD: base legal, retenção, exclusão e consentimento | Produto e jurídico | Dados pessoais em produção |
 | Janela da cota (mês corrido) e política de tolerância do relógio | Produto | B4 |
 
@@ -1314,7 +1345,8 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 | Prompt, rubrica, esquema do resultado e chamada real à IA | Produto e documentação do `gpt-6.1-terra` |
 | Freio orçamentário (`AI_MONTHLY_BUDGET_USD`) | Aprovação (§10.5) |
 | Sentry (P9) | Marco B6 |
-| Fila `notifications`, `RegisterPushToken` e `GetEssayList` | Aprovação de P4 e da consulta |
+| Merge da fila `notifications`, de `RegisterPushToken` e de `GetEssayList` (§21.5) | Aprovação de P4 e da consulta |
+| Envio real de push | Credenciais do Firebase e da Apple e build de desenvolvimento |
 | Fonte do plano Premium (quem preenche `write.entitlements`) | Produto |
 | Exclusão de conta e retenção | LGPD |
 
@@ -1341,3 +1373,23 @@ Executados em `backend/` em 02/11/2026 e repetidos em 08/11/2026:
 Para repetir a integração localmente, suba instâncias descartáveis e defina `TEST_DATABASE_URL` e `TEST_REDIS_URL` antes de `npm test`. Os testes recriam os esquemas e esvaziam o Redis.
 
 Sem verificação até aqui: login real com Google e Apple, chamada real à IA, comportamento sob carga (B7) e a subida no servidor de produção (guia de DevOps). A imagem de produção foi validada localmente (§21.2).
+
+### 21.5 Histórico e avisos (27/12/2026)
+
+Implementados à espera da aprovação do produto para o merge: `GetEssayList`, `RegisterPushToken`, remoção do aparelho no logout, fila e Worker `notifications` (§9.7) e o Premium de teste (§14).
+
+- **`RegisterPushToken` não publica evento.** É um comando técnico: nada consumiria o evento, e o token não deve sair do banco.
+- **A chave de `write.push_tokens` é o token**, e não o par usuário e token do esboço original. Quando outra conta entra no mesmo aparelho, o token muda de dono e a conta anterior deixa de receber avisos nele.
+- **Migração `0002_push_tokens`.** Só acrescenta a tabela, o índice e a permissão de remoção para `aprova_worker`. Para desfazer:
+
+```sql
+DROP TABLE write.push_tokens;
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798393579941;
+```
+
+Validação em `backend/`, com Node 24.24, PostgreSQL 18.7 e Redis 8.2.13 descartáveis:
+
+- `npm run typecheck`, `npm run lint` e `npm test`: 113 testes passando, nenhum pulado.
+- A migração foi aplicada, desfeita com o SQL acima e aplicada de novo.
+- A API, o relay e o Worker foram iniciados e atenderam o registro do aparelho, o envio de redação e a lista. Uma falha forçada do banco não levou o token nem o texto para o log.
+- **Não verificado:** envio real pelo Expo. O adaptador foi testado contra um servidor local falso, porque faltam credenciais e build de desenvolvimento. `MockExamProcessed` também não tem produtor até as regras de simulado existirem.
