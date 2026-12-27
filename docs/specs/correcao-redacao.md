@@ -101,7 +101,7 @@ export type EssayResult = {
 };
 ```
 
-- `total`, ponto forte e ponto a melhorar são **calculados pelo servidor** a partir das notas, sem pedir à IA. No empate, vale a ordem dos critérios; com nota zero, os dois ficam nulos.
+- `total`, ponto forte e ponto a melhorar são **calculados pelo servidor** a partir das notas, sem pedir à IA. No empate, vale a ordem dos critérios; com nota zero, ou com todas as notas iguais, os dois ficam nulos.
 - O trecho de cada comentário é uma citação literal devolvida pela IA; o servidor a localiza na transcrição e grava as posições. Citação não encontrada descarta o comentário.
 - A variação em relação à redação anterior é calculada na leitura, entre redações da mesma rubrica, e não faz parte do resultado.
 - A tela de hoje marca como forte a competência com 180 ou mais, valor que não existe na escala. O corte precisa ser 160 ou 200.
@@ -112,7 +112,8 @@ A saída é estruturada e validada com `zod` antes de qualquer gravação.
 
 - Exatamente os critérios da rubrica, sem faltar nem repetir.
 - Notas só nos valores permitidos (no Enem: 0, 40, 80, 120, 160 ou 200).
-- `zeroReason` preenchido exige todas as notas zero.
+- `zeroReason` preenchido exige todas as notas zero. No Enem, C2 igual a zero anula a redação e exige `zeroReason`.
+- A IA devolve também as linhas copiadas dos textos de apoio, e o servidor as desconta na regra das 7 linhas. Quando o tema é publicado sem os textos de apoio, a cópia deles não é detectada.
 - No máximo 8 comentários, cada um com citação de até 300 caracteres e texto de até 600. São limites propostos.
 - Campos desconhecidos são rejeitados.
 
@@ -193,6 +194,9 @@ Como o teto é aplicado:
 | 14 | Nova versão do prompt | Correção | Redações antigas mantêm a versão gravada. |
 | 15 | 10 envios com falha ou `TOO_SHORT` no mês | `SubmitEssay` | `RATE_LIMITED` com `failedLimit` 10; nada reservado. |
 | 16 | Fuga total ao tema | Correção | Nota zero com a cota consumida. |
+| 17 | C2 zero sem `zeroReason` | Validação | Saída rejeitada. |
+| 18 | Cinco notas iguais | Gravação | Ponto forte e ponto a melhorar nulos. |
+| 19 | 10 linhas, 4 delas copiadas dos textos de apoio | Worker | `TOO_SHORT`, total 0, cota devolvida. |
 
 ## 13. Perguntas para o produto
 
