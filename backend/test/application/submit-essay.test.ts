@@ -140,6 +140,14 @@ describe('SubmitEssay', () => {
     nothingSaved();
   });
 
+  it('recusa tema de vestibular sem rubrica de correção sem consumir a cota', async () => {
+    const { store, submit, command, themeId, nothingSaved } = setup();
+    store.setPlan('user-1', 'PREMIUM');
+    store.state.content.essayThemes.get(themeId)!.exam = 'fuvest';
+    await expect(submit('user-1', command())).rejects.toBeInstanceOf(InvalidCommand);
+    nothingSaved();
+  });
+
   it('reenvio do mesmo commandId devolve o 202 original com as fotos já apagadas e sem Premium', async () => {
     const { store, storage, submit, command } = setup();
     store.setPlan('user-1', 'PREMIUM');

@@ -2,11 +2,11 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { z } from 'zod';
 
 import { PermanentAiError, TransientAiError } from '../../src/application/ports/ai.port.ts';
 import { openAiAdapter } from '../../src/infrastructure/ai/openai.ai.adapter.ts';
 import { exampleTheme } from '../support/content-memory-store.ts';
+import { enemV1 } from '../../src/infrastructure/ai/prompts/essay-correction.enem-v1.ts';
 import type { EssayCorrectionPrompt } from '../../src/infrastructure/ai/prompts/essay-correction.prompt.ts';
 import { CURRENT_TRANSCRIPTION_PROMPT, essayTranscriptionPrompts } from '../../src/infrastructure/ai/prompts/essay-transcription.prompt.ts';
 
@@ -44,9 +44,11 @@ afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
 const prompt: EssayCorrectionPrompt = {
   version: 'teste-v1',
+  exam: 'enem',
   instructions: 'instruções de teste',
   buildInput: (text, theme) => `TEMA: ${theme.title}\nREDAÇÃO:\n${text}`,
-  resultSchema: z.record(z.string(), z.unknown()),
+  textFormat: enemV1.textFormat,
+  gradingSchema: enemV1.gradingSchema,
 };
 
 const theme = exampleTheme({ id: 'tema-1', title: 'Tema de teste' });

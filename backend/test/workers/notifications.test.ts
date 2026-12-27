@@ -7,6 +7,7 @@ import type { OutboxMessage } from '../../src/application/messages.ts';
 import { PermanentPushError, type PushOutcome, type PushPort, TransientPushError } from '../../src/application/ports/push.port.ts';
 import { PermanentFailure } from '../../src/application/ports/queue.port.ts';
 import { makeNotificationsProcessor } from '../../src/workers/notifications/notifications.worker.ts';
+import { exampleResult } from '../support/essay-ai.ts';
 import { memoryStore } from '../support/memory-store.ts';
 
 const now = () => new Date('2026-10-31T12:00:00Z');
@@ -48,7 +49,7 @@ function setup(steps: (PushOutcome[] | Error)[] = [['sent']]) {
     status: 'completed',
     quotaPeriod: '2026-10',
     version: 2,
-    result: { resumo: 'ok' },
+    result: exampleResult,
     failureCode: null,
     promptVersion: 'teste-v1',
     model: 'falso',

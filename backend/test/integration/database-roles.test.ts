@@ -28,7 +28,7 @@ import { makeEssayCorrectionProcessor } from '../../src/workers/essay-correction
 import { makeNotificationsProcessor } from '../../src/workers/notifications/notifications.worker.ts';
 import { makeProjectionsProcessor } from '../../src/workers/projections/projections.worker.ts';
 import { relayOnce } from '../../src/workers/relay/outbox-relay.ts';
-import { fakeEssayAi, testTranscription } from '../support/essay-ai.ts';
+import { fakeEssayAi, testCorrection, testTranscription } from '../support/essay-ai.ts';
 import { memoryEssayImages } from '../support/essay-images.ts';
 import { seedEssayPrerequisites } from '../support/essay-seed.ts';
 import { TEST_CONSENT_VERSION, TEST_ESSAY_RULES } from '../support/memory-store.ts';
@@ -171,14 +171,13 @@ describe.skipIf(!dbUrl || !redisUrl)('papéis de banco: API, relay e Workers com
       'essay-correction',
       makeEssayCorrectionProcessor({
         uow: workerUow,
-        ai: fakeEssayAi({ resumo: 'ok' }),
+        ai: fakeEssayAi(),
         images: storage.images,
         transcription: testTranscription,
         logger,
         now,
         newId: randomUUID,
-        promptVersion: 'teste-v1',
-        parseResult: (raw) => (typeof raw === 'object' && raw !== null ? { ...raw } : null),
+        correction: testCorrection,
         prices: { inputPerM: 1, cachedInputPerM: 0.05, outputPerM: 5 },
         timeoutMs: 5_000,
         maxInvalidOutputAttempts: 2,

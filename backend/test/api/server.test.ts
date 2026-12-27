@@ -28,6 +28,7 @@ import { makeGetStudyScheduleHandler } from '../../src/application/queries/get-s
 import { quotaPeriod } from '../../src/domain/essay/quota-period.ts';
 import { localDay } from '../../src/domain/study/local-day.ts';
 import { unconfiguredEssayImages } from '../../src/infrastructure/storage/unconfigured.essay-image.adapter.ts';
+import { exampleResult } from '../support/essay-ai.ts';
 import { memoryEssayImages } from '../support/essay-images.ts';
 import { memoryStore, TEST_CONSENT_VERSION, TEST_ESSAY_RULES } from '../support/memory-store.ts';
 
@@ -474,7 +475,7 @@ describe('consultas de leitura', () => {
     status,
     themeId: '7f1c2f0e-6f0a-4b52-9a55-3f2d8f0f7a11',
     transcript: 'Texto lido da folha.',
-    result: status === 'completed' ? { resumo: 'ok' } : null,
+    result: status === 'completed' ? exampleResult : null,
     failureCode: status === 'failed' ? ('AI_REJECTED' as const) : null,
     aggregateVersion: status === 'processing' ? 1 : 2,
     createdAt: new Date('2026-10-31T12:00:00Z'),
@@ -497,7 +498,7 @@ describe('consultas de leitura', () => {
       status: 'completed',
       themeId: '7f1c2f0e-6f0a-4b52-9a55-3f2d8f0f7a11',
       transcript: 'Texto lido da folha.',
-      result: { resumo: 'ok' },
+      result: exampleResult,
       failure: null,
       createdAt: '2026-10-31T12:00:00.000Z',
       asOf: '2026-10-31T12:01:00.000Z',
@@ -512,7 +513,7 @@ describe('consultas de leitura', () => {
 
     const res = await app.inject({ url: `/v1/essays/${essayId}`, headers: auth });
     expect(res.statusCode).toBe(404);
-    expect(res.body).not.toContain('resumo');
+    expect(res.body).not.toContain('EXEMPLO de comentário');
   });
 
   it('GetEssay expõe só o código da falha e recusa id inválido', async () => {
@@ -549,7 +550,7 @@ describe('consultas de leitura', () => {
     const second = await app.inject({ url: `/v1/me/essays?limit=2&before=${firstBody.nextBefore}`, headers: auth });
     expect(second.json()).toMatchObject({ items: [{ status: 'completed', createdAt: '2026-10-01T12:00:00.000Z' }], nextBefore: null });
     // O resultado da correção só sai por GetEssay.
-    expect(second.body).not.toContain('resumo');
+    expect(second.body).not.toContain('EXEMPLO de comentário');
     expect(second.body).not.toContain('Texto lido');
   });
 

@@ -33,6 +33,10 @@ export function memoryEssayImages() {
       removals.push(pages);
       for (const page of pages) objects.delete(keyOf(page));
     },
+    async removeAllOf(userId) {
+      reach();
+      for (const key of [...objects.keys()]) if (key.startsWith(`essays/${userId}/`)) objects.delete(key);
+    },
   };
 
   return {

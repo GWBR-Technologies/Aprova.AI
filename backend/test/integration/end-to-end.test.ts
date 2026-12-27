@@ -18,7 +18,7 @@ import { createProducerConnection, createWorkerConnection } from '../../src/infr
 import { makeEssayCorrectionProcessor } from '../../src/workers/essay-correction/essay-correction.worker.ts';
 import { makeProjectionsProcessor } from '../../src/workers/projections/projections.worker.ts';
 import { relayOnce } from '../../src/workers/relay/outbox-relay.ts';
-import { fakeEssayAi, testTranscription } from '../support/essay-ai.ts';
+import { EXAMPLE_LINES, exampleResult, fakeEssayAi, testCorrection, testTranscription } from '../support/essay-ai.ts';
 import { memoryEssayImages } from '../support/essay-images.ts';
 import { seedEssayPrerequisites } from '../support/essay-seed.ts';
 import { TEST_ESSAY_RULES } from '../support/memory-store.ts';
@@ -89,14 +89,13 @@ describe.skipIf(!dbUrl || !redisUrl)('ponta a ponta: envio e correção de reda�
       'essay-correction',
       makeEssayCorrectionProcessor({
         uow,
-        ai: fakeEssayAi({ resumo: 'ok' }),
+        ai: fakeEssayAi(),
         images: storage.images,
         transcription: testTranscription,
         logger,
         now: () => new Date(),
         newId: randomUUID,
-        promptVersion: 'teste-v1',
-        parseResult: (raw) => (typeof raw === 'object' && raw !== null ? { ...raw } : null),
+        correction: testCorrection,
         prices: { inputPerM: 1, cachedInputPerM: 0.05, outputPerM: 5 },
         timeoutMs: 5_000,
         maxInvalidOutputAttempts: 2,
@@ -119,8 +118,8 @@ describe.skipIf(!dbUrl || !redisUrl)('ponta a ponta: envio e correção de reda�
     expect(status).toBe('completed');
     await expect(getEssay(userId, essayId)).resolves.toMatchObject({
       themeId,
-      transcript: 'Texto de teste.',
-      result: { resumo: 'ok' },
+      transcript: EXAMPLE_LINES.join('\n'),
+      result: exampleResult,
       failure: null,
     });
     await expect.poll(() => storage.objects.size).toBe(0);
