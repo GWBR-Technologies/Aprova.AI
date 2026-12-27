@@ -7,8 +7,8 @@ import { makeReviewContentHandler } from '../application/content/review-content.
 import { makeWithdrawContentHandler } from '../application/content/withdraw-content.handler.ts';
 import { readContentFolder } from '../infrastructure/content/content-folder.ts';
 import { contentAdminUnitOfWork } from '../infrastructure/persistence/content-admin.repository.ts';
-import { contentImages } from './content-images.ts';
 import { withDatabase } from './operator-database.ts';
+import { contentImagesFromEnv, storageClientFromEnv } from './storage.ts';
 
 // Carga do acervo por operador. Não há rota pública para isto.
 const USAGE = `Uso:
@@ -59,7 +59,7 @@ async function main() {
       }
       case 'publish': {
         const loaded = await readContentFolder(target);
-        const report = await makePublishContentHandler({ ...deps, images: contentImages() })(loaded);
+        const report = await makePublishContentHandler({ ...deps, images: contentImagesFromEnv(storageClientFromEnv()) })(loaded);
         console.log(`Publicado: ${loaded.draft.slug} (${report.id})`);
         if (report.complete !== null) console.log(`Questões: ${report.published}. Oferecida como simulado: ${report.complete ? 'sim' : 'não, está incompleta'}.`);
         if (report.recalculating > 0) console.log(`O gabarito mudou: ${report.recalculating} simulados serão corrigidos de novo.`);

@@ -48,10 +48,9 @@ import { readStore } from '../infrastructure/persistence/read-models.repository.
 import { studyReadStore } from '../infrastructure/persistence/study-read-models.repository.ts';
 import { drizzleUnitOfWork } from '../infrastructure/persistence/unit-of-work.ts';
 import { createProducerConnection } from '../infrastructure/queue/connections.ts';
-import { contentImages } from './content-images.ts';
 import { intEnv, optionalEnv, requireEnv } from './env.ts';
 import { onShutdown } from './shutdown.ts';
-import { essayImagesFromEnv, storageClientFromEnv } from './storage.ts';
+import { cachedContentImagesFromEnv, essayImagesFromEnv, storageClientFromEnv } from './storage.ts';
 
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -79,7 +78,8 @@ const essayRules = {
   consentVersion: CONSENT_VERSIONS.essay_ai,
 };
 const maxImageBytes = intEnv('ESSAY_IMAGE_MAX_BYTES', 8 * 1024 * 1024);
-const images = essayImagesFromEnv(storageClientFromEnv(), logger);
+const storageClient = storageClientFromEnv();
+const images = essayImagesFromEnv(storageClient, logger);
 const accessTokens = jwtAccessTokens({
   secret: requireEnv('JWT_SECRET'),
   issuer: requireEnv('JWT_ISSUER'),
@@ -148,7 +148,7 @@ const app = await buildServer({
     getExamPaperList: makeGetExamPaperListHandler({ reads: contentReads, now }),
     getExamPaperQuestions: makeGetExamPaperQuestionsHandler({ reads: contentReads }),
     getPracticeQuestions: makeGetPracticeQuestionsHandler({ reads: contentReads, now }),
-    getContentAsset: makeGetContentAssetHandler({ reads: contentReads, images: contentImages() }),
+    getContentAsset: makeGetContentAssetHandler({ reads: contentReads, images: cachedContentImagesFromEnv(storageClient, logger) }),
     getTopicList: makeGetTopicListHandler({ reads: contentReads, now }),
   },
 });
