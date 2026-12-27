@@ -924,7 +924,7 @@ Decidido pelo produto: a foto é a única forma de envio (27/12/2026). O app seg
 
 1. **Tema.** Lista dos temas do Enem e, no tema, a proposta completa. Texto e descrição de imagem podem ser ouvidos.
 2. **Aceite.** Antes da primeira foto, a tela explica o que é enviado, para quem, para quê e por quanto tempo fica.
-3. **Foto.** Até 4 páginas, revisadas no aparelho.
+3. **Foto.** Até 4 páginas, revisadas no aparelho. A tela pede para não escrever nome nem outro dado pessoal na folha, porque a foto vai para o provedor de IA.
 4. **Envio.** O outbox envia cada página (`POST /v1/essay-uploads` e o POST no armazenamento) e depois o comando. Uma foto apagada do aparelho, ou um limite de envios atingido, encerra o envio com o motivo, sem repetir sozinho.
 5. **Acompanhamento.** `IMAGE_UNREADABLE` e `NO_ESSAY_TEXT` pedem outra foto, com o mesmo tema.
 

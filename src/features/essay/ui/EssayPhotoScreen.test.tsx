@@ -110,6 +110,7 @@ describe('EssayPhotoScreen', () => {
 
     expect(await screen.findByText('Tema da prova')).toBeOnTheScreen();
     expect(screen.getByText('Nenhuma foto ainda')).toBeOnTheScreen();
+    expect(screen.getByText(/Não escreva na folha o seu nome nem outro dado pessoal/)).toBeOnTheScreen();
     expect(send()).toBeDisabled();
     expect(screen.getByText('Fotografe a folha para poder enviar.')).toBeOnTheScreen();
   });

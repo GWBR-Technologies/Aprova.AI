@@ -232,6 +232,9 @@ function Review({
           <AppText variant="bodyStrong">{theme.data.title}</AppText>
         </View>
       ) : null}
+      <AppText tone="muted">
+        Não escreva na folha o seu nome nem outro dado pessoal: a foto vai para um provedor de inteligência artificial.
+      </AppText>
       {problem ? <Banner tone="error" announce message={problem} /> : null}
 
       {pages.length === 0 ? (
