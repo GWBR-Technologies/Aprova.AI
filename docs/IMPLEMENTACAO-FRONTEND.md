@@ -654,7 +654,7 @@ Antes de criar qualquer tela, leia o percurso afetado, os componentes reutilizá
 | Entrada | Lê `GetEntitlements`. Plano `FREE`: mostra `PremiumGate`, com a oferta definida pelo produto. Plano `PREMIUM`: mostra “Restam N de 5 correções neste mês. Renova em dd/mm” (com `limit`, `used` e `resetsAt` do servidor; o app não fixa o número). |
 | Cota zerada | Temas e propostas continuam visíveis; o botão de enviar fica desabilitado, com “Você usou as 5 correções deste mês. Renova em dd/mm.” como motivo acessível. |
 | Tema | `GET /v1/essay-themes?exam=enem` (só o Enem tem correção) e `GET /v1/essay-themes/:themeId`, com instruções, textos de apoio, crédito e o endereço da prova oficial. |
-| Aceite | Antes da primeira foto, `GET /v1/me/consents`. Sem aceite vigente, a tela explica o que é enviado e grava `record-consent`. O app só aceita a versão do texto que ele mostra. |
+| Aceite | Antes da primeira foto, `GET /v1/me/consents`. Sem aceite vigente, a tela explica o que é enviado e grava `record-consent`. O app só aceita a versão do texto que ele mostra. Em Configurações, o aluno vê a situação e revoga: as redações que esperam envio param (ficam com as fotos) e novas ficam bloqueadas até outro aceite. |
 | Foto | Até 4 páginas de até 8 MiB, em JPEG, com tirar outra e remover. |
 | Envio | `submitEssay` grava no outbox, que envia as páginas e depois o comando. Estados do §6.5. A confirmação “Redação recebida com sucesso!” aparece só após o `202`. |
 | Rejeição | As fotos são preservadas. `ESSAY_QUOTA_EXCEEDED` mostra quando renova; `CONSENT_REQUIRED` leva ao aceite; `503` deixa o envio na fila. |
@@ -864,6 +864,7 @@ Como o app salva: a tela grava o comando no outbox, espera até 4 segundos pela 
 | `src/core/api/` | `client.ts` (fetch com timeout, HTTPS, 401 com renovação única), `errors.ts`, `session.ts`, `http.ts` (instâncias), `upload.ts` (tamanho do arquivo e POST multipart da foto), `provider-sign-in.ts`, `query-client.ts` |
 | `src/core/outbox/` | `outbox.ts` (fábrica com banco e envio injetados), `instance.ts` (instância com `expo-sqlite`), `triggers.ts` (abertura, `AppState` e `NetInfo`), `commands.ts` (criação do comando, espera da resposta e conteúdo pendente), `essay-submission.ts` (páginas antes do comando) |
 | `src/core/events/` | `poll-interval.ts`, `push-notice.ts`, `push-listeners.ts` e `push-registration.ts` |
+| `src/core/consent/` | Aceite do uso de IA: a redação o pede e a conta o mostra e revoga |
 | `src/core/study/` | Leitura e gravação do perfil de estudo, usadas por conta, desempenho e rotina. Fica em `core` para os três compartilharem o cache sem um contexto importar outro |
 | `src/core/storage/` | `token-storage.ts` (refresh token no SecureStore) |
 | `src/features/essay/` | `commands/`, `queries/` (mapeador, estado de tela, chaves), `events/` e `ui/` |
@@ -881,7 +882,7 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | --- | --- | --- |
 | Login por e-mail e senha (canvas) | Produto (decidido em 02/11/2026) | Mantido só Google e Apple (P1): evita banco remoto de credenciais, custo e criptografia. O canvas deve ser atualizado |
 | Armazenamento real das fotos | Back-End e DevOps | Até existir, todo pedido de envio responde `503`: o envio fica na fila, com o aviso de indisponibilidade |
-| Texto do aceite do uso de IA (versão `provisorio-1`) | Produto e jurídico | A tela mostra um texto marcado como provisório. Também falta onde revogar o aceite |
+| Texto do aceite do uso de IA (versão `provisorio-1`) | Produto e jurídico | A tela mostra um texto marcado como provisório. O que acontece com o que já foi corrigido depois de uma revogação é decisão de retenção, em aberto |
 | Limites de 4 páginas e 8 MiB, e o formato de `url` e `fields` | Produto e Back-End | O app repete os limites do servidor; o formato fica isolado em `core/api/upload.ts` |
 | Imagens da proposta | Back-End | Não há rota para baixar o arquivo: o app mostra a descrição publicada e o endereço da prova |
 | `expo-file-system` | Aprovação | Sem ela as fotos ficam no cache e não são apagadas pelo app |

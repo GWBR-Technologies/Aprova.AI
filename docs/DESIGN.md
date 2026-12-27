@@ -81,7 +81,7 @@ Variantes de `Typography` (tamanho/peso): `title` 28/700 (entrelinha 36), `secti
 Expo Router, com rotas protegidas pela sessão. `src/constants/routes.ts` lista cada rota e o teste confere que todo arquivo de `src/app` está registrado uma vez.
 
 - Deslogado: `login`.
-- Logado: cinco abas, na ordem Estudo, Simulados, Início, Redação e Perfil; telas empilhadas de redação (`redacao/nova` para escolher o tema, `redacao/tema/[themeId]` com a proposta, `redacao/foto` e `redacao/[essayId]`), de foco (métodos, Pomodoro, configuração, 52/17 e Flowtime) e de perfil de estudo (questionário, objetivo de nota e cronograma); e `excluir-conta`, aberta por Configurações.
+- Logado: cinco abas, na ordem Estudo, Simulados, Início, Redação e Perfil; telas empilhadas de redação (`redacao/nova` para escolher o tema, `redacao/tema/[themeId]` com a proposta, `redacao/foto` e `redacao/[essayId]`), de foco (métodos, Pomodoro, configuração, 52/17 e Flowtime) e de perfil de estudo (questionário, objetivo de nota e cronograma); e `uso-de-ia` e `excluir-conta`, abertas por Configurações.
 - Só em desenvolvimento (`__DEV__`): questão, resultado de simulado, fila e revisão de conteúdo, resultado de redação, conquistas, compartilhar, planos e os dois assistentes. Essas telas não têm backend nem conteúdo aprovado; no aplicativo publicado a rota não existe.
 
 Nas telas que continuam em produção e não têm dados (Início, Estudo, Simulados, Redação e Perfil), aparece o estado vazio ou a entrada é escondida. Os valores de exemplo ficam em `src/mocks/` e só são desenhados em rotas de desenvolvimento ou quando a tela recebe `preview={__DEV__}`.
@@ -109,6 +109,7 @@ Os estados de um comando (`queued-locally`, `sending`, `received`, `processing`,
 | Redação, resultado | Variação contra a redação anterior e competência forte a partir de 180 | A consulta não traz a variação; 180 não existe na escala | A variação só aparece na prévia; o corte passou a 160. O resultado real mostra também a transcrição, o motivo da nota zero e os dois avisos |
 | Redação, uso de IA | Não desenha o aceite | Aceite explícito antes da primeira foto | Tela própria antes da câmera, com texto provisório marcado como tal; o texto definitivo é do produto e do jurídico |
 | Planos | “Redações ilimitadas” e preço | O Premium tem 5 correções por mês (decisão de 27/12/2026); a cota usada vem do servidor | A tela informa “5 correções por mês”. A tela e o preço de exemplo só aparecem em desenvolvimento, com a assinatura desabilitada |
+| Revogar o uso de IA | Não desenha | A especificação de privacidade prevê a revogação | Configurações mostra a situação; a tela revoga com confirmação e diz que novas redações ficam bloqueadas até outro aceite |
 | Excluir a conta | Não desenha | As lojas exigem a exclusão dentro do app | Tela própria com o que se perde, a assinatura e o que fica por um tempo; o botão espera o servidor |
 | Configurações | Nome, e-mail, notificações, lembrete, termos e ajuda | A API não guarda nome nem e-mail; o restante não tem destino | Omitidos. Aparecem plano, cota, perfil de estudo e sair da conta |
 | Métodos de foco | “Seu progresso e XP contam do mesmo jeito” e “XP ganho hoje” | Sessões são salvas; XP não tem regra definida | Frase removida; os totais de hoje vêm do servidor, com a maior sessão no lugar do XP |
