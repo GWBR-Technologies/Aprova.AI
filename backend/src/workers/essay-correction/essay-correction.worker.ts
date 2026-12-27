@@ -154,10 +154,12 @@ export function makeEssayCorrectionProcessor(deps: Deps): MessageHandler {
     return tx.aiUsage.countForEssay(essayId, step);
   }
 
-  /** Logo antes de cada chamada à IA: o aluno pode ter retirado a autorização depois do envio. */
+  /** Logo antes de cada chamada à IA: depois do envio, o aluno pode ter retirado a autorização ou pedido a exclusão da conta. */
   async function assertStillAuthorized(userId: string) {
-    const consent = await deps.uow.run((tx) => tx.consents.latest(userId, 'essay_ai'));
-    if (isConsentWithdrawn(consent)) throw new ExpectedFailure('CONSENT_REVOKED', 'Autorização da IA revogada');
+    const authorized = await deps.uow.run(
+      async (tx) => (await tx.accounts.isActive(userId)) && !isConsentWithdrawn(await tx.consents.latest(userId, 'essay_ai')),
+    );
+    if (!authorized) throw new ExpectedFailure('CONSENT_REVOKED', 'Autorização da IA revogada');
   }
 
   async function transcribe(delivery: Delivery, essay: EssayRecord): Promise<string> {
