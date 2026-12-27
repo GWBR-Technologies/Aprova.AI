@@ -1028,6 +1028,8 @@ Cada versão é um arquivo em `infrastructure/ai/prompts`, com instruções, for
 - a posição de cada trecho na transcrição; comentário com trecho que não existe nela é descartado;
 - a regra das 7 linhas, sem contar as copiadas. O título conta.
 
+**Limite conhecido:** quando o tema é publicado sem os textos de apoio (`supportTextsOmitted`), a cópia deles não é detectada. A IA é avisada de que existem outros textos, mas não os vê. A regra das 7 linhas e as notas da C2 e da C3 podem sair mais altas do que deveriam.
+
 Zero na C2 anula a redação na cartilha, então a saída que traz esse zero sem o motivo é inválida.
 
 **Identificação fora do espaço destinado não zera a nota.** Na prova, nome, assinatura ou rubrica fora do lugar é motivo de nota zero. No app, o aluno fotografa a própria folha, sem um espaço oficial para se identificar. Por isso a transcrição deixa de fora o nome e outros dados do aluno, e a correção não vê nem penaliza a identificação. O mesmo vale para desenhos, que a transcrição não carrega.
