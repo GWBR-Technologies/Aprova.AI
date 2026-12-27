@@ -325,6 +325,77 @@ describe('SubmitEssay pela API', () => {
   });
 });
 
+// O app repete o envio inteiro: pede as autorizações das páginas de novo e reenvia o mesmo comando.
+describe('nova tentativa de envio da redação pela API', () => {
+  async function retryApi() {
+    const store = memoryStore();
+    const storage = memoryEssayImages();
+    store.acceptAi('user-1');
+    store.setPlan('user-1', 'PREMIUM');
+    const app = await buildServer(deps({}, store, storage));
+    const essayId = randomUUID();
+    const command = {
+      commandId: randomUUID(),
+      issuedAt: '2026-10-31T12:00:00.000Z',
+      payload: { essayId, themeId: store.addTheme(), pageCount: 2 },
+    };
+    const post = (url: string, payload: object) => app.inject({ method: 'POST', url, headers: auth, payload });
+    return {
+      store,
+      storage,
+      essayId,
+      requestUpload: (page: number) => post('/v1/essay-uploads', { essayId, page, sizeBytes: 100 }),
+      submit: () => post('/v1/commands/submit-essay', command),
+      quotaUsed: () => store.state.quota.get(`user-1|${quotaPeriod(new Date())}`) ?? 0,
+    };
+  }
+
+  it('com o 202 perdido, a página responde VALIDATION_FAILED e o mesmo comando devolve o 202 original', async () => {
+    const { store, storage, essayId, requestUpload, submit, quotaUsed } = await retryApi();
+    store.state.quota.set(`user-1|${quotaPeriod(new Date())}`, 4);
+    storage.upload('user-1', essayId, 2);
+    const lost = await submit();
+    expect(lost.statusCode).toBe(202);
+
+    // O estado mudou desde o primeiro envio: era a última correção do mês, e o Worker já apagou as fotos.
+    store.setPlan('user-1', 'FREE');
+    store.acceptAi('user-1', undefined, false);
+    storage.objects.clear();
+
+    const refused = await requestUpload(1);
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json<ApiError>().code).toBe('VALIDATION_FAILED');
+
+    const replay = await submit();
+    expect(replay.statusCode).toBe(202);
+    expect(replay.json()).toEqual(lost.json());
+    expect(quotaUsed()).toBe(5);
+    expect(store.state.essays.size).toBe(1);
+    expect(store.state.outbox).toHaveLength(1);
+  });
+
+  it('depois de ESSAY_PAGES_MISSING, aceita as páginas de novo e o mesmo comando, gastando a cota uma vez', async () => {
+    const { store, storage, essayId, requestUpload, submit, quotaUsed } = await retryApi();
+    storage.upload('user-1', essayId, 1);
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const missing = await submit();
+      expect(missing.statusCode).toBe(409);
+      expect(missing.json<ApiError>()).toMatchObject({ code: 'ESSAY_PAGES_MISSING', details: { missingPages: [2] } });
+      expect(quotaUsed()).toBe(0);
+    }
+
+    for (const page of [1, 2]) expect((await requestUpload(page)).statusCode).toBe(200);
+    storage.upload('user-1', essayId, 2);
+
+    expect((await submit()).statusCode).toBe(202);
+    expect((await submit()).statusCode).toBe(202);
+    expect(quotaUsed()).toBe(1);
+    expect(store.state.essays.size).toBe(1);
+    expect(store.state.outbox).toHaveLength(1);
+  });
+});
+
 describe('envio de página pela API', () => {
   const request = (payload: Record<string, unknown> = {}) => ({
     method: 'POST' as const,
