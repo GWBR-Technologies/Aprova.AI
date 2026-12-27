@@ -175,8 +175,8 @@ describe('comandos', () => {
   it('responde 409 quando o mesmo commandId chega com outro payload', async () => {
     const app = await buildServer(deps());
     const commandId = randomUUID();
-    await app.inject({ method: 'POST', url: '/v1/commands/record-routine-progress', headers: auth, payload: command({ a: 1 }, commandId) });
-    const conflict = await app.inject({ method: 'POST', url: '/v1/commands/record-routine-progress', headers: auth, payload: command({ a: 2 }, commandId) });
+    await app.inject({ method: 'POST', url: '/v1/commands/answer-question', headers: auth, payload: command({ a: 1 }, commandId) });
+    const conflict = await app.inject({ method: 'POST', url: '/v1/commands/answer-question', headers: auth, payload: command({ a: 2 }, commandId) });
 
     expect(conflict.statusCode).toBe(409);
     expect(conflict.json<ApiError>()).toMatchObject({ code: 'COMMAND_ID_CONFLICT', correlationId: commandId });
