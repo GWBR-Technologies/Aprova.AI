@@ -20,11 +20,12 @@ import { read, users, write } from './schema-base.ts';
 import { essayThemes } from './schema-content.ts';
 
 import type { CommandAccepted } from '@contracts/commands/command-envelope.ts';
+import type { CompleteMockExamPayload } from '@contracts/commands/complete-mock-exam.command.ts';
 import type { ConsentPurpose } from '@contracts/commands/record-consent.command.ts';
 import type { Plan } from '@contracts/queries/get-entitlements.query.ts';
 import type { EssayResult } from '@contracts/queries/essay-result.ts';
 import type { EssayFailureCode, EssayStatus } from '@contracts/queries/get-essay.query.ts';
-import type { MockExamStatus } from '@contracts/queries/get-mock-exam-result.query.ts';
+import type { MockExamResult, MockExamStatus } from '@contracts/queries/get-mock-exam-result.query.ts';
 
 // Espelha o SQL do §5 do guia de implementação do back-end; mudanças entram por nova migração.
 
@@ -134,11 +135,12 @@ export const essayQuota = write.table(
   (t) => [primaryKey({ columns: [t.userId, t.period] }), check('essay_quota_used_check', sql`${t.used} >= 0`)],
 );
 
+// Sem uso desde a migração 0004: as respostas de treino vão para practice_answers.
 export const questionAnswers = write.table('question_answers', {
   id: uuid('id').primaryKey(),
   userId: uuid('user_id').notNull(),
   commandId: uuid('command_id').notNull(),
-  payload: jsonb('payload').$type<Record<string, unknown>>().notNull(), // campos finais definidos com o produto
+  payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
   answeredAt: timestamptz('answered_at').notNull(),
 });
 
@@ -156,10 +158,10 @@ export const mockExams = write.table(
     id: uuid('id').primaryKey(),
     userId: uuid('user_id').notNull(),
     commandId: uuid('command_id').notNull(),
-    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+    payload: jsonb('payload').$type<CompleteMockExamPayload>().notNull(),
     status: text('status').$type<MockExamStatus>().notNull(),
     version: integer('version').notNull().default(1),
-    result: jsonb('result').$type<Record<string, unknown>>(),
+    result: jsonb('result').$type<MockExamResult>(),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
   },
@@ -254,7 +256,7 @@ export const mockExamView = read.table(
     mockExamId: uuid('mock_exam_id').primaryKey(),
     userId: uuid('user_id').notNull(),
     status: text('status').$type<MockExamStatus>().notNull(),
-    result: jsonb('result').$type<Record<string, unknown>>(),
+    result: jsonb('result').$type<MockExamResult>(),
     aggregateVersion: integer('aggregate_version').notNull(),
     createdAt: timestamptz('created_at').notNull(),
     asOf: timestamptz('as_of').notNull(),

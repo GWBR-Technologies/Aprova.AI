@@ -1,6 +1,6 @@
 import type { EssayResult } from '@contracts/queries/essay-result.ts';
 import type { EssayFailureCode, EssayStatus } from '@contracts/queries/get-essay.query.ts';
-import type { MockExamStatus } from '@contracts/queries/get-mock-exam-result.query.ts';
+import type { MockExamResult, MockExamStatus } from '@contracts/queries/get-mock-exam-result.query.ts';
 
 export type EssayViewRow = {
   essayId: string;
@@ -19,7 +19,7 @@ export type MockExamViewRow = {
   mockExamId: string;
   userId: string;
   status: MockExamStatus;
-  result: Record<string, unknown> | null;
+  result: MockExamResult | null;
   aggregateVersion: number;
   createdAt: Date;
   asOf: Date;

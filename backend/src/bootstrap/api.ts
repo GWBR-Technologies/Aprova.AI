@@ -23,12 +23,16 @@ import { makeGetEssayThemeListHandler } from '../application/queries/get-essay-t
 import { makeGetEssayThemeHandler } from '../application/queries/get-essay-theme.handler.ts';
 import { makeGetEssayHandler } from '../application/queries/get-essay.handler.ts';
 import { makeGetEssayListHandler } from '../application/queries/get-essay-list.handler.ts';
+import { makeGetExamPaperListHandler } from '../application/queries/get-exam-paper-list.handler.ts';
+import { makeGetExamPaperQuestionsHandler } from '../application/queries/get-exam-paper-questions.handler.ts';
 import { makeGetFocusSummaryHandler } from '../application/queries/get-focus-summary.handler.ts';
 import { makeGetMockExamHistoryHandler } from '../application/queries/get-mock-exam-history.handler.ts';
 import { makeGetMockExamResultHandler } from '../application/queries/get-mock-exam-result.handler.ts';
 import { makeGetPerformanceSummaryHandler } from '../application/queries/get-performance-summary.handler.ts';
+import { makeGetPracticeQuestionsHandler } from '../application/queries/get-practice-questions.handler.ts';
 import { makeGetStudyProfileHandler } from '../application/queries/get-study-profile.handler.ts';
 import { makeGetStudyScheduleHandler } from '../application/queries/get-study-schedule.handler.ts';
+import { makeGetTopicListHandler } from '../application/queries/get-topic-list.handler.ts';
 import { localDay } from '../domain/study/local-day.ts';
 import { jwtAccessTokens } from '../infrastructure/auth/jwt.access-token.adapter.ts';
 import { oidcIdentityProvider } from '../infrastructure/auth/oidc.identity-provider.adapter.ts';
@@ -137,6 +141,10 @@ const app = await buildServer({
     getFocusSummary: makeGetFocusSummaryHandler({ reads: studyReads, now, dayOf: localDay }),
     getEssayThemeList: makeGetEssayThemeListHandler({ reads: contentReads, now }),
     getEssayTheme: makeGetEssayThemeHandler({ reads: contentReads }),
+    getExamPaperList: makeGetExamPaperListHandler({ reads: contentReads, now }),
+    getExamPaperQuestions: makeGetExamPaperQuestionsHandler({ reads: contentReads }),
+    getPracticeQuestions: makeGetPracticeQuestionsHandler({ reads: contentReads, now }),
+    getTopicList: makeGetTopicListHandler({ reads: contentReads, now }),
   },
 });
 
