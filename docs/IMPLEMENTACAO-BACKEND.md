@@ -164,7 +164,10 @@ export type SubmitEssayPayload = {
 };
 ```
 
-**Comandos iniciais** (§5 do documento de arquitetura): `AnswerQuestion`, `RecordRoutineProgress`, `SubmitEssay` e `CompleteMockExam`. Os campos de negócio de cada payload (identificador da questão, alternativa, tempo, duração e assim por diante) são definidos com o produto antes da implementação; nenhuma equipe os inventa.
+**Comandos iniciais** (§5 do documento de arquitetura): `AnswerQuestion`, `RecordRoutineProgress`, `SubmitEssay` e `CompleteMockExam`. Os campos de cada payload estão em `contracts/commands/`; nenhuma equipe inventa campo de negócio.
+
+- `AnswerQuestion` leva `questionId`, `selectedOption` e `answerKeyVersion`, a versão do gabarito que a tela usou. Questão não publicada, alternativa ou versão inexistente respondem `400 VALIDATION_FAILED`.
+- `CompleteMockExam` leva a prova, a língua estrangeira, o início, o fim e as respostas. Uma prova retirada ainda é aceita, porque o aluno pode tê-la feito sem conexão.
 
 **Consultas.** `GET /v1/...`; toda resposta traz `asOf` (ISO 8601 em UTC) com o instante da última projeção aplicada.
 
@@ -176,7 +179,13 @@ export type SubmitEssayPayload = {
 | `GetConsents` | `GET /v1/me/consents` | Por finalidade: `requiredVersion`, `granted` (aceite vigente dessa versão) e o último registro, `asOf` |
 | `GetPerformanceSummary` | `GET /v1/me/performance` | Estatísticas de desempenho do read store, `asOf` |
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados, `asOf` |
-| `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | `status` e resultado consolidado, `asOf` |
+| `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | `status` e `MockExamResult` (acertos, total, por área, anuladas, erros com a resposta certa, tempo gasto e `recalculated`), `asOf` |
+| `GetEssayThemeList` | `GET /v1/essay-themes?exam=` | Temas publicados do vestibular, do mais recente para o mais antigo, `asOf` |
+| `GetEssayTheme` | `GET /v1/essay-themes/{themeId}` | Instruções, textos de apoio liberados, `supportTextsOmitted`, fonte e crédito, `asOf`; `404` para tema retirado |
+| `GetExamPaperList` | `GET /v1/exam-papers?exam=` | Só provas completas, que podem ser feitas como simulado, `asOf` |
+| `GetExamPaperQuestions` | `GET /v1/exam-papers/{paperId}/questions` | Prova e questões nas duas línguas, sem gabarito nem explicação, `asOf` |
+| `GetPracticeQuestions` | `GET /v1/questions?exam=&area=&topicId=&after=&limit=` | Questões com gabarito, sem as anuladas; `nextAfter` e `asOf` |
+| `GetTopicList` | `GET /v1/topics?exam=&subject=` | Temas de estudo com alguma questão disponível, `asOf` |
 
 O `result` da redação é o `EssayResult` de `contracts/queries/essay-result.ts` (§10.4). O estado `received` do app é do **outbox local** (a API respondeu `202`); no servidor, uma redação aceita já está `processing`, e logo depois do `202` a consulta pode devolver `404` porque a projeção é assíncrona. O app trata esse `404` transitório como “em processamento”.
 
@@ -360,7 +369,7 @@ backend/
     └── bootstrap/          # api.ts, worker.ts, relay.ts, migrate.ts, env.ts, shutdown.ts
 ```
 
-`workers/mock-exam-processing/` nasce quando as regras de simulado forem definidas.
+`workers/mock-exam-processing/` corrige os simulados (§9.8).
 
 ### 4.1 Regras de dependência (resumo do §10.3 da arquitetura)
 
@@ -431,7 +440,15 @@ Só `bootstrap/` conhece adaptadores concretos: é lá que `AiPort` recebe o ada
 
 Uma instância PostgreSQL com dois esquemas (P2): `write` (estado e outbox, otimizado para gravação) e `read` (projeções, otimizadas para leitura). Handlers de comando só tocam `write`; handlers de consulta só tocam `read` (exceção em §14). Papéis de banco separados reforçam isso (§16). Migrações são SQL versionado em `backend/migrations/`, geradas com o `drizzle-kit` e aplicadas por `node src/bootstrap/migrate.ts` antes de iniciar a API.
 
-Os campos de negócio de questões e simulados **dependem do produto** e não são inventados: as tabelas correspondentes guardam o `payload` em `jsonb` até que os campos finais sejam definidos, quando passam a colunas tipadas por uma nova migração.
+O acervo tem colunas tipadas, em `schema-content.ts` (migração `0004_content_collection`):
+
+- `write.content_drafts`: o que o operador importou, com quem importou e quem revisou. Um rascunho nunca altera o que o aluno vê.
+- `write.essay_themes`, `write.exam_papers` e `write.questions`: só o que foi publicado ou retirado. Nada é apagado.
+- `write.answer_keys`: só recebe inserções. Um gabarito corrigido é uma versão nova.
+- `write.practice_answers`: respostas de treino. Substitui `write.question_answers`, que continua no banco sem receber linhas.
+- `read.essay_theme_view`, `read.exam_paper_view` e `read.question_view`. A linha da prova guarda a versão e continua lá depois da retirada, para que um evento atrasado não traga a prova de volta.
+
+A carga é feita por operador (§9.9). `write.mock_exams` guarda o `CompleteMockExamPayload` em `payload` e o `MockExamResult` em `result`.
 
 Perfil, cronograma e foco têm colunas tipadas, em `schema-study.ts` (migração `0003_study_profile_schedule_focus`):
 
@@ -510,7 +527,7 @@ CREATE TABLE write.essay_quota (
   PRIMARY KEY (user_id, period)
 );
 
-CREATE TABLE write.question_answers (
+CREATE TABLE write.question_answers (  -- sem uso desde write.practice_answers
   id          uuid PRIMARY KEY,
   user_id     uuid NOT NULL,
   command_id  uuid NOT NULL,
@@ -950,6 +967,30 @@ Limites conhecidos:
 - Os recibos do Expo (consulta cerca de 15 minutos depois do envio) não são lidos. Falhas que só aparecem neles, como credencial inválida do Firebase ou da Apple, não chegam às métricas. Um aparelho desinstalado só é removido quando o Expo responder `DeviceNotRegistered` num envio seguinte. Ler os recibos exige guardar os identificadores de envio, em outra migração.
 - O reconciliador do §8.4 não republica avisos: se o Redis perder dados, o aviso se perde e o app descobre o resultado pela consulta periódica.
 
+### 9.8 Worker de simulados (`mock-exam-processing`)
+
+Consome `MockExamCompleted`, corrige com o gabarito vigente e publica `MockExamProcessed`. O `eventId` entra em `processed_events` na mesma transação do resultado.
+
+- O resultado é o número de acertos, e não uma nota oficial ou estimada. Questão em branco conta como erro.
+- Questão anulada vale o ponto na Fuvest e sai do total nos demais vestibulares.
+- Quando a publicação de uma versão nova muda alguma resposta certa, os simulados concluídos daquela prova voltam à fila com outro `MockExamCompleted`. O Worker só grava e avisa se o resultado mudar.
+- O Worker bloqueia a linha da prova (`FOR SHARE`) para que um gabarito novo não entre no meio da correção.
+- Na última tentativa, o evento é copiado uma vez para a `dead-letter`, e o simulado continua em processamento para o reconciliador do §8.4 republicar.
+
+### 9.9 Carga do acervo por operador
+
+Não há rota pública para isto. `--database` repete o nome do banco de `DATABASE_URL`, e o comando recusa rodar se os dois forem diferentes.
+
+| Comando | Efeito |
+| --- | --- |
+| `npm run content:check -- <pasta>` | Valida `content.json` e as imagens, sem banco, e mostra o identificador |
+| `npm run content:import -- <pasta> --by <nome> --database <banco>` | Grava o rascunho; repetir o mesmo conteúdo não faz nada |
+| `npm run content:review -- <pasta> --by <nome> --database <banco>` | Registra a revisão, que precisa ser de outra pessoa e sobre o mesmo conteúdo |
+| `npm run content:publish -- <identificador> --database <banco>` | Publica o que está liberado e lista o que ficou de fora e por quê |
+| `npm run content:withdraw -- <identificador> --database <banco>` | Tira das consultas e preserva as respostas |
+
+Os nomes de quem importa e de quem revisa são informados pelo operador, e não autenticados. Questão com imagem fica de fora enquanto não houver armazenamento para as imagens das provas.
+
 ## 10. Worker de correção de redação e integração com a IA
 
 ### 10.1 Pipeline
@@ -1083,7 +1124,8 @@ Handlers de consulta (`application/queries`) leem **apenas** `read.*`, não impo
 
 - `GetEssay`: devolve `404` quando a linha não existe. Logo depois de um `202`, a projeção ainda pode não ter sido aplicada; o app sabe disso e trata o `404` transitório como “em processamento” (guia do Front-End).
 - `GetEssayList`: lista as redações do usuário em `read.essay_view`, paginada por `created_at` (`limit` de 1 a 100, padrão 20). O `result` só sai por `GetEssay`.
-- `GetPerformanceSummary`, `GetMockExamHistory` e `GetMockExamResult`: leitura direta das projeções, com os campos definidos com o produto.
+- `GetPerformanceSummary`, `GetMockExamHistory` e `GetMockExamResult`: leitura direta das projeções. Os campos de desempenho ainda dependem do produto.
+- Acervo (§1.7): leitura de `read.essay_theme_view`, `read.exam_paper_view` e `read.question_view`. A consulta das questões de um simulado não devolve o gabarito.
 
 ### 11.3 Consistência e atraso
 
@@ -1108,6 +1150,9 @@ Se o projetor atrasa, a consulta devolve um `asOf` antigo e a interface sinaliza
 | `GET /v1/essays/{essayId}`, `/v1/me/essays` | Consulta | Com `asOf` |
 | `GET /v1/me/entitlements`, `/v1/me/performance`, `/v1/me/mock-exams`, `/v1/mock-exams/{id}` | Consulta | Com `asOf` |
 | `GET /v1/me/consents` | Consulta | Lê do write store (§14) |
+| `GET /v1/essay-themes`, `/v1/essay-themes/{themeId}` | Consulta | Com `asOf` |
+| `GET /v1/exam-papers`, `/v1/exam-papers/{paperId}/questions` | Consulta | Sem gabarito |
+| `GET /v1/questions`, `/v1/topics` | Consulta | Com `asOf` |
 | `GET /v1/me/study-profile` | Consulta | `200` com campos nulos quando não há perfil |
 | `GET /v1/me/study-schedule` | Consulta | `200` com listas vazias quando não há cronograma |
 | `GET /v1/me/focus-summary` | Consulta | Totais de hoje, por método e no geral |
@@ -1352,7 +1397,7 @@ Os marcos `F#` e `D#` referem-se aos guias do Front-End e do DevOps.
 | Texto da tela de consentimento | Produto e jurídico | Trocar a versão provisória (§7.6) |
 | Aprovação da especificação da foto e do armazenamento | Produto | Ligar o envio real (§7.5) |
 | Limite de taxa da conta na OpenAI e tokens por imagem | Equipe do backend | B4 |
-| Campos de negócio dos comandos e regras de simulado | Produto | B3 a B5 |
+| Conteúdo do acervo, com o parecer sobre o Enem e as autorizações da Fuvest e da Comvest | Produto e jurídico | Questões, temas e simulados com dados reais |
 | Premium de teste (§14), textos dos avisos e envio a quem não escolheu a preferência de avisos (§21.5) | Produto | Merge da implementação, já pronta |
 | LGPD: base legal e retenção | Produto e jurídico | Dados pessoais em produção |
 | Janela da cota (mês corrido) e política de tolerância do relógio | Produto | B4 |
@@ -1370,7 +1415,7 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 | B2 | Feito | O login real em aparelho depende do app (F#) e dos identificadores de cliente do Google e da Apple. |
 | B3 | Feito | O projetor de desempenho está bloqueado (§21.3). |
 | B4 | Feito, exceto o armazenamento real e a chamada real à IA | Ver §21.6. |
-| B5 | Parcial | `CompleteMockExam`, evento, roteamento e projeção `mock_exam_view` existem; o Worker de simulados espera as regras de simulado. |
+| B5 | Feito, sem conteúdo publicado | `CompleteMockExam`, Worker e resultado prontos (§9.8). Falta carregar provas (§9.9). |
 | B6 | Parcial | Logs, métricas e papéis de banco feitos; Sentry, alertas e freio orçamentário pendentes. |
 | B7 | Não iniciado | Depende do D3 (VM). |
 
@@ -1402,7 +1447,7 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 - **Saídas inválidas da IA.** O limite (proposta: 2) conta as respostas da IA registradas em `ai_usage` para a redação, em cada passo, e não todas as tentativas. Tempos limite e erros `5xx` não consomem esse limite.
 - **Erros de configuração da OpenAI** (`401`, `403`, `404`: chave, permissão ou modelo) são tratados como transitórios. Eles não marcam a redação como recusada pelo conteúdo; se persistirem até a última tentativa, a redação termina como `PROCESSING_FAILED`, com a cota devolvida.
 
-- **Payload de `RecordRoutineProgress`.** Passou de objeto livre a sessão de foco (`method`, `startedAt`, `focusSeconds`, `breakSeconds`, `completed`). Nenhum cliente da `development` usava o comando.
+- **Payload de `RecordRoutineProgress`.** Passou de objeto livre a sessão de foco (`method`, `startedAt`, `focusSeconds`, `breakSeconds`, `completed`). `breakSeconds` é o tempo com o cronômetro pausado durante o foco, sem o descanso entre ciclos. Nenhum cliente da `development` usava o comando.
 - **Atualização parcial do perfil.** O `UPDATE` só toca os campos enviados, numa única instrução, então duas atualizações simultâneas não se anulam. `null` é recusado: ausente é "não mudou".
 - **Limites técnicos do cronograma.** No máximo 100 blocos e 120 caracteres por título. Não são regra de produto. O `bodyLimit` de 64 KiB pode recusar antes um cronograma perto desses máximos.
 - **Configurações do Pomodoro** ficam no perfil, com os intervalos da tela de configuração.
@@ -1413,8 +1458,7 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 | --- | --- |
 | Projetor de `performance_summary` e conteúdo de `GetPerformanceSummary` (hoje `404` até existir projeção) | Campos de desempenho definidos com o produto |
 | Envio de lembretes do cronograma, XP, sequência e conquistas | Regras não definidas pelo produto |
-| Campos de negócio de `AnswerQuestion` e `CompleteMockExam` (hoje objeto JSON livre, guardado em `jsonb`) | Produto |
-| Worker `mock-exam-processing` e evento `MockExamProcessed` | Regras de simulado |
+| Questões com imagem | Armazenamento das imagens das provas |
 | Chamada real à IA e correção em produção | Comparação com corretores (§10.4) e chave da OpenAI |
 | Envio real das fotos | Aprovação do armazenamento (§7.5) |
 | Correção da Fuvest e de outros vestibulares | Rubrica não aprovada |
@@ -1473,7 +1517,7 @@ Validação em `backend/`, com Node 24.24, PostgreSQL 18.7 e Redis 8.2.13 descar
 - `npm run typecheck`, `npm run lint` e `npm test`: 119 testes passando, nenhum pulado.
 - A migração foi aplicada, desfeita com o SQL acima e aplicada de novo.
 - A API, o relay e o Worker foram iniciados e atenderam o registro do aparelho, o envio de redação e a lista. Uma falha forçada do banco não levou o token nem o texto para o log.
-- **Não verificado:** envio real pelo Expo. O adaptador foi testado contra um servidor local falso, porque faltam credenciais e build de desenvolvimento. `MockExamProcessed` também não tem produtor até as regras de simulado existirem.
+- **Não verificado:** envio real pelo Expo. O adaptador foi testado contra um servidor local falso, porque faltam credenciais e build de desenvolvimento.
 
 Com a frente de perfil, cronograma e foco (migração `0003_study_profile_schedule_focus`) sobre esta, no mesmo ambiente: 161 testes passando, nenhum pulado.
 
@@ -1510,3 +1554,11 @@ Validação em `backend/`, com PostgreSQL 18 e Redis 8.2 descartáveis:
 - A API e o Worker subiram como processos. O pedido de envio de página respondeu, em sequência, `PREMIUM_REQUIRED`, `CONSENT_REQUIRED` e, depois do aceite, `503` por falta do armazenamento.
 
 Sem verificação: precisão da transcrição e das notas com o modelo real, tokens por imagem, envio real ao armazenamento. Os testes usam IA e armazenamento falsos; que a IA mantém os erros do aluno e ignora pedidos escritos na folha só se confirma com chamadas reais.
+
+### 21.7 Acervo de provas e simulados (27/12/2026)
+
+Aprovados pelo responsável pelo produto em 27/12/2026: temas e questões de provas anteriores, conforme o vestibular escolhido. Implementados as consultas do acervo, a carga por operador (§9.9), as respostas de treino e a correção de simulados (§9.8). Não há migração além da `0004`.
+
+O banco começa sem conteúdo: as consultas do acervo devolvem listas vazias até a primeira publicação.
+
+Validação em `backend/`, com PostgreSQL e Redis descartáveis: `typecheck` e `lint` sem erros; 268 testes passando, nenhum pulado. O conteúdo dos testes é fictício. Sem verificação: carga de uma prova real.
