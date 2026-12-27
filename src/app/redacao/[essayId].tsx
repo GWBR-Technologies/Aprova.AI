@@ -25,6 +25,7 @@ export default function EssayStatusRoute() {
       essayId={essayId}
       onReview={(commandId) => router.replace(`/redacao/foto?retry=${commandId}`)}
       onRetake={(themeId) => router.replace(themeId ? `/redacao/foto?themeId=${themeId}` : '/redacao/nova')}
+      onNewEssay={() => router.replace('/redacao/nova')}
       onClose={() => (router.canGoBack() ? router.back() : router.replace('/redacao'))}
     />
   );

@@ -4,7 +4,6 @@ import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { Spacing } from '@/constants/theme';
-import { useUpdatedAgo } from '@/hooks/relative-time';
 
 import type { EssayScreenState } from '../queries/essay.mapper';
 import { failureCopy, stateMessage } from './essay-messages';
@@ -22,8 +21,6 @@ export type EssayStatusCardProps = {
 const ACTION_LABEL = { review: 'Revisar e reenviar', consent: 'Autorizar e reenviar', retake: 'Fotografar de novo' };
 
 export function EssayStatusCard({ state, quota, onReview, onRetake, onDiscard }: EssayStatusCardProps) {
-  const updatedAgo = useUpdatedAgo(state.kind === 'completed' ? state.asOf : undefined);
-
   if (state.kind === 'failed') {
     const copy = failureCopy(state.reason, quota?.limit ?? null, quota?.resetsAt ?? null);
     return (
@@ -53,13 +50,10 @@ export function EssayStatusCard({ state, quota, onReview, onRetake, onDiscard }:
     case 'received':
       return <Banner tone="success" announce message={message} />;
     case 'completed':
+      // Com resultado, a tela de resultado ocupa o lugar deste cartão.
       return (
         <Banner tone="success" announce message={message}>
-          {/* O formato do resultado depende da rubrica de correção, ainda em aberto. */}
-          <AppText tone="muted">
-            Sua correção está pronta, mas esta versão do app ainda não exibe o resultado.
-          </AppText>
-          {updatedAgo ? <AppText variant="caption" tone="muted">{updatedAgo}</AppText> : null}
+          <AppText tone="muted">O resultado não está disponível no momento. Tente de novo mais tarde.</AppText>
         </Banner>
       );
     case 'loading':

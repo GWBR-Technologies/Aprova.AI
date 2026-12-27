@@ -659,7 +659,7 @@ Antes de criar qualquer tela, leia o percurso afetado, os componentes reutilizá
 | Envio | `submitEssay` grava no outbox, que envia as páginas e depois o comando. Estados do §6.5. A confirmação “Redação recebida com sucesso!” aparece só após o `202`. |
 | Rejeição | As fotos são preservadas. `ESSAY_QUOTA_EXCEEDED` mostra quando renova; `CONSENT_REQUIRED` leva ao aceite; `503` deixa o envio na fila. |
 | Acompanhamento | Lista das redações do usuário com o estado de cada uma (§6.5) e a data. |
-| Resultado | Renderiza o `result` da consulta (`EssayResult`), com a transcrição. Ainda não implementado. |
+| Resultado | Renderiza o `result` da consulta (`EssayResult`): nota total, quando a rubrica a define, os critérios (forte a partir de 80% do máximo, 160 de 200 no Enem), ponto forte e a melhorar, comentários com o trecho citado, a transcrição, o motivo da nota zero e os dois avisos (nota estimada por IA; a IA pode errar ao ler a letra). |
 
 Casos de teste obrigatórios: FREE vê o gate e não vê temas; Premium com 0, 3 e 4 usos; sem aceite não há câmera; falha offline seguida de envio ao voltar a rede; duas rejeições seguidas; troca de conta com envio pendente.
 
@@ -845,7 +845,7 @@ Atualizado em 27/12/2026. Verificação: `npm run lint`, `npm run typecheck` e `
 | F2 | Código feito, sem verificação | Sessão, refresh rotativo, login Google e Apple. A API de autenticação (B2) está pronta; falta o cliente OAuth do Google para iOS, para configurar o plugin `@react-native-google-signin` com o `iosUrlScheme` e conferir o login em aparelho |
 | F3 | Feito | Outbox em SQLite com testes sobre SQL real (`node:sqlite`). Comandos: `SubmitEssay` (com o envio das páginas), `RecordConsent`, `UpdateStudyProfile`, `SaveStudySchedule`, `RecordRoutineProgress` e `RegisterPushToken` |
 | F4 | Feito para redação e rotina | `GetEssay`, `GetEssayList` (paginada), `GetEssayThemeList`, `GetEssayTheme`, `GetConsents`, `GetEntitlements`, `GetStudyProfile`, `GetStudySchedule` e `GetFocusSummary`; intervalo crescente e parada aos 5 minutos na redação. Telas de estatística dependem do F7 |
-| F5 | Feito para o envio por foto; sem conferência em aparelho | Gate Premium, cota do servidor, escolha do tema, proposta, aceite do uso de IA, envio das páginas pelo outbox, estados do §6.5, rejeições e reenvio. O resultado da correção ainda não é exibido |
+| F5 | Feito para o envio por foto; sem conferência em aparelho | Gate Premium, cota do servidor, escolha do tema, proposta, aceite do uso de IA, envio das páginas pelo outbox, estados do §6.5, rejeições, reenvio e o resultado da correção (nota, competências, ponto forte e a melhorar, comentários, transcrição e motivo da nota zero) |
 | F6 | Código feito, sem verificação | Recebimento, validação do corpo, invalidação e abertura da tela por `aprovaai://`; o pedido de permissão aparece depois de um envio, o token vai pelo outbox e sai no logout. Sem o `projectId` do EAS o app não pede permissão nem registra |
 | F7 | Bloqueado | Faltam contratos do produto (abaixo) |
 | F8 | Não iniciado | Sem Sentry (P9 não aprovada), sem auditoria com TalkBack e VoiceOver, sem build de loja |
@@ -886,7 +886,6 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | Imagens da proposta | Back-End | Não há rota para baixar o arquivo: o app mostra a descrição publicada e o endereço da prova |
 | `expo-file-system` | Aprovação | Sem ela as fotos ficam no cache e não são apagadas pelo app |
 | Aprovação de P1 e P9 | Produto | Sem Sentry |
-| Tela do resultado da correção (`EssayResult` e transcrição) | Front-End | A redação concluída ainda avisa que o resultado não é exibido |
 | Campos de `AnswerQuestion` e `CompleteMockExam`; formato de `GetPerformanceSummary`, `GetMockExamHistory` e `GetMockExamResult`; limites de texto; regras de lembrete, XP e conquistas | Produto | As telas de questões, simulados, desempenho e conquistas existem só em desenvolvimento |
 | Logo final | Design | O monograma usa a cursiva do sistema |
 | Fonte do Premium e oferta; política de privacidade e LGPD | Produto e jurídico | `PremiumGate` só informa que o recurso é Premium |

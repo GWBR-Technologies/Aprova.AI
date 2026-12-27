@@ -99,10 +99,9 @@ describe('EssayStatusCard', () => {
     expect(screen.queryByText(/HTTP_|NETWORK|UNKNOWN/)).not.toBeOnTheScreen();
   });
 
-  it('concluída avisa que o resultado ainda não é exibido, sem inventar nota', async () => {
-    await renderCard({ kind: 'completed', result: { qualquer: 'coisa' } as unknown as Record<string, unknown>, asOf: '2026-10-31T12:00:00Z' });
+  it('concluída sem resultado diz que ele não está disponível, sem inventar nota', async () => {
+    await renderCard({ kind: 'completed', result: null, transcript: null, themeId: null });
     expect(screen.getByText('Correção concluída.')).toBeOnTheScreen();
-    expect(screen.getByText(/ainda não exibe o resultado/)).toBeOnTheScreen();
-    expect(screen.queryByText(/qualquer/)).not.toBeOnTheScreen();
+    expect(screen.getByText(/O resultado não está disponível/)).toBeOnTheScreen();
   });
 });

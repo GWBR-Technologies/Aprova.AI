@@ -51,7 +51,7 @@ export type EssayScreenState =
   | { kind: 'sending' }
   | { kind: 'received' }
   | { kind: 'processing'; stalled: boolean }
-  | { kind: 'completed'; result: Record<string, unknown> | null; asOf: string }
+  | { kind: 'completed'; result: EssayView['result']; transcript: string | null; themeId: string | null }
   | { kind: 'failed'; reason: EssayFailureReason; themeId: string | null };
 
 const KNOWN_CODES: readonly ErrorCode[] = [
@@ -85,7 +85,9 @@ export type EssayStateInput = {
 };
 
 export function deriveEssayScreenState({ outbox, view, pollingStopped }: EssayStateInput): EssayScreenState {
-  if (view?.status === 'completed') return { kind: 'completed', result: view.result, asOf: view.asOf };
+  if (view?.status === 'completed') {
+    return { kind: 'completed', result: view.result, transcript: view.transcript, themeId: view.themeId };
+  }
   if (view?.status === 'failed') {
     const reason = PHOTO_FAILURES.find((code) => code === view.failure?.code) ?? 'CORRECTION_FAILED';
     return { kind: 'failed', reason, themeId: view.themeId };

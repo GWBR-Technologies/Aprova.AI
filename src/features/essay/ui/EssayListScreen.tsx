@@ -136,7 +136,11 @@ function SentEssayItem({ essay, onOpen }: { essay: SentEssay; onOpen: (essayId: 
   const label =
     essay.status === 'failed'
       ? failureCopy('CORRECTION_FAILED', null, null).message
-      : stateMessage(essay.status === 'completed' ? { kind: 'completed', result: null, asOf: '' } : { kind: 'processing', stalled: false });
+      : stateMessage(
+          essay.status === 'completed'
+            ? { kind: 'completed', result: null, transcript: null, themeId: null }
+            : { kind: 'processing', stalled: false },
+        );
   return <EssayCard essayId={essay.essayId} createdAt={Date.parse(essay.createdAt)} label={label} onOpen={onOpen} />;
 }
 

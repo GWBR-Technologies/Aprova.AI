@@ -99,11 +99,12 @@ describe('deriveEssayScreenState', () => {
     ).toEqual({ kind: 'processing', stalled: true });
   });
 
-  it('concluída devolve o resultado e o asOf', () => {
+  it('concluída devolve o resultado, a transcrição e o tema', () => {
     expect(deriveEssayScreenState({ outbox: null, view: view('completed'), pollingStopped: false })).toEqual({
       kind: 'completed',
       result,
-      asOf,
+      transcript: 'texto lido',
+      themeId: 't1',
     });
   });
 
