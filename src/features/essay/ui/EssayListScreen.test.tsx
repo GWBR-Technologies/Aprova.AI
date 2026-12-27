@@ -19,7 +19,7 @@ jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: '
 jest.mock('@/core/api/http', () => ({ apiGet: (path: string) => mockApiGet(path) }));
 jest.mock('@/core/outbox/instance', () => ({ listOutbox: (userId: string) => mockListOutbox(userId) }));
 jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
-jest.mock('../queries/use-essay.query', () => ({ useEssayScreenState: () => ({ kind: 'queued-locally' }) }));
+jest.mock('../queries/use-essay.query', () => ({ useEssayScreenState: () => ({ kind: 'queued-locally', reason: 'offline' }) }));
 
 const props = { onNewEssay: jest.fn(), onOpenEssay: jest.fn(), onOpenResultPreview: jest.fn() };
 
