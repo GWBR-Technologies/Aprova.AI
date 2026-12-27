@@ -1157,6 +1157,22 @@ Esses identificadores são públicos.
 4. No seu computador, `ssh-keygen -t ed25519`. A chave privada nunca sai dele.
 5. Criar a instância `VM.Standard.A1.Flex` com Ubuntu 24.04 para Arm, informando a chave **pública**. Anote o IP público.
 
+**Imagens das provas (só quando a equipe avisar que o backend passou a usá-las).** As imagens das questões ficam num bucket próprio, separado do das fotos dos alunos, porque a regra é outra: são permanentes, sem dado pessoal e gravadas só por quem carrega o acervo. O app não lê o bucket: ele pede a imagem à API.
+
+1. Em *Storage → Buckets*, criar `aprovaai-provas`, camada *Standard*, **privado** e sem regra de ciclo de vida. Anote o *namespace* e a região.
+2. Criar dois usuários só para isso, cada um no seu grupo: um para o servidor (só leitura) e outro para quem publica o acervo (grava, não apaga). Políticas:
+
+   ```text
+   Allow group aprovaai-app to read buckets in tenancy where target.bucket.name='aprovaai-provas'
+   Allow group aprovaai-app to read objects in tenancy where target.bucket.name='aprovaai-provas'
+   Allow group aprovaai-acervo to read buckets in tenancy where target.bucket.name='aprovaai-provas'
+   Allow group aprovaai-acervo to manage objects in tenancy where all {target.bucket.name='aprovaai-provas', any {request.permission='OBJECT_INSPECT', request.permission='OBJECT_READ', request.permission='OBJECT_CREATE', request.permission='OBJECT_OVERWRITE'}}
+   ```
+
+3. Em cada usuário, gerar uma *Customer Secret Key* (**segredo**; são no máximo duas por usuário) e copiá-la na hora para o cofre. A do servidor vai para os `.env` da VM; a de quem publica fica só no arquivo usado pelos comandos do acervo.
+
+O espaço e as requisições entram nos mesmos limites gratuitos acima; os rascunhos do Enem de 2022 a 2026 têm cerca de 65 MB de imagens. Nada é publicado antes da confirmação dos direitos de uso. Estas permissões ainda não foram testadas numa conta real.
+
 **Não faça upgrade para Pay As You Go sem decidir:** o que passar do gratuito é cobrado. A Oracle pode recolher VM ociosa (7 dias com CPU, rede e memória abaixo de 20%) e suspender conta parada por 30 dias ou mais. Sem usuários, o risco é real: com a pilha parada, os contêineres somaram menos de 500 MB num teste local. A proteção é o backup externo e o runbook R6.
 
 ### 22.6 Hostinger (passo 5)
@@ -1220,8 +1236,9 @@ Por fim: rodar o `bootstrap-host.sh` de novo, promover a primeira imagem (*Actio
 | `EXPO_TOKEN` | Ambiente `mobile` do GitHub |
 | Conta de serviço do FCM, chave do APNs, credenciais de loja | EAS |
 | Chave privada de SSH | Só no computador de quem a gerou |
+| *Customer Secret Keys* do armazenamento de arquivos | `.env` na VM; a de quem publica o acervo, só no arquivo dos comandos do acervo |
 
-**Pode enviar à equipe:** `bundleIdentifier`/`package`, identificadores de cliente do Google, `projectId` do EAS, domínio e IP da API, região da Oracle e o nome do destino de backup.
+**Pode enviar à equipe:** `bundleIdentifier`/`package`, identificadores de cliente do Google, `projectId` do EAS, domínio e IP da API, região e *namespace* da Oracle, nomes dos buckets e o nome do destino de backup.
 
 ### 22.12 Decisões que ainda são suas
 
