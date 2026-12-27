@@ -57,6 +57,13 @@ export function failureCopy(reason: EssayFailureReason, quotaLimit: number | nul
       return { message: 'Não conseguimos ler a folha. Fotografe de novo, com boa luz.', action: 'retake' };
     case 'NO_ESSAY_TEXT':
       return { message: 'Não encontramos texto na foto. Fotografe a folha da sua redação.', action: 'retake' };
+    // Não é problema da foto; a tela da foto pede o aceite antes de fotografar.
+    case 'CONSENT_REVOKED':
+      return {
+        message:
+          'A correção parou porque a autorização da IA foi retirada, sem gastar sua cota. Para enviar de novo, autorize e fotografe a redação outra vez.',
+        action: 'retake',
+      };
     case 'CORRECTION_FAILED':
       return { message: 'Não conseguimos corrigir sua redação. Você pode enviar de novo.', action: 'retake' };
   }

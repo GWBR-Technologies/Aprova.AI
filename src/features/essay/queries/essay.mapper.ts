@@ -30,13 +30,13 @@ export function toEssayAccess(view: EntitlementsView): EssayAccess {
 
 /** Motivos que o próprio app dá quando desiste de enviar (ver `core/outbox/essay-submission`). */
 const LOCAL_CODES = ['PHOTO_MISSING', 'ESSAY_DAILY_LIMIT', 'ESSAY_FAILED_LIMIT'] as const;
-/** Falhas da correção em que só outra foto resolve. */
-const PHOTO_FAILURES = ['IMAGE_UNREADABLE', 'NO_ESSAY_TEXT'] as const;
+/** Falhas da correção que têm explicação própria; as demais viram `CORRECTION_FAILED`. */
+const EXPLAINED_FAILURES = ['IMAGE_UNREADABLE', 'NO_ESSAY_TEXT', 'CONSENT_REVOKED'] as const;
 
 export type EssayFailureReason =
   | ErrorCode
   | (typeof LOCAL_CODES)[number]
-  | (typeof PHOTO_FAILURES)[number]
+  | (typeof EXPLAINED_FAILURES)[number]
   | 'CORRECTION_FAILED'
   | 'UNKNOWN';
 
@@ -89,7 +89,7 @@ export function deriveEssayScreenState({ outbox, view, pollingStopped }: EssaySt
     return { kind: 'completed', result: view.result, transcript: view.transcript, themeId: view.themeId };
   }
   if (view?.status === 'failed') {
-    const reason = PHOTO_FAILURES.find((code) => code === view.failure?.code) ?? 'CORRECTION_FAILED';
+    const reason = EXPLAINED_FAILURES.find((code) => code === view.failure?.code) ?? 'CORRECTION_FAILED';
     return { kind: 'failed', reason, themeId: view.themeId };
   }
   if (view?.status === 'processing') return { kind: 'processing', stalled: pollingStopped };

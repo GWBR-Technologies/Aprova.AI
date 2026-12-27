@@ -75,7 +75,7 @@ describe('AiConsentScreen', () => {
     await open();
 
     expect(screen.getByText('Autorizado em 20/12')).toBeOnTheScreen();
-    expect(screen.getByText('Se você revogar, novas redações ficam bloqueadas até um novo aceite.')).toBeOnTheScreen();
+    expect(screen.getByText(/novas redações ficam bloqueadas até um novo aceite, e as que aguardam correção são interrompidas/)).toBeOnTheScreen();
     expect(screen.queryByText(/apag|exclu/i)).not.toBeOnTheScreen();
   });
 

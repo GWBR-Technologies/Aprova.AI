@@ -111,6 +111,7 @@ describe('deriveEssayScreenState', () => {
   it.each([
     ['PROCESSING_FAILED', 'CORRECTION_FAILED'],
     ['AI_REJECTED', 'CORRECTION_FAILED'],
+    ['CONSENT_REVOKED', 'CONSENT_REVOKED'],
     ['IMAGE_UNREADABLE', 'IMAGE_UNREADABLE'],
     ['NO_ESSAY_TEXT', 'NO_ESSAY_TEXT'],
   ] as const)('falha da correção %s no servidor, com o tema para fotografar de novo', (code, reason) => {

@@ -23,6 +23,7 @@ describe('failureCopy', () => {
     ['PHOTO_MISSING', 'retake'],
     ['IMAGE_UNREADABLE', 'retake'],
     ['NO_ESSAY_TEXT', 'retake'],
+    ['CONSENT_REVOKED', 'retake'],
     ['CORRECTION_FAILED', 'retake'],
     ['UNAUTHENTICATED', null],
     ['RATE_LIMITED', null],
