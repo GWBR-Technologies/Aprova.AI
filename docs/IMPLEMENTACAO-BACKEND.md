@@ -1149,6 +1149,8 @@ O adaptador lê `write.entitlements` (`plan = 'PREMIUM'` e `valid_until` nulo ou
 
 **Premium de teste.** Para testar a redação antes de essa fonte existir, um operador com acesso ao banco usa o comando abaixo (`src/bootstrap/test-premium.ts`). A validade é obrigatória, e o comando recusa rodar se `NODE_ENV` não for `development` ou `test`, inclusive quando a variável está ausente.
 
+**Limite dessa proteção:** o comando confere só o `NODE_ENV` de quem o executa, não o banco de destino. Com `NODE_ENV=development` e a `DATABASE_URL` de produção, ele concederia Premium em produção. Confira a `DATABASE_URL` antes de rodar e nunca use nela a credencial de produção.
+
 ```bash
 NODE_ENV=development DATABASE_URL=... npm run premium:test -- grant <userId> 2027-01-31T00:00:00Z
 NODE_ENV=development DATABASE_URL=... npm run premium:test -- revoke <userId>
