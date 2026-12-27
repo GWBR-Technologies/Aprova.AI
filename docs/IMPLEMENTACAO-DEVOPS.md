@@ -77,7 +77,7 @@ Duas observações que importam para todos. Primeiro, as regras do projeto citam
 | D6 | A IA só é chamada por Workers, atrás de `AiPort`. |
 | D7 | Repositório único: app Expo na raiz, `backend/` e `contracts/`, sem workspaces nesta fase. |
 | D8 | O lado de leitura é eventualmente consistente; a interface mostra estados explícitos. |
-| D9 | Correção de redação por IA é exclusiva do plano `PREMIUM`, com 4 correções por mês (§1.6). |
+| D9 | Correção de redação por IA é exclusiva do plano `PREMIUM`, com 5 correções por mês (§1.6). |
 | D10 | Todo recurso precisa de opção gratuita; custo só com aprovação explícita, exceto a IA (§1.8). |
 | D11 | Hospedagem inicial na Oracle Cloud Always Free com Docker Compose; migração planejada para o Render (pago). |
 | D12 | Lançamento em Android e iOS; as contas de desenvolvedor da Apple e do Google já existem e as licenças ficam fora do orçamento. |
@@ -106,7 +106,7 @@ A coluna de custo vale enquanto o uso ficar dentro dos limites gratuitos do §1.
 
 Esta é uma regra de produto que atravessa as três equipes.
 
-**Regra.** Apenas usuários com plano `PREMIUM` ativo podem enviar redação para correção por IA, e cada um tem direito a 4 correções por mês. A regra é aplicada pelo servidor no comando `SubmitEssay`; o app apenas reflete o resultado.
+**Regra.** Apenas usuários com plano `PREMIUM` ativo podem enviar redação para correção por IA, e cada um tem direito a 5 correções por mês (decisão de 27/12/2026). A regra é aplicada pelo servidor no comando `SubmitEssay`; o app apenas reflete o resultado. Na mesma data ficou decidido que a redação é enviada **somente por foto**; o contrato desse envio ainda será definido, e o que este guia diz sobre o texto da redação vale até lá.
 
 **Premissas a confirmar com o produto** (nenhuma foi definida na conversa de arquitetura):
 
@@ -115,7 +115,7 @@ Esta é uma regra de produto que atravessa as três equipes.
 - Uma correção já aceita é concluída mesmo que o usuário perca o Premium durante o processamento; novos envios passam a ser rejeitados.
 - A cota consumida pertence ao mês em que a redação foi aceita, mesmo que o Worker termine no mês seguinte.
 
-**Como a cota é consumida.** A reserva e a gravação da redação ocorrem na mesma transação do comando. O servidor mantém um contador por usuário e por mês e o incrementa com um `UPDATE` condicional que só tem efeito se o valor atual for menor que 4. Se nenhuma linha for afetada, a cota acabou. Isso é atômico mesmo com envios simultâneos em dois aparelhos.
+**Como a cota é consumida.** A reserva e a gravação da redação ocorrem na mesma transação do comando. O servidor mantém um contador por usuário e por mês e o incrementa com um `UPDATE` condicional que só tem efeito se o valor atual for menor que 5. Se nenhuma linha for afetada, a cota acabou. Isso é atômico mesmo com envios simultâneos em dois aparelhos.
 
 | Situação | Resultado | Cota |
 | --- | --- | --- |
@@ -129,7 +129,7 @@ Esta é uma regra de produto que atravessa as três equipes.
 
 **O que a interface precisa mostrar.** Para o usuário Premium, quantas correções restam no mês e quando renovam (`used`, `limit` e `resetsAt` vêm da consulta de direitos, §1.7). Para quem não é Premium, a oferta do Premium no ponto de envio da redação; o texto e o preço dependem do produto e não são inventados aqui. Em ambos os casos a informação vem do servidor, nunca de contagem local.
 
-**Testes exigidos para esta regra** (back-end, com apoio do front-end nas telas): usuário sem Premium; Premium com 0, 3 e 4 usos; duas submissões simultâneas com 3 usos (apenas uma passa); reenvio do mesmo `commandId`; falha permanente devolvendo a cota; virada de mês em `America/Sao_Paulo` (por exemplo 31/10 às 23h59 e 01/11 às 00h00 no horário de Brasília); e perda do Premium durante o processamento.
+**Testes exigidos para esta regra** (back-end, com apoio do front-end nas telas): usuário sem Premium; Premium com 0, 4 e 5 usos; duas submissões simultâneas com 4 usos (apenas uma passa); reenvio do mesmo `commandId`; falha permanente devolvendo a cota; virada de mês em `America/Sao_Paulo` (por exemplo 31/10 às 23h59 e 01/11 às 00h00 no horário de Brasília); e perda do Premium durante o processamento.
 
 **Em aberto (§1.8 e §14 do documento de arquitetura).** Como o usuário se torna Premium (assinatura, cobrança, preço, período de teste) ainda não foi decidido. A arquitetura isola isso atrás da `EntitlementPort`: o backend só pergunta “qual é o plano deste usuário agora?”. Enquanto a fonte real não existir, nenhuma equipe deve criar um mecanismo de concessão de Premium por conta própria.
 
@@ -231,15 +231,17 @@ Regra do projeto: toda decisão deve ter opção gratuita, exceto a IA. A tabela
 
 **Custo da IA (GPT 6.1 - Terra), único custo que cresce por usuário.** Preços por 1 milhão de tokens na página oficial de preços da OpenAI (modelo `gpt-6.1-terra`, camada padrão): entrada US$ 1,00; entrada em cache US$ 0,05; saída US$ 5,00; gravação em cache de 30 minutos US$ 1,25; de 12 horas US$ 2,50. A mesma página mostra uma segunda linha para o modelo com metade desses valores, que parece ser a camada flex ou batch (o rótulo não está explícito, por isso não é usada nas contas).
 
-As quantidades de tokens abaixo são **estimativas de arquitetura, não medições**: cerca de 3.500 tokens de entrada por correção (texto da redação mais prompt e critérios, dos quais cerca de 1.500 formam um prefixo estável) e 1.000 de saída. A tabela de custo por 1.000 assinantes Premium assume o teto de uso (todos usam as 4 correções do mês, ou seja, 4.000 correções):
+As quantidades de tokens abaixo são **estimativas de arquitetura, não medições**: cerca de 3.500 tokens de entrada por correção (texto da redação mais prompt e critérios, dos quais cerca de 1.500 formam um prefixo estável) e 1.000 de saída. A tabela de custo por 1.000 assinantes Premium assume o teto de uso (todos usam as 5 correções do mês, ou seja, 5.000 correções):
 
 | Cenário | Custo por correção | Custo por mês a cada 1.000 assinantes Premium |
 | --- | --- | --- |
-| Sem cache (3.500 de entrada e 1.000 de saída) | US$ 0,0085 | **US$ 34,00** |
-| Prefixo de 1.500 tokens servido do cache em todas as chamadas | US$ 0,0071 | US$ 28,30 |
-| Saída de 2.000 tokens, sem cache | US$ 0,0135 | US$ 54,00 |
+| Sem cache (3.500 de entrada e 1.000 de saída) | US$ 0,0085 | **US$ 42,50** |
+| Prefixo de 1.500 tokens servido do cache em todas as chamadas | US$ 0,0071 | US$ 35,50 |
+| Saída de 2.000 tokens, sem cache | US$ 0,0135 | US$ 67,50 |
 
-O custo por assinante fica em no máximo US$ 0,034 por mês no cenário base. Para estimar o custo por mil usuários totais, multiplique pela fração de assinantes: com 10% de Premium, US$ 3,40 a cada 1.000 usuários; com 25%, US$ 8,50. O cache só compensa se o prefixo for reaproveitado: escrever custa 25% a mais que a entrada comum e cada leitura economiza cerca de 95%, então basta uma leitura a cada quatro escritas para valer a pena. Todos os números serão substituídos pelo consumo real registrado pelo Worker (tabela `ai_usage`, guia do Back-End) logo nas primeiras semanas.
+O custo por assinante fica em no máximo US$ 0,0425 por mês no cenário base. Para estimar o custo por mil usuários totais, multiplique pela fração de assinantes: com 10% de Premium, US$ 4,25 a cada 1.000 usuários; com 25%, US$ 10,63. O cache só compensa se o prefixo for reaproveitado: escrever custa 25% a mais que a entrada comum e cada leitura economiza cerca de 95%, então basta uma leitura a cada quatro escritas para valer a pena. Todos os números serão substituídos pelo consumo real registrado pelo Worker (tabela `ai_usage`, guia do Back-End) logo nas primeiras semanas.
+
+**Com o envio por foto, esta estimativa precisa ser refeita.** Ela supõe a redação em texto; uma foto entra como imagem, cujo consumo de tokens depende do modelo e da resolução e não foi medido.
 
 **Custos que dependem do Premium e ainda não foram decididos.** Se o Premium for vendido pelas lojas, as comissões consultadas hoje são: Apple 15% no Small Business Program (receita de até US$ 1 milhão no ano anterior); Google Play 15% sobre assinaturas nos mercados que não estão entre os de estrutura nova (a página lista Austrália, Espaço Econômico Europeu, Japão, Reino Unido e EUA com 10% mais 5% de cobrança). Se for usado o RevenueCat para gerir assinaturas, a página informa que não há cobrança até US$ 2.500 de receita mensal rastreada e 1% acima disso (a página não esclarece se o 1% incide só sobre o excedente). Se o Premium precisa ou não usar a cobrança das lojas depende das diretrizes de cada loja e deve ser confirmado antes de implementar. Nada disso está aprovado: o item segue em aberto (§14 do documento de arquitetura).
 
@@ -259,7 +261,7 @@ O custo por assinante fica em no máximo US$ 0,034 por mês no cenário base. Pa
 | `asOf` | Instante da última projeção aplicada; indica o possível atraso do dado. |
 | Dead-letter | Fila de mensagens que esgotaram as tentativas ou falharam de forma permanente. |
 | AOF | Persistência do Redis por log de comandos, exigida pelo BullMQ em produção. |
-| Premium | Plano com direito à correção de redação por IA (4 por mês). |
+| Premium | Plano com direito à correção de redação por IA (5 por mês). |
 | MAU | Usuários ativos por mês (base de cobrança do EAS Update). |
 
 ### 1.10 Fontes consultadas em 30/10/2026
@@ -339,7 +341,7 @@ Conforme a página oficial consultada em 30/10/2026: Ampere A1 com **2 OCPUs e 1
 | Sistema operacional | 512 MB | |
 | **Total previsto** | **≈ 7,2 GB de 12 GB** | Margem para picos |
 
-Crescimento de dados (estimativa): 1.000 assinantes Premium usando as 4 correções geram 4.000 redações por mês; com texto e resultado na ordem de 5 a 15 KB cada, são cerca de 20 a 60 MB por mês. O disco não é o gargalo; o que importa é o backup e a retenção. Todos esses valores são premissas e serão medidos.
+Crescimento de dados (estimativa): 1.000 assinantes Premium usando as 5 correções geram 5.000 redações por mês; com texto e resultado na ordem de 5 a 15 KB cada, são cerca de 25 a 75 MB por mês no banco (as fotos ficam fora dele). O disco não é o gargalo; o que importa é o backup e a retenção. Todos esses valores são premissas e serão medidos.
 
 ## 4. Provisionamento na Oracle Cloud
 
@@ -951,10 +953,10 @@ Total confirmado: **US$ 23 por mês** (≈ US$ 0,023 por usuário/mês a cada 1.
 | Grafana Cloud | US$ 0 | 10 mil séries e 50 GB de logs; Pro a partir de US$ 19 |
 | HTTPS, DNS e domínio | US$ 0 | Domínio existente; Let's Encrypt † |
 | Contas Apple e Google Play | Fora do escopo | Já existem (D12) |
-| **IA (GPT 6.1 - Terra)** | **US$ 34 por mês a cada 1.000 assinantes Premium** (teto, cenário base, §1.8) | Único custo que cresce por usuário; US$ 28,30 com prefixo em cache e US$ 54 com saída de 2.000 tokens |
+| **IA (GPT 6.1 - Terra)** | **US$ 42,50 por mês a cada 1.000 assinantes Premium** (teto, cenário base, §1.8) | Único custo que cresce por usuário; US$ 35,50 com prefixo em cache e US$ 67,50 com saída de 2.000 tokens. Refazer com o envio por foto |
 | Render (se migrar) | US$ 23 a cerca de US$ 37 por mês | §16.2 |
 
-O custo de infraestrutura é praticamente **fixo** nesta escala: o que cresce com usuários é a IA, que depende da fração de assinantes Premium (com 10% de Premium, ≈ US$ 3,40 por mês a cada 1.000 usuários). Pontos de atenção que podem gerar cobrança e exigem aviso antes: passar de 1.000 usuários ativos com EAS Update, esgotar 15 builds, estourar 5 mil erros no Sentry, 10 mil séries ou 50 GB de logs no Grafana, e qualquer migração para o Render. A cobrança do Premium (comissões de loja e eventual RevenueCat) está em aberto e descrita no §1.8.
+O custo de infraestrutura é praticamente **fixo** nesta escala: o que cresce com usuários é a IA, que depende da fração de assinantes Premium (com 10% de Premium, ≈ US$ 4,25 por mês a cada 1.000 usuários). Pontos de atenção que podem gerar cobrança e exigem aviso antes: passar de 1.000 usuários ativos com EAS Update, esgotar 15 builds, estourar 5 mil erros no Sentry, 10 mil séries ou 50 GB de logs no Grafana, e qualquer migração para o Render. A cobrança do Premium (comissões de loja e eventual RevenueCat) está em aberto e descrita no §1.8.
 
 ## 18. Runbooks
 
@@ -1185,7 +1187,7 @@ for f in postgres_password redis_password postgres_monitor_password; do openssl 
 
 Depois, edite cada `.env`:
 
-- `common.env`: senha do Redis em `REDIS_URL`; `JWT_SECRET` com `openssl rand -base64 48`; os identificadores do passo 3; `ESSAY_MAX_CHARS` (**decisão sua**: o limite de caracteres da redação, sem o qual a API não sobe).
+- `common.env`: senha do Redis em `REDIS_URL`; `JWT_SECRET` com `openssl rand -base64 48`; os identificadores do passo 3; `ESSAY_MAX_CHARS`, um limite técnico que o Back-End propõe (a API não sobe sem um número); a cota de 5 correções já vem no modelo (`ESSAY_MONTHLY_LIMIT`).
 - `migrate.env`: a senha do PostgreSQL. `api.env`, `relay.env` e `worker.env`: uma senha nova em cada um (`openssl rand -hex 32`).
 - `worker.env`: a chave da IA (**segredo**, gerada no painel do provedor) e `AI_MODEL`. Defina `AI_MONTHLY_BUDGET_USD`: sem ele o alerta de custo nunca dispara.
 - `caddy.env`: `API_DOMAIN` e o e-mail do certificado. `alloy.env`: os dados do passo 6.
@@ -1223,8 +1225,8 @@ Por fim: rodar o `bootstrap-host.sh` de novo, promover a primeira imagem (*Actio
 
 ### 22.12 Decisões que ainda são suas
 
-- Limite de caracteres da redação (`ESSAY_MAX_CHARS`).
-- Premium com 4 correções por mês ou sem limite (`ESSAY_MONTHLY_LIMIT` hoje é 4) e orçamento mensal da IA.
+- Orçamento mensal da IA (`AI_MONTHLY_BUDGET_USD`).
+- Por quanto tempo guardar a foto da redação (LGPD; há alunos menores de idade).
 - Destino externo dos backups.
 - Sentry: aguarda aprovação; `SENTRY_DSN` pode ficar vazio.
 
