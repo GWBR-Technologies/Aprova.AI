@@ -44,8 +44,10 @@ export function useStopwatch() {
   return useClock();
 }
 
-export function useCountdown(totalSeconds: number, onFinish: () => void) {
+/** `onFinish` recebe o `restart` do próprio cronômetro, para encadear a fase seguinte. */
+export function useCountdown(totalSeconds: number, onFinish: (restart: () => void) => void) {
   const { elapsed, ...clock } = useClock();
+  const { running, restart } = clock;
   const remaining = Math.max(0, totalSeconds - elapsed);
   const finishRef = useRef(onFinish);
 
@@ -54,8 +56,8 @@ export function useCountdown(totalSeconds: number, onFinish: () => void) {
   }, [onFinish]);
 
   useEffect(() => {
-    if (clock.running && remaining === 0) finishRef.current();
-  }, [remaining, clock.running]);
+    if (running && remaining === 0) finishRef.current(restart);
+  }, [remaining, running, restart]);
 
   return { remaining, ...clock };
 }
