@@ -375,7 +375,7 @@ Todo o procedimento vira o script `infra/scripts/bootstrap-host.sh` (idempotente
 - **Hora.** Sincronização de relógio ativa (os tokens e a cota dependem de hora correta).
 - **Memória virtual.** 2 GB de swap como rede de segurança.
 - **Ajustes para o Redis.** `vm.overcommit_memory = 1` e página enorme transparente desabilitada, que são as duas recomendações que o próprio Redis emite no log de inicialização.
-- **Docker.** Instalado do repositório oficial; `daemon.json` com rotação de logs (`json-file`, `max-size` de 10 MB, `max-file` de 5) e `live-restore`.
+- **Docker.** Instalado do repositório oficial; `daemon.json` com rotação de logs (`json-file`, `max-size` de 10 MB, `max-file` de 5) e `live-restore`. Os serviços do Compose usam o driver `journald`, com o journal do host persistente e limitado a 500 MB: é dele que o Alloy lê os logs (§13.2), e `docker compose logs` continua funcionando.
 - **Diretórios.** `/opt/aprova` (com o clone do repositório em `/opt/aprova/repo`; o Compose roda de `infra/`), `/opt/aprova/secrets` (modo 700), `/opt/aprova/backups`.
 
 ## 6. Docker Compose de produção
@@ -389,7 +389,7 @@ infra/
 ├── Caddyfile
 ├── env/                     # modelos dos arquivos de /opt/aprova/secrets (*.env.example)
 ├── observability/           # config.alloy, alerts.yml e dashboard-operacao.json
-├── scripts/                 # bootstrap-host.sh, deploy.sh, backup.sh, restore-drill.sh, create-db-logins.sh, create-monitor-role.sh
+├── scripts/                 # bootstrap-host.sh, deploy.sh, backup.sh, restore-drill.sh, restore-roles.sql, create-db-logins.sh, create-monitor-role.sh
 ├── systemd/                 # aprova-deploy.{service,timer}, aprova-backup.{service,timer}
 └── README.md
 ```
@@ -616,7 +616,7 @@ api.<seu-domínio> {
 
 | Segredo | Onde fica | Quem usa |
 | --- | --- | --- |
-| Senhas do PostgreSQL e do Redis | `/opt/aprova/secrets/postgres_password` e `redis_password` (modo 600) | Compose (secrets) |
+| Senhas do PostgreSQL, do Redis e do papel de monitoramento | `/opt/aprova/secrets/postgres_password`, `redis_password` e `postgres_monitor_password` (modo 644, dentro do diretório modo 700: os contêineres leem com usuário não root) | Compose (secrets) |
 | `common.env` (`REDIS_URL`, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `SENTRY_DSN`, limites e demais variáveis não sensíveis) | `/opt/aprova/secrets/common.env` (modo 600) | Todos os serviços |
 | `api.env`, `worker.env`, `relay.env`, `migrate.env` (cada um com a sua `DATABASE_URL` de papel restrito; `OPENAI_API_KEY` só em `worker.env`) | `/opt/aprova/secrets/` (modo 600) | O serviço correspondente |
 | Chave privada de backup (`age`) | Fora da VM, com a equipe | Restauração |
@@ -855,7 +855,7 @@ Limites que exigem disciplina: **nunca use `userId`, `commandId` ou `essayId` co
 
 ### 13.2 Coleta
 
-Um contêiner do **Grafana Alloy** na VM raspa as métricas internas da API e dos Workers (porta `METRICS_PORT`, só na rede do Compose), lê os logs dos contêineres e os envia ao Grafana Cloud. Os exportadores de host, Redis e PostgreSQL entram no mesmo Compose, na rede interna. A configuração do agente é gerada pelo assistente de integração do próprio Grafana Cloud e versionada em `infra/` **sem tokens** (o token fica em `/opt/aprova/secrets`).
+Um contêiner do **Grafana Alloy** na VM raspa as métricas internas da API, do Worker e do relay (porta `METRICS_PORT`, só na rede do Compose), lê os logs dos contêineres no journal do host e os envia ao Grafana Cloud. Os exportadores de host, Redis e PostgreSQL entram no mesmo Compose, na rede interna. A configuração do agente é versionada em `infra/observability/config.alloy` **sem tokens** (o token fica em `/opt/aprova/secrets`).
 
 ### 13.3 Painéis mínimos
 
@@ -898,7 +898,7 @@ O Redis não é fonte de verdade. Perder o Redis significa perder jobs em fila, 
 
 ### 14.3 Simulado de restauração
 
-Todo mês, `infra/scripts/restore-drill.sh` restaura o último backup num contêiner descartável, verifica contagens mínimas e o resultado de uma consulta de sanidade e **registra a duração**. Backup sem restauração testada não conta.
+Todo mês, `infra/scripts/restore-drill.sh` restaura o último backup num contêiner descartável e sem rede, com os mesmos passos do runbook R3 (cria os papéis de grupo, restaura sem ignorar erro), confere esquemas, permissões e contagens, roda a consulta de sanidade se `DRILL_SANITY_SQL` for informada e **registra a duração**. Roda na máquina de quem tem a chave privada, só com Docker, `age` e este repositório: `./infra/scripts/restore-drill.sh --key <chave-age> --file <arquivo>.dump.age` (o registro fica em `drill.log`, ao lado do arquivo). Backup sem restauração testada não conta.
 
 ## 15. Ambientes: desenvolvimento local e staging
 
@@ -961,13 +961,40 @@ Cada runbook começa por confirmar o alerta e termina por registrar a causa e a 
 
 **R2. Rollback.** Rodar a promoção com o `<sha>` anterior; em emergência, `IMAGE_TAG=<sha> docker compose up -d` na VM. Dados: ver R3.
 
-**R3. Restaurar o PostgreSQL.** Parar API, Workers e relay; descriptografar o backup com a chave privada da equipe; restaurar com `pg_restore` num banco novo; validar contagens; trocar o banco; subir os serviços; o reconciliador republica o que estava em processamento. Registrar a duração (compara com o RTO de 2 horas).
+**R3. Restaurar o PostgreSQL.** A chave privada do `age` fica na máquina de quem opera e nunca vai para a VM. Na VM, os comandos `docker compose` rodam como `deploy`, em `/opt/aprova/repo/infra`.
+
+1. Como o usuário de operação, parar os temporizadores para o deploy não religar os serviços no meio: `sudo systemctl stop aprova-deploy.timer aprova-backup.timer`.
+2. Parar quem usa o banco: `docker compose stop api worker relay postgres-exporter` e `docker compose up -d --wait postgres`.
+3. Criar os papéis de grupo e um banco vazio. **Sem os papéis antes do `pg_restore`, as permissões do backup se perdem e a migração, já registrada no banco, não as refaz.**
+
+   ```bash
+   docker compose exec -T postgres psql -U aprova_admin -d postgres -v ON_ERROR_STOP=1 < scripts/restore-roles.sql
+   docker compose exec -T postgres createdb -U aprova_admin aprovaai_restore
+   ```
+
+4. Da máquina de quem opera, descriptografar e enviar direto para o banco vazio:
+
+   ```bash
+   age -d -i <chave-age> <arquivo>.dump.age \
+     | ssh <operador>@<ip> "sudo -u deploy sh -c 'cd /opt/aprova/repo/infra && docker compose exec -T postgres pg_restore -U aprova_admin -d aprovaai_restore --exit-on-error'"
+   ```
+
+5. Validar as contagens em `aprovaai_restore` (por exemplo, `SELECT count(*) FROM write.users`).
+6. Trocar os bancos, guardando o anterior:
+
+   ```bash
+   docker compose exec -T postgres psql -U aprova_admin -d postgres -v ON_ERROR_STOP=1 \
+     -c 'ALTER DATABASE aprovaai RENAME TO aprovaai_antes' -c 'ALTER DATABASE aprovaai_restore RENAME TO aprovaai'
+   ```
+
+7. `./scripts/create-db-logins.sh`, `./scripts/create-monitor-role.sh`, `docker compose up -d` e conferir `/readyz`. O reconciliador do relay republica o que estava em processamento.
+8. Religar os temporizadores (`sudo systemctl start aprova-deploy.timer aprova-backup.timer`). Apagar `aprovaai_antes` só depois de conferir os dados. Registrar a duração (compara com o RTO de 2 horas).
 
 **R4. Reprocessar `dead-letter`.** Investigar a causa (log por `correlationId`); corrigir; usar o script administrativo do Back-End para republicar as mensagens no outbox com `jobId` novo; acompanhar a drenagem. Nunca por rota pública.
 
 **R5. Redis cheio ou com AOF corrompido.** Memória acima de 70%: verificar a retenção de jobs concluídos e falhos (§9.2 do Back-End) e a profundidade das filas. AOF corrompido: `redis-check-aof --fix` num backup do arquivo; se falhar, subir um Redis vazio e deixar o reconciliador republicar.
 
-**R6. VM recuperada, perdida ou corrompida.** Criar nova VM A1 (§4); rodar `bootstrap-host.sh`; clonar `infra/`; restaurar os segredos do cofre da equipe; restaurar o último backup (R3); atualizar o registro `A` de `api` se o IP mudou (TTL curto ajuda); validar HTTPS e `/readyz`. Meta: cerca de 2 horas.
+**R6. VM recuperada, perdida ou corrompida.** Criar nova VM A1 (§4); rodar `bootstrap-host.sh` (ele clona o repositório); restaurar os segredos do cofre da equipe; baixar o último arquivo da **cópia externa** e restaurá-lo pelo R3, do passo 2 em diante (a imagem `production` precisa estar no GHCR); atualizar o registro `A` de `api` se o IP mudou (TTL curto ajuda); validar HTTPS e `/readyz`; religar os temporizadores com o `bootstrap-host.sh`. Meta: cerca de 2 horas.
 
 **R7. HTTPS ou certificado com falha.** Ver o log do Caddy; confirmar o DNS e as portas 80 e 443; se houve emissões repetidas com erro, aguardar o limite de taxa e usar o ambiente de testes da Let's Encrypt para depurar.
 
@@ -1022,19 +1049,19 @@ Os marcos `F#` e `B#` referem-se aos guias do Front-End e do Back-End.
 
 ## 21. Estado da implementação e desvios
 
-Atualizado em 02/11/2026. A camada de DevOps foi implementada no repositório; este capítulo registra o que existe, como foi verificado, onde a implementação difere do texto acima (os arquivos versionados prevalecem sobre os trechos deste guia) e o que depende de outras equipes. Os arquivos estão em `infra/` (ver `infra/README.md`), `.github/`, `backend/Dockerfile` e `eas.json`.
+Atualizado em 27/12/2026. A camada de DevOps foi implementada no repositório; este capítulo registra o que existe, como foi verificado, onde a implementação difere do texto acima (os arquivos versionados prevalecem sobre os trechos deste guia) e o que depende de outras equipes. Os arquivos estão em `infra/` (ver `infra/README.md`), `.github/`, `backend/Dockerfile` e `eas.json`.
 
 ### 21.1 Marcos
 
 | Marco | Entregue no repositório | Verificado | Falta (fora do repositório ou de outras equipes) |
 | --- | --- | --- | --- |
 | D0 | `.gitignore` cobre `.env`, `*.env`, `*.age`, `google-services.json` e `GoogleService-Info.plist`; `.gitattributes` mantém LF nos arquivos de Linux | `git check-ignore` confirma `.env`, `.env.*` e `*.env` ignorados e os `*.example` versionados | Proteção de ramos e política de segredos nas configurações do GitHub; conta e região da Oracle |
-| D1 | `ci.yml` e `dependabot.yml` | `actionlint` sem erros | Proteção de ramos com `app` e `backend` obrigatórios; erro proposital de lint para o critério de aceite |
+| D1 | `ci.yml` e `dependabot.yml` | `actionlint` e `shellcheck` sem avisos; em 27/12/2026 os jobs `app` e `backend` foram reproduzidos na `development` com Node 24, PostgreSQL 18 e Redis 8.2 (147 e 79 testes) | Proteção de ramos com `app` e `backend` obrigatórios; erro proposital de lint para o critério de aceite |
 | D2 | `infra/scripts/bootstrap-host.sh` e unidades do systemd | `bash -n` e `shellcheck` sem avisos; **não executado em uma VM** | Provisionar a VM; critério de aceite (SSH, portas, repetição sem erro) |
-| D3 | `infra/compose.yml`, `Caddyfile`, `compose.dev.yml` e `infra/env/*.example` | `docker compose config` válido; Caddyfile **não validado** (sem binário do Caddy) | Domínio e DNS; `backend/package.json`, migrações, `bootstrap/*.ts`, `/healthz` e `/readyz` (B0 a B2) |
+| D3 | `infra/compose.yml`, `Caddyfile`, `compose.dev.yml` e `infra/env/*.example` | Em 27/12/2026: `docker compose config` e `caddy validate` (2.11.9) sem erros; a pilha subiu num computador amd64 com segredos descartáveis e certificado local (migração, API, Worker e relay; `/healthz` e `/readyz` 200; `/metrics` 404; só o Caddy publica portas; AOF e `noeviction` ativos) | Domínio e DNS; VM ARM64 (a imagem não foi construída para arm64); certificado real |
 | D4 | `backend-image.yml`, `promote-production.yml` e `deploy.sh` | `actionlint` sem erros; decisão do `deploy.sh` testada com stubs de `docker` (primeira subida, nada a fazer, imagem nova, API que não fica saudável) | Ambiente `production` com revisores, variável `API_BASE_URL`, visibilidade do pacote no GHCR; medição de deploy e rollback |
-| D5 | `infra/observability/` (Alloy, `alerts.yml`, painel) e exportadores no Compose | YAML e JSON válidos; **não testado no Grafana Cloud** | Conta e token do Grafana Cloud; verificações do Synthetic Monitoring; carregar `alerts.yml` e importar o painel |
-| D6 | `backup.sh`, `restore-drill.sh` e temporizador | `backup.sh` testado com stubs (retenção de 7, métricas, falha da cópia externa); `restore-drill.sh` só com `shellcheck` | Decidir o destino externo dos backups; gerar o par de chaves do `age` |
+| D5 | `infra/observability/` (Alloy, `alerts.yml`, painel) e exportadores no Compose | Em 27/12/2026: `alloy validate` (1.21.3) e `promtool check rules` sem erros; métricas e logs chegaram a um Prometheus e a um Loki locais; **não testado no Grafana Cloud** | Conta e token do Grafana Cloud; verificações do Synthetic Monitoring; carregar `alerts.yml` e importar o painel; definir `AI_MONTHLY_BUDGET_USD` (sem ele o alerta de custo não dispara) |
+| D6 | `backup.sh`, `restore-drill.sh`, `restore-roles.sql` e temporizador | Em 27/12/2026, contra a pilha local e com chave `age` descartável: backup cifrado; restauração com conteúdo idêntico (15 tabelas, contagem e `md5`); simulado em 3 s (base de teste, arquivo de 36 KB); chave errada falha; cópia externa por `rclone` para um destino local, com sucesso e com falha; R3 ensaiado na própria pilha e num segundo projeto com banco vazio (o trecho por SSH não foi testado) | Escolher e testar o destino externo; gerar o par de chaves real; medir a duração com volume real; temporizador numa VM |
 | D7 | `eas.json` e `mobile-build.yml` | `actionlint` e JSON válidos | `bundleIdentifier`, `package` e `projectId` em `app.json` (produto e F8); `EXPO_TOKEN`; variável `EXPO_PUBLIC_API_URL` no EAS; credenciais de loja e Firebase |
 
 ### 21.2 Desvios do guia
@@ -1044,12 +1071,12 @@ Atualizado em 02/11/2026. A camada de DevOps foi implementada no repositório; e
 3. **SSH e firewall (§5).** O arquivo do SSH se chama `00-aprova-hardening.conf` porque o `sshd` usa o primeiro valor lido e o `50-cloud-init.conf` costuma reativar a senha. As regras de 80, 443 e UDP 443 são gravadas direto em `/etc/iptables/rules.v4`: `netfilter-persistent save` persistiria também as cadeias do Docker. O script se recusa a endurecer o SSH sem uma chave autorizada para o usuário de operação.
 4. **Imagens fixadas por versão menor (§6.2, §6.3).** `node:24.22-bookworm-slim`, `postgres:18.6`, `redis:8.2`, `caddy:2.11`, `grafana/alloy:v1.21.3`, `prom/node-exporter:v1.12.1`, `redis_exporter:v1.96.0` e `postgres-exporter:v0.20.1`, todas com `arm64` confirmado no Docker Hub em 02/11/2026. O Dependabot propõe as atualizações.
 5. **Compose (§6.3).** `init: true` nos serviços do app (o Node como PID 1 não repassa SIGTERM sozinho); o Redis roda como `user: redis` (com `sh -c` o entrypoint da imagem não troca de usuário e o servidor ficaria como root); o `relay` também está na rede `egress`, porque precisa reportar erros ao Sentry (§3.1 já previa saída para ele); o Caddy lê `API_DOMAIN`, `ACME_EMAIL` e `ACME_CA` de `caddy.env`, e o `Caddyfile` responde 404 em `/metrics` por precaução, além de não rotear a porta de métricas.
-6. **Segredos (§9).** Senhas embutidas em URL (`DATABASE_URL`, `REDIS_URL`) devem ser geradas com `openssl rand -hex 32`, pois o base64 traz `/` e `+`, que quebram a URL; `JWT_SECRET` continua em base64. Os arquivos `postgres_password` e `redis_password` precisam ser legíveis pelo usuário `postgres` dentro do contêiner, o que um arquivo de modo 600 do usuário `deploy` não permite: use modo 644 dentro de `/opt/aprova/secrets` (modo 700). **A confirmar na primeira subida.** Arquivos novos: `caddy.env`, `alloy.env`, `backup.env` (opcional), `postgres_monitor_password` e `age_recipient.txt` (chave pública do `age`).
+6. **Segredos (§9).** Senhas embutidas em URL (`DATABASE_URL`, `REDIS_URL`) devem ser geradas com `openssl rand -hex 32`, pois o base64 traz `/` e `+`, que quebram a URL; `JWT_SECRET` continua em base64. `postgres_password`, `redis_password` e `postgres_monitor_password` usam modo 644 dentro de `/opt/aprova/secrets` (modo 700). Confirmado em 27/12/2026: com modo 600, o Redis subia **sem senha** e o exportador do PostgreSQL entrava em laço de reinício; agora o Redis e o exportador dele recusam subir se o arquivo estiver vazio ou ilegível. Arquivos novos: `caddy.env`, `alloy.env`, `backup.env` (opcional), `postgres_monitor_password` e `age_recipient.txt` (chave pública do `age`).
 7. **`deploy.sh` (§11.3).** Busca só as imagens do app (Caddy, PostgreSQL e Redis ficam fixados e são atualizados na janela mensal); só roda `docker compose up` quando a imagem muda ou um serviço não está de pé (o `migrate` terminaria e rodaria de novo a cada 2 minutos); impede execuções simultâneas com `flock`; espera a API ficar saudável e registra `deploy.log`. O rollback de emergência fixa a etiqueta em `infra/.env` (`IMAGE_TAG=<sha>`): uma variável de ambiente passada na linha de comando seria desfeita pelo temporizador em até 2 minutos.
 8. **Promoção (§11.2).** `promote-production.yml` só roda a partir de `master`, exige os checks `app`, `backend`, `image` e `scan` verdes no commit, registra o SHA anterior, quem aprovou e o resultado de `/readyz` no resumo da execução. O `/readyz` devolve `{ status, version }` com o `GIT_SHA` gravado na imagem (build-arg do fluxo `backend-image`); o fluxo espera e só termina verde com `200` e `version` igual ao SHA promovido. O `/readyz` responde 503 se o PostgreSQL ou o Redis caem, mesmo com a API ainda aceitando comandos (o Caddy usa `/healthz`, que não é afetado). A varredura Trivy roda em job próprio, sem permissão de escrita.
 9. **EAS (§12.1).** O domínio da API ainda não existe e o repositório é público, então `eas.json` usa `"environment"` por perfil e `EXPO_PUBLIC_API_URL` é criada nas variáveis do EAS (`eas env:create`), em vez de a URL ficar no arquivo. O perfil `development` exige `expo-dev-client`, que ainda não é dependência do app (decisão do Front-End). `mobile-build.yml` é manual ou por etiqueta `v*` (perfil `preview`) e enfileira com `--no-wait`; o `eas-cli` está fixado em 24.14.0, versão com mais de duas semanas de lançamento em 02/11/2026. O job usa o ambiente `mobile` do GitHub: guarde o `EXPO_TOKEN` como segredo desse ambiente, restrito a `master` e às etiquetas `v*`, para que um ramo alterado por quem tem escrita não leia o token. O envio às lojas (`eas submit`) continua manual.
-10. **Observabilidade (§13).** O Alloy lê os arquivos de log do Docker (`/var/lib/docker/containers`, somente leitura) e **não** monta o socket do Docker: com o socket e saída para a internet, um comprometimento do Alloy leria o ambiente, e portanto os segredos, de todos os contêineres (um proxy de socket não impede isso, pois a inspeção continua permitida). O nome do serviço vem do rótulo `com.docker.compose.service`, gravado em cada linha pelo driver `json-file` (configurado no Compose e no `daemon.json`; contêineres criados antes do ajuste só passam a ter o rótulo quando recriados). A configuração do Alloy **não foi validada** com o binário. O `node-exporter` roda na rede do Compose, sem rede do host, e por isso não mede a rede da VM (o alerta de ociosidade usa CPU e memória). O papel `aprova_monitor` (`pg_monitor`) é criado por `infra/scripts/create-monitor-role.sh`; ele não consta entre os papéis do Back-End.
-11. **Backups (§14).** A cópia externa usa `rclone` e não fixa o destino (decisão em aberto da equipe de DevOps, §20.2): configure `BACKUP_RCLONE_REMOTE` em `backup.env`. A retenção do destino externo é do próprio armazenamento. O simulado de restauração é manual porque a chave privada do `age` fica fora da VM (`--key`).
+10. **Observabilidade (§13).** Os serviços gravam os logs no journal do host (driver `journald`, com o rótulo `com.docker.compose.service`), e o Alloy monta só `/var/log/journal` e `/etc/machine-id`, somente leitura. Ele **não** monta o socket do Docker nem `/var/lib/docker/containers`: essa pasta guarda o `config.v2.json` de cada contêiner, com as variáveis de ambiente e portanto os segredos, e o Alloy tem saída para a internet. Resta que ele pode ler o journal inteiro do host; as linhas que não são de contêineres do Compose são descartadas. O `node-exporter` roda na rede do Compose, sem rede do host, e por isso não mede a rede da VM (o alerta de ociosidade usa CPU e memória). O papel `aprova_monitor` (`pg_monitor`) é criado por `infra/scripts/create-monitor-role.sh`; ele não consta entre os papéis do Back-End.
+11. **Backups (§14).** A cópia externa usa `rclone` e não fixa o destino (decisão em aberto da equipe de DevOps, §20.2): configure `BACKUP_RCLONE_REMOTE` em `backup.env`. A retenção do destino externo é do próprio armazenamento. O simulado de restauração é manual porque a chave privada do `age` fica fora da VM (`--key`); ele lê a imagem do PostgreSQL direto do `compose.yml`, porque `docker compose config` exigiria os arquivos de segredo da VM. A restauração cria antes os papéis de grupo (`restore-roles.sql`), que o `pg_dump` não carrega; uma migração que crie papel novo precisa incluí-lo nesse arquivo.
 12. **Back-End (resposta de 02/11/2026, PR #1).** O Back-End criou os grupos `aprova_api` (API e relay) e `aprova_worker` na migração `0001`; os logins ficam com o DevOps: `infra/scripts/create-db-logins.sh` cria `aprova_api_login`, `aprova_relay_login` e `aprova_worker_login` a partir da `DATABASE_URL` de cada `.env` (senha hexadecimal) e os coloca nos grupos. As migrações rodam sempre com `aprova_admin` (`migrate.env`). Variáveis: `ESSAY_RATE_LIMIT_PER_MIN` é do Worker, `AI_PROMPT_VERSION` vai em `worker.env` (sem ela o Worker não consome a fila de correção), `AI_TIMEOUT_MS=120000` e `JWT_ISSUER=aprovaai-api`, `JWT_AUDIENCE=aprovaai-app`. Os testes de integração do CI usam `TEST_DATABASE_URL` e `TEST_REDIS_URL` (instâncias descartáveis; sem elas são pulados). O relay entra no scrape do Alloy e os alertas usam `queue_jobs`, `queue_oldest_waiting_age_seconds`, `ai_cost_month_to_date_usd` e `ai_monthly_budget_usd`; `outcome="rejected"` não conta como falha da IA.
 13. **PDFs.** Os PDFs de `docs/` não foram regenerados nesta alteração (a ferramenta usada para gerá-los não está disponível no ambiente); regenerar `docs/IMPLEMENTACAO-DEVOPS.pdf` e `docs/ARQUITETURA.pdf` com a ferramenta de origem.
 
