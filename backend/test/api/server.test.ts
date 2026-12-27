@@ -12,6 +12,8 @@ import { makeSaveStudyScheduleHandler } from '../../src/application/commands/sav
 import { makeSubmitEssayHandler } from '../../src/application/commands/submit-essay.handler.ts';
 import { makeUpdateStudyProfileHandler } from '../../src/application/commands/update-study-profile.handler.ts';
 import { Unauthenticated } from '../../src/application/errors.ts';
+import { makeGetEssayThemeListHandler } from '../../src/application/queries/get-essay-theme-list.handler.ts';
+import { makeGetEssayThemeHandler } from '../../src/application/queries/get-essay-theme.handler.ts';
 import { makeGetEssayHandler } from '../../src/application/queries/get-essay.handler.ts';
 import { makeGetEssayListHandler } from '../../src/application/queries/get-essay-list.handler.ts';
 import { makeGetFocusSummaryHandler } from '../../src/application/queries/get-focus-summary.handler.ts';
@@ -63,6 +65,8 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore()): ApiDeps 
       getStudyProfile: makeGetStudyProfileHandler({ reads: store.studyReads, now: () => new Date() }),
       getStudySchedule: makeGetStudyScheduleHandler({ reads: store.studyReads, now: () => new Date() }),
       getFocusSummary: makeGetFocusSummaryHandler({ reads: store.studyReads, now: () => new Date(), dayOf: localDay }),
+      getEssayThemeList: makeGetEssayThemeListHandler({ reads: store.contentReads, now: () => new Date() }),
+      getEssayTheme: makeGetEssayThemeHandler({ reads: store.contentReads }),
     },
     ...overrides,
   };
