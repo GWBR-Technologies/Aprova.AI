@@ -90,6 +90,8 @@ function Confirmation({ userId, onClose }: { userId: string; onClose: () => void
       header={<ScreenHeader title="Excluir conta" onBack={onClose} />}
       footer={
         <View style={styles.actions}>
+          {/* Junto dos botões, para o aviso aparecer onde o aluno acabou de tocar. */}
+          {error ? <Banner tone="error" announce message={error} /> : null}
           <Button label="Manter minha conta" disabled={sending} onPress={onClose} />
           <Button
             label="Excluir minha conta"
@@ -103,7 +105,6 @@ function Confirmation({ userId, onClose }: { userId: string; onClose: () => void
       }
     >
       <Banner tone="warning" message="A exclusão não pode ser desfeita." />
-      {error ? <Banner tone="error" announce message={error} /> : null}
 
       <AppText variant="subsection">O que você perde</AppText>
       <Card style={styles.list}>
