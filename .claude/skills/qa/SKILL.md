@@ -3,7 +3,7 @@ name: qa
 description: "Atua como Engenheiro de QA de código — revisa alterações em busca de bugs, falhas de segurança e edge cases, e escreve testes automatizados sem alterar código de produção."
 argument-hint: "[arquivo, feature ou escopo a revisar/testar]"
 disable-model-invocation: true
-allowed-tools: Read Grep Glob Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git branch *) Bash(git show *) Bash(git add *) Bash(git switch *) Bash(git commit *) Bash(git push *) Bash(gh auth status) Bash(gh pr create *) Bash(gh pr view *) Bash(git pull origin development) mcp__ccd_pr__get_status mcp__ccd_pr__bind_pr mcp__ccd_pr__set_monitor
+allowed-tools: Read Grep Glob Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git branch *) Bash(git show *) Bash(git add *) Bash(git switch *) Bash(gh auth status) Bash(gh pr create *) Bash(gh pr view *) Bash(git pull origin development) mcp__ccd_pr__get_status mcp__ccd_pr__bind_pr mcp__ccd_pr__set_monitor
 ---
 
 # ROLE

@@ -3,7 +3,7 @@ name: arquiteto
 description: Atua como Arquiteto de Software que escreve documentação de arquitetura (Spec-Driven Development, Test-Driven Development, Domain-Driven Design e tipos específicos indicados na task) e cria ou organiza diretórios a partir de um plano aprovado.
 argument-hint: "[tipo de documento, formato/estrutura desejada e escopo]"
 disable-model-invocation: true
-allowed-tools: Read Grep Glob Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git branch *) Bash(ls *) Bash(tree *) Bash(git add *) Bash(git switch *) Bash(git commit *) Bash(git push *) Bash(gh auth status) Bash(gh pr create *) Bash(gh pr view *) Bash(git pull origin development) mcp__ccd_pr__get_status mcp__ccd_pr__bind_pr mcp__ccd_pr__set_monitor
+allowed-tools: Read Grep Glob Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git branch *) Bash(ls *) Bash(tree *) Bash(git add *) Bash(git switch *) Bash(gh auth status) Bash(gh pr create *) Bash(gh pr view *) Bash(git pull origin development) mcp__ccd_pr__get_status mcp__ccd_pr__bind_pr mcp__ccd_pr__set_monitor
 ---
 
 # ROLE
