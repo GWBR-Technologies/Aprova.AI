@@ -667,9 +667,19 @@ Casos de teste obrigatórios: FREE vê o gate e não vê temas; Premium com 0, 3
 
 ### 10.2 Simulados (`mock-exams`)
 
-`CompleteMockExam` segue o mesmo padrão do §6: confirmação de recebimento imediata e, em seguida, “Calculando seu desempenho” até o evento `MockExamProcessed` e a consulta `GetMockExamResult` retornarem `completed`. Os campos do simulado (questões, tempo, pontuação) vêm do produto.
+| Passo | Comportamento |
+| --- | --- |
+| Lista | `GET /v1/exam-papers?exam=` (o vestibular do perfil é só o filtro inicial). Sem prova publicada, diz isso. Os resultados juntam `GET /v1/me/mock-exams` com o que ainda está no outbox. |
+| Antes de começar | `GET /v1/exam-papers/{paperId}/questions`, sem gabarito. Se a prova tem inglês e espanhol, o aluno escolhe. Todas as imagens da língua escolhida são baixadas **antes** de o cronômetro começar (poucas por vez, repetindo `429` e `503`); se alguma falhar, não começa. `404` de uma imagem não impede: a tela mostra a descrição. |
+| Durante | A prova e as respostas ficam em arquivos do aparelho (`core/storage/mock-attempt.ts`) e a tela funciona sem conexão. O tempo é contado a partir de `startedAt`, então continua correndo com o app fechado; passado o limite, avisa e não bloqueia. Um simulado em andamento por vez. |
+| Fim | Confirma, com o número de questões em branco, e grava `complete-mock-exam` no outbox. Depois apaga a prova e as imagens. |
+| Resultado | `GET /v1/mock-exams/{mockExamId}`: enquanto o envio está no aparelho ou o servidor corrige, a tela diz isso e consulta de novo (§8.1). Concluído, mostra acertos no total e por área, o tempo, as anuladas e as erradas ou em branco. Não há nota nem estimativa dela. |
+
+A exclusão da conta apaga o simulado em andamento; sair da conta não apaga.
 
 ### 10.3 Questões e rotina (`questions`, `routine`)
+
+O treino lê `GET /v1/questions?exam=&area=&topicId=&after=`, que traz o gabarito, e mostra certo ou errado na hora, com a explicação quando houver; a resposta segue pelo outbox com a `answerKeyVersion` recebida. Os temas vêm de `GET /v1/topics?exam=`. Não há contrato do que o aluno já respondeu, então cada visita começa das provas mais recentes.
 
 `AnswerQuestion` e `RecordRoutineProgress` são comandos rápidos, sem IA. A interface registra a ação localmente na hora (estado visual de “respondida”) e o servidor atualiza as estatísticas de forma assíncrona. As telas de estatística exibem o `asOf` e não prometem que a resposta recém-dada já está contabilizada.
 
@@ -836,7 +846,7 @@ Os marcos `B#` e `D#` referem-se aos guias do Back-End e do DevOps. Cada marco s
 
 ## 18. Estado da implementação
 
-Atualizado em 27/12/2026. Verificação: `npm run lint`, `npm run typecheck` e `npm test` passam; `npx expo export` gera os bundles de Android e iOS (o `app.json` declara só essas duas plataformas: a web não é alvo e `react-native-web` não é dependência). As telas foram conferidas em 393×852 num navegador, com sessão e rede simuladas numa cópia descartável. **Nada foi verificado em aparelho real** (login nativo, botão da Apple, câmera, SQLite, push e leitores de tela dependem de build de desenvolvimento).
+Atualizado em 27/12/2026 (questões e simulados). Verificação: `npm run lint`, `npm run typecheck` e `npm test` passam; `npx expo export` gera os bundles de Android e iOS (o `app.json` declara só essas duas plataformas: a web não é alvo e `react-native-web` não é dependência). As telas foram conferidas em 393×852 num navegador, com sessão e rede simuladas numa cópia descartável. **Nada foi verificado em aparelho real** (login nativo, botão da Apple, câmera, SQLite, push e leitores de tela dependem de build de desenvolvimento).
 
 ### 18.1 Marcos
 
@@ -845,14 +855,14 @@ Atualizado em 27/12/2026. Verificação: `npm run lint`, `npm run typecheck` e `
 | F0 | Feito | `.gitignore` cobre `.env`; aliases; scripts `lint`, `typecheck` e `test`; dependências de P5, P7 e P8 (sem Sentry, que é P9) |
 | F1 | Feito | `theme.ts` (identidade em `docs/DESIGN.md`), componentes, cliente HTTP com classificação de erro e renovação única, Expo Router |
 | F2 | Código feito, sem verificação | Sessão, refresh rotativo, login Google e Apple. A API de autenticação (B2) está pronta; falta o cliente OAuth do Google para iOS, para configurar o plugin `@react-native-google-signin` com o `iosUrlScheme` e conferir o login em aparelho |
-| F3 | Feito | Outbox em SQLite com testes sobre SQL real (`node:sqlite`). Comandos: `SubmitEssay` (com o envio das páginas), `RecordConsent`, `UpdateStudyProfile`, `SaveStudySchedule`, `RecordRoutineProgress` e `RegisterPushToken` |
-| F4 | Feito para redação e rotina | `GetEssay`, `GetEssayList` (paginada), `GetEssayThemeList`, `GetEssayTheme`, `GetConsents`, `GetEntitlements`, `GetStudyProfile`, `GetStudySchedule` e `GetFocusSummary`; intervalo crescente e parada aos 5 minutos na redação. Telas de estatística dependem do F7 |
+| F3 | Feito | Outbox em SQLite com testes sobre SQL real (`node:sqlite`). Comandos: `SubmitEssay` (com o envio das páginas), `RecordConsent`, `AnswerQuestion`, `CompleteMockExam`, `UpdateStudyProfile`, `SaveStudySchedule`, `RecordRoutineProgress` e `RegisterPushToken` |
+| F4 | Feito para redação, questões, simulados e rotina | `GetEssay`, `GetEssayList` (paginada), `GetEssayThemeList`, `GetEssayTheme`, `GetConsents`, `GetEntitlements`, `GetStudyProfile`, `GetStudySchedule`, `GetFocusSummary`, `GetTopicList`, `GetPracticeQuestions`, `GetExamPaperList`, `GetExamPaperQuestions`, `GetContentAsset`, `GetMockExamHistory` e `GetMockExamResult`; intervalo crescente e parada aos 5 minutos na redação e no simulado. Telas de desempenho dependem do F7 |
 | F5 | Feito para o envio por foto; sem conferência em aparelho | Gate Premium, cota do servidor, escolha do tema, proposta, aceite do uso de IA, envio das páginas pelo outbox, estados do §6.5, rejeições, reenvio e o resultado da correção (nota, competências, ponto forte e a melhorar, comentários, transcrição e motivo da nota zero) |
 | F6 | Código feito, sem verificação | Recebimento, validação do corpo, invalidação e abertura da tela por `aprovaai://`; o pedido de permissão aparece depois de um envio, o token vai pelo outbox e sai no logout. Sem o `projectId` do EAS o app não pede permissão nem registra |
-| F7 | Bloqueado | Faltam contratos do produto (abaixo) |
+| F7 | Parcial | Treino e simulados ligados, sem conferência em aparelho. Desempenho, fila de erros, XP e conquistas continuam sem contrato ou regra (abaixo) |
 | F8 | Não iniciado | Sem Sentry (P9 não aprovada), sem auditoria com TalkBack e VoiceOver, sem build de loja |
 
-As telas do canvas foram trazidas para o app (tema único, cinco abas, rotas de foco). O que não tem backend nem conteúdo aprovado só existe em desenvolvimento: questão, resultado de simulado, fila e revisão de conteúdo, resultado de redação, conquistas, compartilhar, planos e assistentes. Início, Estudo, Simulados, Redação e Perfil mostram estado vazio ou só o que já funciona. Histórico de redações, questionário, objetivo de nota, cronograma, tempos do Pomodoro e sessões de foco usam dados do servidor.
+As telas do canvas foram trazidas para o app (tema único, cinco abas, rotas de foco). O que não tem backend nem conteúdo aprovado só existe em desenvolvimento: fila e revisão de conteúdo, resultado de redação, conquistas, compartilhar, planos e assistentes. Início, Redação e Perfil mostram estado vazio ou só o que já funciona; Estudo e Simulados mostram o conteúdo publicado ou dizem que não há. Histórico de redações e de simulados, questionário, objetivo de nota, cronograma, tempos do Pomodoro e sessões de foco usam dados do servidor.
 
 Os contratos e as rotas usados pelo histórico, perfil, cronograma, foco, registro do aparelho, temas, aceite e envio da foto vêm das branches do Back-End, que entram antes desta; como `SubmitEssay` perdeu o campo `text`, app e backend entram juntos. **Nenhuma chamada foi feita contra a API real**: os testes usam respostas simuladas no formato dos contratos.
 
@@ -868,7 +878,8 @@ Como o app salva: a tela grava o comando no outbox, espera até 4 segundos pela 
 | `src/core/events/` | `poll-interval.ts`, `push-notice.ts`, `push-listeners.ts` e `push-registration.ts` |
 | `src/core/consent/` | Aceite do uso de IA: a redação o pede e a conta o mostra e revoga |
 | `src/core/study/` | Leitura e gravação do perfil de estudo, usadas por conta, desempenho e rotina. Fica em `core` para os três compartilharem o cache sem um contexto importar outro |
-| `src/core/storage/` | `token-storage.ts` (refresh token no SecureStore) |
+| `src/core/storage/` | `token-storage.ts` (refresh token no SecureStore), `essay-photos.ts` (fotos ainda não confirmadas) e `mock-attempt.ts` (simulado em andamento) |
+| `src/core/content/` | `assets.ts`: download das imagens de provas e temas, guardadas pelo `assetId` |
 | `src/features/essay/` | `commands/`, `queries/` (mapeador, estado de tela, chaves), `events/` e `ui/` |
 | `src/features/account/` | Login, perfil com plano e cota do servidor (sair com confirmação quando há envios pendentes), onboarding e planos |
 | `src/features/home/`, `questions/`, `mock-exams/`, `routine/`, `performance/`, `assistant/` | Telas de cada contexto; um contexto não importa outro |
@@ -886,10 +897,12 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | Armazenamento real das fotos | Back-End e DevOps | Até existir, todo pedido de envio responde `503`: o envio fica na fila, com o aviso de indisponibilidade |
 | Texto do aceite do uso de IA (versão `provisorio-1`) | Produto e jurídico | A tela mostra um texto marcado como provisório. O que acontece com o que já foi corrigido depois de uma revogação é decisão de retenção, em aberto |
 | Limites de 4 páginas e 8 MiB, e o formato de `url` e `fields` | Produto e Back-End | O app repete os limites do servidor; o formato fica isolado em `core/api/upload.ts` |
-| Imagens da proposta | Back-End | Não há rota para baixar o arquivo: o app mostra a descrição publicada e o endereço da prova |
 | Chave da Apple no servidor | DevOps | A conta é excluída, mas o acesso pela Apple não é revogado sozinho: o app orienta o aluno a retirá-lo |
 | Aprovação de P1 e P9 | Produto | Sem Sentry |
-| Campos de `AnswerQuestion` e `CompleteMockExam`; formato de `GetPerformanceSummary`, `GetMockExamHistory` e `GetMockExamResult`; limites de texto; regras de lembrete, XP e conquistas | Produto | As telas de questões, simulados, desempenho e conquistas existem só em desenvolvimento |
+| Resumo de desempenho | Back-End e produto | `GET /v1/me/performance` responde `404`: nenhuma projeção grava o resumo, e o formato dele não está definido. O app não o consulta; os acertos aparecem no resultado de cada simulado |
+| Fila de erros e questões já respondidas | Produto e Back-End | Não há contrato: a fila existe só em desenvolvimento e o treino recomeça das provas mais recentes |
+| Regras de lembrete, XP e conquistas | Produto | Conquistas existem só em desenvolvimento |
+| Publicação de provas | Produto e DevOps | Sem prova publicada e sem o armazenamento das imagens, Estudo e Simulados ficam vazios |
 | Logo final | Design | O monograma usa a cursiva do sistema |
 | Fonte do Premium e oferta; política de privacidade e LGPD | Produto e jurídico | `PremiumGate` só informa que o recurso é Premium |
 | Cliente OAuth do Google para iOS, credenciais do Firebase e da Apple, `projectId` do EAS | Produto e DevOps | O plugin do Google Sign-In e o token de push não estão configurados em `app.json` |
@@ -917,6 +930,7 @@ Aprovadas em 27/12/2026: `expo-font`, `@expo-google-fonts/poppins`, `@expo-googl
 - O som de troca de fase do Pomodoro não existe; a preferência é guardada no perfil, mas o ajuste só aparece em desenvolvimento.
 - `breakSeconds` é a soma das pausas dentro do período de foco, e não a pausa que vem depois dele. Cada foco interrompido (pular, reiniciar ou sair da tela) é gravado com `completed: false`. Se o sistema encerrar o app no meio do foco, a sessão se perde.
 - Uma sessão de foco recusada de forma definitiva não tem o que o aluno fazer: fica fora do aviso de envios pendentes e é apagada depois de 7 dias.
+- O simulado em andamento e o download das imagens só foram testados com substitutos do sistema de arquivos. Trocar de aparelho ou reinstalar o app perde a prova em andamento.
 - A leitura em voz alta e as fontes não foram conferidas em aparelho; no iPhone, a voz pode não tocar com o modo silencioso ligado. A opção “Reproduzir automaticamente ao abrir” da revisão de conteúdo (só em desenvolvimento) ainda não faz nada.
 - Os testes de interface usam mocks de módulo para rede e outbox; o SQL do outbox é testado com `node:sqlite`, que não é o mesmo motor do `expo-sqlite`.
 
