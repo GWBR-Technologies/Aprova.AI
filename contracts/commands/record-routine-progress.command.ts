@@ -5,6 +5,6 @@ export type RecordRoutineProgressPayload = {
   method: FocusMethod;
   startedAt: string; // ISO 8601 com fuso; define o dia da sessão em America/Sao_Paulo
   focusSeconds: number; // tempo focado, sem as pausas; de 1 a 86400
-  breakSeconds: number; // total de pausas; de 0 a 86400
+  breakSeconds: number; // tempo com o cronômetro pausado durante o foco, sem o descanso entre ciclos; de 0 a 86400
   completed: boolean; // false quando o aluno interrompeu ou pulou a fase de foco
 };
