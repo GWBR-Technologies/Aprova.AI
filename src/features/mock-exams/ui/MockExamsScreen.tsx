@@ -1,139 +1,155 @@
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+
+import type { ExamId } from '@contracts/queries/get-study-profile.query';
 
 import { AppText } from '@/components/AppText';
+import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Chip } from '@/components/Chip';
-import { EmptyState } from '@/components/EmptyState';
 import { FilterPills } from '@/components/FilterPills';
-import { ProgressBar } from '@/components/ProgressBar';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { Clock } from '@/components/icons';
-import { Colors } from '@/constants/theme';
-import { simulados } from '@/mocks/simulados';
+import { ChevronRight, Clock } from '@/components/icons';
+import { Colors, Spacing, Vestibulares } from '@/constants/theme';
+import { useSessionState } from '@/core/api/use-session';
+import { useStudyProfile } from '@/core/study/profile';
 
-const filtros = [
-  { id: 'todos', label: 'Todos' },
-  { id: 'Enem', label: 'Enem' },
-  { id: 'Fuvest', label: 'Fuvest' },
-  { id: 'Unicamp', label: 'Unicamp' },
-] as const;
+import { formatDuration, paperTitle } from '../queries/attempt.mapper';
+import { resultRows } from '../queries/history.mapper';
+import {
+  attemptKey,
+  historyKey,
+  localHistoryKey,
+  useAttempt,
+  useExamPapers,
+  useLocalMockExams,
+  useMockExamHistory,
+} from '../queries/use-mock-exams.query';
 
-type Filtro = (typeof filtros)[number]['id'];
+const exams = (Object.keys(Vestibulares) as ExamId[]).map((id) => ({ id, label: Vestibulares[id].label }));
 
-function horas(segundos: number) {
-  const h = Math.floor(segundos / 3600);
-  const m = Math.round((segundos % 3600) / 60);
-  return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, '0')}`;
+const header = <ScreenHeader title="Simulados" icon={Clock} leading="none" />;
+
+export function MockExamsScreen() {
+  const session = useSessionState();
+  if (session.status !== 'signedIn') return null;
+  return <MockExams userId={session.userId} />;
 }
 
-export function MockExamsScreen({ preview = false }: { preview?: boolean }) {
-  return preview ? (
-    <MockExamsPreview />
-  ) : (
-    <Screen header={<ScreenHeader title="Simulados" icon={Clock} leading="none" />}>
-      <EmptyState icon={Clock} title="Simulados indisponíveis" message="Os simulados ainda não estão disponíveis nesta versão do app." />
-    </Screen>
-  );
-}
-
-function MockExamsPreview() {
+function MockExams({ userId }: { userId: string }) {
   const router = useRouter();
-  const [filtro, setFiltro] = useState<Filtro>('todos');
-  const [escolhendoLingua, setEscolhendoLingua] = useState<string | null>(null);
-  const visiveis = simulados.filter((s) => filtro === 'todos' || s.titulo.startsWith(filtro));
+  const queryClient = useQueryClient();
+  const profile = useStudyProfile(userId);
+  const [chosenExam, setExam] = useState<ExamId | null>(null);
+  const exam = chosenExam ?? profile.data?.targetExam ?? 'enem';
+  const papers = useExamPapers(exam);
+  const attempt = useAttempt(userId).data;
+  const history = useMockExamHistory(userId);
+  const local = useLocalMockExams(userId);
+
+  // A aba continua montada enquanto o aluno faz a prova: ao voltar, relê o que mudou.
+  useFocusEffect(
+    useCallback(() => {
+      for (const queryKey of [attemptKey(userId), localHistoryKey(userId), historyKey(userId)]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    }, [queryClient, userId]),
+  );
+
+  const results = resultRows(history.data?.pages.flatMap((page) => page.items) ?? [], local.data ?? []);
 
   return (
-    <Screen gap={0} header={<ScreenHeader title="Simulados" icon={Clock} leading="none" />}>
-      <FilterPills options={filtros} value={filtro} onChange={setFiltro} />
-      <AppText variant="caption" tone="muted" style={styles.lead}>
-        Provas anteriores no formato oficial, com cronômetro e correção automática.
+    <Screen header={header}>
+      <FilterPills options={exams} value={exam} onChange={setExam} />
+      <AppText variant="caption" tone="muted">
+        Provas anteriores, com cronômetro. O resultado mostra quantas questões você acertou, sem nota estimada.
       </AppText>
 
-      <View style={styles.list}>
-        {visiveis.length === 0 ? (
-          <Card>
-            <AppText tone="muted">Nenhum simulado de {filtro} disponível ainda.</AppText>
-          </Card>
-        ) : null}
-        {visiveis.map((simulado) => (
-          <Card key={simulado.id} padding={16}>
-            <View style={styles.head}>
-              <AppText variant="subsection" style={styles.flex}>
-                {simulado.titulo}
+      {attempt ? (
+        <Card tone="accent" style={styles.card}>
+          <Chip label="EM ANDAMENTO" tone="accent" />
+          <AppText variant="subsection">{paperTitle(attempt.paper)}</AppText>
+          <AppText variant="caption" tone="muted">
+            {Object.keys(attempt.answers).length} de {attempt.questions.length} respondidas
+          </AppText>
+          <Button label="Continuar o simulado" variant="accent" onPress={() => router.push('/simulado/andamento')} />
+        </Card>
+      ) : null}
+
+      <AppText variant="subsection">Provas</AppText>
+      {papers.isError ? (
+        <Banner tone="error" announce message="Não foi possível carregar as provas. Verifique a conexão e tente de novo.">
+          <Button label="Tentar de novo" variant="outline" onPress={() => void papers.refetch()} />
+        </Banner>
+      ) : papers.data ? (
+        papers.data.items.length === 0 ? (
+          <AppText tone="muted">Ainda não há provas publicadas neste vestibular.</AppText>
+        ) : (
+          papers.data.items.map((paper) => (
+            <Card key={paper.paperId} style={styles.card}>
+              <AppText variant="subsection">{paperTitle(paper)}</AppText>
+              <AppText variant="caption" tone="muted">
+                {paper.questionCount} questões · {formatDuration(paper.durationMinutes * 60)}
               </AppText>
-              {simulado.status === 'andamento' ? <Chip label="EM ANDAMENTO" tone="accent" /> : null}
-              {simulado.status === 'concluido' ? <Chip label="CONCLUÍDO" tone="success" /> : null}
+              <Button
+                label="Fazer este simulado"
+                accessibilityLabel={`Fazer o simulado ${paperTitle(paper)}`}
+                variant="primary"
+                onPress={() => router.push(`/simulado/${paper.paperId}`)}
+              />
+            </Card>
+          ))
+        )
+      ) : papers.isPaused ? (
+        <AppText tone="muted">Sem conexão. As provas aparecem quando a internet voltar.</AppText>
+      ) : (
+        <ActivityIndicator accessibilityLabel="Carregando as provas" />
+      )}
+
+      <AppText variant="subsection">Seus resultados</AppText>
+      {history.isError ? (
+        <Banner tone="error" message="Não foi possível carregar seus resultados.">
+          <Button label="Recarregar resultados" variant="outline" onPress={() => void history.refetch()} />
+        </Banner>
+      ) : null}
+      {results.map((row) => (
+        <Card
+          key={row.mockExamId}
+          onPress={() => router.push(`/simulado/resultado/${row.mockExamId}`)}
+          accessibilityLabel={`${row.title}: ${row.detail}`}
+        >
+          <View style={styles.row}>
+            <View style={styles.flex}>
+              <AppText variant="bodyStrong">{row.title}</AppText>
+              <AppText variant="caption" tone="muted">
+                {row.detail}
+              </AppText>
             </View>
-
-            {simulado.status === 'andamento' ? (
-              <>
-                <View style={styles.bar}>
-                  <ProgressBar value={simulado.questaoAtual / simulado.total} color={Colors.accent} height={6} label="Progresso do simulado" />
-                </View>
-                <View style={styles.timeRow}>
-                  <Clock size={13} color={Colors.inkMuted} strokeWidth={1.8} />
-                  <AppText variant="caption" tone="muted" style={styles.tabular}>
-                    {horas(simulado.restanteSeg)} restantes de {horas(simulado.duracaoSeg)}
-                  </AppText>
-                </View>
-                <Button label={`Continuar · questão ${simulado.questaoAtual}/${simulado.total}`} variant="accent" onPress={() => router.push('/questao')} />
-              </>
-            ) : null}
-
-            {simulado.status === 'concluido' ? (
-              <>
-                <AppText variant="caption" tone="muted" style={styles.meta}>
-                  {simulado.acertos} de {simulado.total} questões corretas
-                </AppText>
-                <Button label="Ver resultado" variant="outline" onPress={() => router.push('/resultado-simulado')} />
-              </>
-            ) : null}
-
-            {simulado.status === 'disponivel' ? (
-              <>
-                <AppText variant="caption" tone="muted" style={styles.meta}>
-                  {simulado.total} questões · {horas(simulado.duracaoSeg)} · correção automática
-                </AppText>
-                {escolhendoLingua === simulado.id ? (
-                  <View style={styles.language}>
-                    <AppText variant="bodyStrong">Qual língua estrangeira você vai fazer?</AppText>
-                    <View style={styles.languages}>
-                      {['Inglês', 'Espanhol'].map((lingua) => (
-                        <View key={lingua} style={styles.flex}>
-                          <Button label={lingua} variant="outline" onPress={() => router.push('/questao')} />
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-                ) : (
-                  <Button
-                    label="Iniciar simulado"
-                    variant="primary"
-                    onPress={() => (simulado.perguntaLingua ? setEscolhendoLingua(simulado.id) : router.push('/questao'))}
-                  />
-                )}
-              </>
-            ) : null}
-          </Card>
-        ))}
-      </View>
+            <ChevronRight size={16} color={Colors.inkMuted} />
+          </View>
+        </Card>
+      ))}
+      {results.length === 0 && history.data ? (
+        <AppText tone="muted">Os simulados que você concluir aparecem aqui.</AppText>
+      ) : null}
+      {history.hasNextPage ? (
+        <Button
+          label="Ver resultados anteriores"
+          variant="outline"
+          loading={history.isFetchingNextPage}
+          onPress={() => void history.fetchNextPage()}
+        />
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  lead: { marginTop: 14, marginBottom: 16 },
-  list: { gap: 12 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  bar: { marginTop: 12, marginBottom: 8 },
-  timeRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 12 },
-  tabular: { fontVariant: ['tabular-nums'] },
-  meta: { marginTop: 6, marginBottom: 12 },
-  language: { gap: 8 },
-  languages: { flexDirection: 'row', gap: 10 },
+  card: { gap: Spacing.two },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
 });

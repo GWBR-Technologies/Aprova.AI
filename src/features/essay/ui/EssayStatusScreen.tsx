@@ -6,10 +6,11 @@ import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useSessionState } from '@/core/api/use-session';
 import { discardCommand } from '@/core/outbox/instance';
+import { useOutboxOfResource } from '@/core/outbox/use-resource-row';
 
 import { readEssayDraft } from '../commands/submit-essay.command';
 
-import { useEssayScreenState, useOutboxOfResource } from '../queries/use-essay.query';
+import { useEssayScreenState } from '../queries/use-essay.query';
 import { entitlementsQueryKey } from '../queries/query-keys';
 import { useEssayAccess } from '../queries/use-essay-quota.query';
 import { useEssayTheme } from '../queries/use-essay-themes.query';

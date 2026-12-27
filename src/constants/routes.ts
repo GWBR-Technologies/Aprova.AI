@@ -9,6 +9,9 @@ export const SIGNED_IN_ROUTES = [
   'redacao/foto',
   'redacao/[essayId]',
   'treino',
+  'simulado/[paperId]',
+  'simulado/andamento',
+  'simulado/resultado/[mockExamId]',
   '(foco)/metodos-estudo',
   '(foco)/pomodoro',
   '(foco)/pomodoro-config',
@@ -26,7 +29,6 @@ export const SIGNED_IN_ROUTES = [
  * desenvolvimento, para que nenhum número fictício chegue a um aluno.
  */
 export const DEV_ONLY_ROUTES = [
-  '(questoes)/resultado-simulado',
   '(questoes)/fila-revisao',
   '(questoes)/revisao-conteudo',
   '(redacoes)/redacao-resultado',
