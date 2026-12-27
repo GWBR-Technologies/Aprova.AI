@@ -1,6 +1,6 @@
 # Especificação: questões, temas de redação e simulados
 
-**Estado:** proposta. Só vale depois de aprovada; o que for aprovado passa para `contracts/` e para `docs/ARQUITETURA.md`.
+**Estado:** em 27/12/2026 foram **aprovados** o acervo de provas anteriores e as nove decisões do §7. Os contratos do §4 (tipos, rotas e eventos) continuam **propostos** até entrarem em `contracts/`. Seguem em aberto o parecer jurídico sobre o Enem e as autorizações da Fuvest e da Comvest.
 **Data:** 27/12/2026.
 **Documentos relacionados:** [redação por foto](redacao-por-foto.md), [correção de redação](correcao-redacao.md) e [privacidade](privacidade-e-exclusao-de-conta.md).
 
@@ -66,7 +66,7 @@ export type Question = {
 };
 ```
 
-As telas mostram explicação e tema de cada questão, que a prova oficial não traz. Os dois campos são **opcionais**: alguém precisa escrever e revisar, e a tela esconde o que não houver. `[PRECISA ESCLARECER: quem escreve e revisa a explicação e a classificação]`
+As telas mostram explicação e tema de cada questão, que a prova oficial não traz. Os dois campos são **opcionais**: o lançamento sai sem eles, que entram aos poucos, com autor e revisor, e a tela esconde o que não houver (§7).
 
 Um texto-base comum a várias questões é repetido em cada uma, para que cada questão funcione sozinha no treino. Fórmulas entram como texto em notação LaTeX. `[PRECISA ESCLARECER: o app não tem hoje como desenhar fórmulas; escolher entre biblioteca e imagem da fórmula com descrição]`
 
@@ -92,13 +92,13 @@ export type EssayTheme = {
 
 O nome é `theme`, e não `prompt`, porque "prompt" já é a instrução enviada à IA (`promptVersion`).
 
-Os textos de apoio costumam ser de terceiros. Quando não estiverem liberados, o tema é publicado sem eles, com o link para a prova oficial. `[PRECISA ESCLARECER: se um tema sem os textos de apoio é aceitável, sobretudo nos vestibulares que exigem o uso deles]`
+Os textos de apoio costumam ser de terceiros. Quando não estiverem liberados, o tema é publicado sem eles, com o link para a prova oficial (§7). Nos vestibulares que exigem o uso da coletânea, isso precisa ser revisto antes de publicar o primeiro tema.
 
 ### 4.3 Versão do gabarito
 
 - O gabarito é uma tabela que só recebe inserções: questão, versão, alternativa correta ou anulação, situação (preliminar ou definitivo), fonte e data.
 - A resposta do aluno guarda a alternativa marcada **e a versão do gabarito** usada.
-- `[PRECISA ESCLARECER: se um gabarito novo recalcula simulados já concluídos. Proposta: recalcular e avisar no resultado]`
+- Um gabarito novo recalcula os simulados já concluídos, e o resultado informa isso (§7). `[PRECISA ESCLARECER: desenho do reprocessamento e do evento que o dispara]`
 
 ### 4.4 Carga, revisão e publicação
 
@@ -175,7 +175,7 @@ As segundas fases são discursivas e ficam fora do simulado objetivo.
 
 | Opção | O que mostra | Limite |
 | --- | --- | --- |
-| **A. Acertos (recomendada)** | Total e acertos por área, tempo gasto e questões erradas. | Não é nota oficial, mas é exata. |
+| **A. Acertos (escolhida)** | Total e acertos por área, tempo gasto e questões erradas. | Não é nota oficial, mas é exata. |
 | B. Escala linear de 0 a 1000 | Acertos convertidos em "pontos". | Enganosa no Enem, que não pontua assim. Não recomendada. |
 | C. Estimativa por TRI | Nota por área na escala do Enem. | Exige os parâmetros oficiais de cada item, a implementação do modelo e validação contra resultados conhecidos. Sem isso, **não prometer**. |
 
@@ -231,18 +231,16 @@ Invariantes:
 | 12 | Simulado do Enem com espanhol | Processamento | Corrige as questões em espanhol. |
 | 13 | Prova retirada | Consulta e histórico | Some das listas; o resultado antigo continua legível. |
 
-## 7. Perguntas para o produto
+## 7. Decisões de 27/12/2026
 
-Cada uma traz a recomendação.
-
-| # | Pergunta | Recomendação |
+| # | Tema | Decisão |
 | --- | --- | --- |
-| 1 | Quem escreve e revisa a explicação e a classificação das questões? | Lançar sem elas e acrescentar aos poucos, com autor e revisor. |
-| 2 | Como tratar textos e imagens de terceiros nas provas? | Publicar só o que estiver liberado, item a item. |
-| 3 | Pedir autorização por escrito à Fuvest e à Comvest e parecer jurídico sobre o Enem? | Sim, antes da primeira carga. |
-| 4 | Qual vestibular e quais anos entram primeiro? | Enem, das edições mais recentes para as antigas. |
-| 5 | Mostrar acertos ou uma nota estimada no simulado? | Acertos. |
-| 6 | Perguntar a língua estrangeira ao começar o simulado? | Sim. |
-| 7 | Gabarito alterado recalcula simulados concluídos? | Sim, informando no resultado. |
-| 8 | Quem faz a carga e a revisão do conteúdo? | Duas pessoas diferentes. |
-| 9 | Publicar tema sem os textos de apoio, quando não liberados? | Sim, com link para a prova oficial. |
+| 1 | Explicação e classificação das questões | Lançar sem elas e acrescentar aos poucos, com autor e revisor. |
+| 2 | Textos e imagens de terceiros | Publicar só o que estiver liberado, item a item. |
+| 3 | Licença das provas | Pedir autorização por escrito à Fuvest e à Comvest e parecer jurídico sobre o Enem antes da primeira carga. |
+| 4 | Ordem de entrada | Enem, das edições mais recentes para as antigas. |
+| 5 | Resultado do simulado | Acertos, sem nota estimada. |
+| 6 | Língua estrangeira | Perguntar ao começar o simulado. |
+| 7 | Gabarito alterado | Recalcular os simulados concluídos e informar no resultado. |
+| 8 | Carga e revisão | Duas pessoas diferentes. |
+| 9 | Tema sem textos de apoio liberados | Publicar com o link para a prova oficial. |

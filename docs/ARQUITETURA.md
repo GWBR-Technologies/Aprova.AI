@@ -141,6 +141,12 @@ Um comando ou uma consulta só existe depois de entrar nestas tabelas e ter o co
 | `GetStudyProfile` | `GET /v1/me/study-profile` | Perfil de estudo; campos nulos quando não informados. | Aprovada em 27/12/2026 |
 | `GetStudySchedule` | `GET /v1/me/study-schedule` | Cronograma; listas vazias quando não há um. | Aprovada em 27/12/2026 |
 | `GetFocusSummary` | `GET /v1/me/focus-summary` | Totais de foco do dia em `America/Sao_Paulo`. | Aprovada em 27/12/2026 |
+| `GetExamPaperList` | `GET /v1/exam-papers` | Provas publicadas de um vestibular. | Proposta |
+| `GetExamPaperQuestions` | `GET /v1/exam-papers/{paperId}/questions` | Questões do simulado, sem gabarito. | Proposta |
+| `GetTopicList` | `GET /v1/topics` | Temas de estudo. | Proposta |
+| `GetPracticeQuestions` | `GET /v1/questions` | Questões do treino, com gabarito. | Proposta |
+| `GetEssayThemeList` | `GET /v1/essay-themes` | Temas de redação publicados. | Proposta |
+| `GetEssayTheme` | `GET /v1/essay-themes/{themeId}` | Um tema de redação. | Proposta |
 
 A autenticação (`login`, `refresh` e `logout` em `/v1/auth`) fica fora do modelo de comandos, porque devolve resposta síncrona. O `logout` aceita o campo opcional `pushToken`, que remove o aparelho da conta.
 
@@ -184,6 +190,8 @@ O catálogo inicial deriva dos fluxos descritos no pedido de arquitetura. Um eve
 | `MockExamProcessed` | Worker `mock-exam-processing` | Projetor de desempenho e Worker `notifications` |
 | `StudyProfileUpdated` | Comando `UpdateStudyProfile` | Projetor de perfil de estudo |
 | `StudyScheduleSaved` | Comando `SaveStudySchedule` | Projetor de cronograma |
+| `ExamPaperPublished` e `ExamPaperWithdrawn` (propostos) | Carga de conteúdo, por operador | Projetor de provas |
+| `EssayThemePublished` e `EssayThemeWithdrawn` (propostos) | Carga de conteúdo, por operador | Projetor de temas de redação |
 
 `StudyProfileUpdated` e `StudyScheduleSaved` (aprovados em 27/12/2026) usam o `userId` como `aggregateId`, porque há um perfil e um cronograma por aluno. Os valores não vão no evento: o projetor lê o estado atual no banco.
 
@@ -514,8 +522,8 @@ Cada item abaixo exige decisão antes de qualquer implementação que dependa de
 | Biblioteca de validação em tempo de execução | Esquemas de validação e o impacto em D7. | Proposta: `zod` somente no backend, com `contracts/` só de tipos (o esquema do backend é verificado contra o tipo com `satisfies`), o que preserva D7. Decidido. |
 | Expo Router e biblioteca de dados do cliente | Onde fica a composição de `src/app/` (§10.4). | Aprovado (P5): Expo Router e TanStack Query, implementados. |
 | Contrato exato do GPT 6.1 - Terra | `AiPort`, limites de taxa e prompts. | Parcial: identificador, preços, limites de contexto e de saída e suporte a saída estruturada confirmados (§7). Em aberto: limite de taxa da conta e formato do resultado, que depende da rubrica. |
-| Rubrica de correção de redação e regras de simulado | Esquema do resultado da IA e dos eventos. | Em aberto (produto). Propostas em [`specs/correcao-redacao.md`](specs/correcao-redacao.md) e [`specs/questoes-e-simulados.md`](specs/questoes-e-simulados.md). |
-| Origem dos temas de redação e das questões | Modelo de conteúdo, carga e revisão. | Decidido em 27/12/2026: provas anteriores, organizadas pelo modelo de vestibular que o aluno escolhe (Enem, Fuvest e outros). Em aberto: licença de uso, carga e revisão. |
+| Rubrica de correção de redação e regras de simulado | Esquema do resultado da IA e dos eventos. | Em aberto (produto). A rubrica tem proposta em [`specs/correcao-redacao.md`](specs/correcao-redacao.md). Do simulado, está decidido mostrar acertos; faltam as regras de questão anulada. |
+| Origem dos temas de redação e das questões | Modelo de conteúdo, carga e revisão. | Decidido em 27/12/2026: provas anteriores por vestibular, começando pelo Enem; só se publica o que tiver uso liberado; o simulado mostra acertos, sem nota estimada; carga e revisão por duas pessoas ([`specs/questoes-e-simulados.md`](specs/questoes-e-simulados.md), §7). Em aberto: parecer sobre o Enem, autorizações da Fuvest e da Comvest e os contratos propostos no §4. |
 | Fonte do plano Premium (assinatura, cobrança, preço, período de teste) | Implementação real de `EntitlementPort` e custos de loja. | Em aberto; custos estimados nos guias. |
 | Janela da cota de redação (mês corrido ou 30 dias móveis) | Regra de `SubmitEssay` e texto da interface. | Premissa: mês corrido em `America/Sao_Paulo`; confirmar com o produto. |
 | Exceção: `GetEntitlements` lê o write store pela `EntitlementPort` | O plano e a cota precisam ser exatos; a alternativa são os eventos `PlanChanged` e `UserRegistered` mais uma projeção. | Decidido: a exceção foi aprovada. |
