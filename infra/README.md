@@ -30,6 +30,7 @@ O `Dockerfile` do backend fica em `backend/Dockerfile`; os fluxos de CI/CD em `.
 - **Atualizar `infra/` na VM:** `git -C /opt/aprova/repo pull --ff-only`, revise e rode `docker compose up -d`. Imagens de terceiros (Caddy, PostgreSQL, Redis) são atualizadas na janela mensal com `docker compose pull`.
 - **Backup:** automático às 03:30; cópia fora da VM com `BACKUP_RCLONE_REMOTE` em `backup.env`. Simulado mensal, na máquina de quem tem a chave privada (Docker, `age` e este repositório): `./infra/scripts/restore-drill.sh --key <chave-age> --file <arquivo>.dump.age`. Restauração real: runbook R3 do guia (os papéis de grupo vêm antes do `pg_restore`).
 - **Alertas:** carregue `observability/alerts.yml` no Grafana Cloud e importe `dashboard-operacao.json`. Runbooks: guia §18.
+- **Acervo:** `docker compose run --rm -v "<pasta>:/acervo:ro" acervo node src/bootstrap/content.ts <comando> /acervo --database aprovaai` (guia §22.5).
 - **Logs:** ficam no journal do host (o `bootstrap-host.sh` o torna persistente, com limite de 500 MB); `docker compose logs <serviço>` funciona normalmente.
 
 Nada aqui foi executado em uma VM real; o que foi verificado num computador local está no §21.1 do guia.

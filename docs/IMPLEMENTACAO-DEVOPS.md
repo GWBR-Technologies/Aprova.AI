@@ -1097,7 +1097,7 @@ Atualizado em 27/12/2026. A camada de DevOps foi implementada no repositório; e
 9. **EAS (§12.1).** O domínio da API ainda não existe e o repositório é público, então `eas.json` usa `"environment"` por perfil e `EXPO_PUBLIC_API_URL` é criada nas variáveis do EAS (`eas env:create`), em vez de a URL ficar no arquivo. O perfil `development` exige `expo-dev-client`, que ainda não é dependência do app (decisão do Front-End). `mobile-build.yml` é manual ou por etiqueta `v*` (perfil `preview`) e enfileira com `--no-wait`; o `eas-cli` está fixado em 24.14.0, versão com mais de duas semanas de lançamento em 02/11/2026. O job usa o ambiente `mobile` do GitHub: guarde o `EXPO_TOKEN` como segredo desse ambiente, restrito a `master` e às etiquetas `v*`, para que um ramo alterado por quem tem escrita não leia o token. O envio às lojas (`eas submit`) continua manual.
 10. **Observabilidade (§13).** Os serviços gravam os logs no journal do host (driver `journald`, com o rótulo `com.docker.compose.service`), e o Alloy monta só `/var/log/journal` e `/etc/machine-id`, somente leitura. Ele **não** monta o socket do Docker nem `/var/lib/docker/containers`: essa pasta guarda o `config.v2.json` de cada contêiner, com as variáveis de ambiente e portanto os segredos, e o Alloy tem saída para a internet. Resta que ele pode ler o journal inteiro do host; as linhas que não são de contêineres do Compose são descartadas. O `node-exporter` roda na rede do Compose, sem rede do host, e por isso não mede a rede da VM (o alerta de ociosidade usa CPU e memória). O papel `aprova_monitor` (`pg_monitor`) é criado por `infra/scripts/create-monitor-role.sh`; ele não consta entre os papéis do Back-End.
 11. **Backups (§14).** A cópia externa usa `rclone` e não fixa o destino (decisão em aberto da equipe de DevOps, §20.2): configure `BACKUP_RCLONE_REMOTE` em `backup.env`. A retenção do destino externo é do próprio armazenamento. O simulado de restauração é manual porque a chave privada do `age` fica fora da VM (`--key`); ele lê a imagem do PostgreSQL direto do `compose.yml`, porque `docker compose config` exigiria os arquivos de segredo da VM. A restauração cria antes os papéis de grupo (`restore-roles.sql`), que o `pg_dump` não carrega; uma migração que crie papel novo precisa incluí-lo nesse arquivo.
-12. **Back-End (resposta de 02/11/2026, PR #1).** O Back-End criou os grupos `aprova_api` (API e relay) e `aprova_worker` na migração `0001`; os logins ficam com o DevOps: `infra/scripts/create-db-logins.sh` cria `aprova_api_login`, `aprova_relay_login` e `aprova_worker_login` a partir da `DATABASE_URL` de cada `.env` (senha hexadecimal) e os coloca nos grupos. As migrações rodam sempre com `aprova_admin` (`migrate.env`). Variáveis: `ESSAY_RATE_LIMIT_PER_MIN` é do Worker, `AI_PROMPT_VERSION` vai em `worker.env` (sem ela o Worker não consome a fila de correção), `AI_TIMEOUT_MS=120000` e `JWT_ISSUER=aprovaai-api`, `JWT_AUDIENCE=aprovaai-app`. Os testes de integração do CI usam `TEST_DATABASE_URL` e `TEST_REDIS_URL` (instâncias descartáveis; sem elas são pulados). O relay entra no scrape do Alloy e os alertas usam `queue_jobs`, `queue_oldest_waiting_age_seconds`, `ai_cost_month_to_date_usd` e `ai_monthly_budget_usd`; `outcome="rejected"` não conta como falha da IA.
+12. **Back-End (resposta de 02/11/2026, PR #1).** O Back-End criou os grupos `aprova_api` (API e relay) e `aprova_worker` na migração `0001`; os logins ficam com o DevOps: `infra/scripts/create-db-logins.sh` cria `aprova_api_login`, `aprova_relay_login` e `aprova_worker_login` a partir da `DATABASE_URL` de cada `.env` (senha hexadecimal) e os coloca nos grupos. As migrações rodam sempre com `aprova_admin` (`migrate.env`). Variáveis: `ESSAY_RATE_LIMIT_PER_MIN` é do Worker, `AI_PROMPT_VERSION` vai em `worker.env` (sem ela o Worker não consome a fila de correção), `AI_TIMEOUT_MS=120000` (o modelo passou a 60000 com o envio por foto, §6) e `JWT_ISSUER=aprovaai-api`, `JWT_AUDIENCE=aprovaai-app`. Os testes de integração do CI usam `TEST_DATABASE_URL` e `TEST_REDIS_URL` (instâncias descartáveis; sem elas são pulados). O relay entra no scrape do Alloy e os alertas usam `queue_jobs`, `queue_oldest_waiting_age_seconds`, `ai_cost_month_to_date_usd` e `ai_monthly_budget_usd`; `outcome="rejected"` não conta como falha da IA.
 13. **PDFs.** Os PDFs de `docs/` não foram regenerados nesta alteração (a ferramenta usada para gerá-los não está disponível no ambiente); regenerar `docs/IMPLEMENTACAO-DEVOPS.pdf` e `docs/ARQUITETURA.pdf` com a ferramenta de origem.
 
 ### 21.3 Dependências de outras equipes
@@ -1170,21 +1170,43 @@ Esses identificadores são públicos.
 4. No seu computador, `ssh-keygen -t ed25519`. A chave privada nunca sai dele.
 5. Criar a instância `VM.Standard.A1.Flex` com Ubuntu 24.04 para Arm, informando a chave **pública**. Anote o IP público.
 
-**Imagens das provas (só quando a equipe avisar que o backend passou a usá-las).** As imagens das questões ficam num bucket próprio, separado do das fotos dos alunos, porque a regra é outra: são permanentes, sem dado pessoal e gravadas só por quem carrega o acervo. O app não lê o bucket: ele pede a imagem à API.
+**Armazenamento de arquivos (só quando a equipe avisar que o backend passou a usá-lo).** São dois buckets privados, com regras diferentes: `aprovaai-fotos`, das fotos das redações (dado pessoal, apagadas depois da correção), e `aprovaai-provas`, das imagens das questões (permanentes, sem dado pessoal, gravadas só por quem carrega o acervo). O app não lê nenhum dos dois: envia a foto direto ao bucket, por uma autorização assinada pela API, e pede a imagem da questão à própria API.
 
-1. Em *Storage → Buckets*, criar `aprovaai-provas`, camada *Standard*, **privado** e sem regra de ciclo de vida. Anote o *namespace* e a região.
-2. Criar dois usuários só para isso, cada um no seu grupo: um para o servidor (só leitura) e outro para quem publica o acervo (grava, não apaga). Políticas:
+1. Em *Storage → Buckets*, criar os dois, camada *Standard*, **privados** e com o versionamento desligado (é o padrão; ligado, apagar uma foto deixaria a versão antiga). Anote o *namespace* e a região.
+2. Criar a regra que apaga as fotos que sobrarem. Primeiro, no compartimento raiz, a política que autoriza o serviço a apagar (troque a região se for outra):
 
    ```text
-   Allow group aprovaai-app to read buckets in tenancy where target.bucket.name='aprovaai-provas'
-   Allow group aprovaai-app to read objects in tenancy where target.bucket.name='aprovaai-provas'
+   Allow service objectstorage-sa-saopaulo-1 to manage object-family in tenancy where any {request.permission='BUCKET_INSPECT', request.permission='BUCKET_READ', request.permission='OBJECT_INSPECT', request.permission='OBJECT_DELETE'}
+   ```
+
+   Depois, só no `aprovaai-fotos`, em *Lifecycle Policy Rules*: ação **Delete**, **30** dias, filtro de nome com o prefixo `essays/`. A primeira execução pode levar até 24 horas. Se o console recusar a regra por falta de permissão, acrescente à política `OBJECT_UPDATE_TIER` e `OBJECT_VERSION_DELETE`, como no exemplo da Oracle.
+3. Criar três usuários, cada um no seu grupo, para cada processo ter só o que usa:
+
+   | Grupo | Usado por | Fotos | Imagens das provas |
+   | --- | --- | --- | --- |
+   | `aprovaai-api` | API | envia e consulta; não lê nem apaga | lê |
+   | `aprovaai-worker` | Worker | lista, lê e apaga | nada |
+   | `aprovaai-acervo` | quem publica o acervo | nada | grava; não apaga |
+
+   ```text
+   Allow group aprovaai-api to read buckets in tenancy where any {target.bucket.name='aprovaai-fotos', target.bucket.name='aprovaai-provas'}
+   Allow group aprovaai-api to manage objects in tenancy where all {target.bucket.name='aprovaai-fotos', any {request.permission='OBJECT_INSPECT', request.permission='OBJECT_CREATE', request.permission='OBJECT_OVERWRITE'}}
+   Allow group aprovaai-api to read objects in tenancy where target.bucket.name='aprovaai-provas'
+   Allow group aprovaai-worker to read buckets in tenancy where target.bucket.name='aprovaai-fotos'
+   Allow group aprovaai-worker to manage objects in tenancy where all {target.bucket.name='aprovaai-fotos', any {request.permission='OBJECT_INSPECT', request.permission='OBJECT_READ', request.permission='OBJECT_DELETE'}}
    Allow group aprovaai-acervo to read buckets in tenancy where target.bucket.name='aprovaai-provas'
    Allow group aprovaai-acervo to manage objects in tenancy where all {target.bucket.name='aprovaai-provas', any {request.permission='OBJECT_INSPECT', request.permission='OBJECT_READ', request.permission='OBJECT_CREATE', request.permission='OBJECT_OVERWRITE'}}
    ```
 
-3. Em cada usuário, gerar uma *Customer Secret Key* (**segredo**; são no máximo duas por usuário) e copiá-la na hora para o cofre. A do servidor vai para os `.env` da VM; a de quem publica fica só no arquivo usado pelos comandos do acervo.
+4. Em cada usuário, gerar uma *Customer Secret Key* (**segredo**; são no máximo duas por usuário, o que permite trocar sem parar) e copiá-la na hora para o cofre. A da API vai para `api.env`, a do Worker para `worker.env` e a de quem publica para `acervo.env`, todos em `/opt/aprova/secrets`.
+5. Preencher `STORAGE_ENDPOINT` (`https://<namespace>.compat.objectstorage.<região>.oraclecloud.com`), `STORAGE_REGION` e os nomes dos buckets: `PHOTO_BUCKET_NAME` em `api.env` e `worker.env`, sempre juntos, e `CONTENT_BUCKET_NAME` em `api.env` e `acervo.env`. Depois, como `deploy`: `cd /opt/aprova/repo/infra && docker compose up -d`.
+6. Antes de liberar o envio de fotos e a primeira publicação com imagem, a equipe repete os testes de armazenamento contra a Oracle (`essay-images` e `content-images`) com um usuário só de teste; cada suíte cria um bucket, que precisa ser apagado depois. **Nada disto foi testado numa conta real.**
 
-O espaço e as requisições entram nos mesmos limites gratuitos acima; os rascunhos do Enem de 2022 a 2026 têm cerca de 65 MB de imagens. Nada é publicado antes da confirmação dos direitos de uso. Estas permissões ainda não foram testadas numa conta real.
+**Cuidado:** depois que o app começar a enviar fotos, nunca esvazie `PHOTO_BUCKET_NAME` em `worker.env`. Sem ele, a exclusão de conta termina sem apagar as fotos (só a regra de 30 dias as remove), e o único aviso é uma linha no log da partida.
+
+**Publicar o acervo.** Copie a pasta para a VM e, em `infra/`, rode `docker compose run --rm -v "<pasta>:/acervo:ro" acervo node src/bootstrap/content.ts <comando> /acervo --database aprovaai`, com `import` e `--by <nome>`, depois `review` com o `--by` de **outra** pessoa e por fim `publish`. As imagens dos itens liberados sobem antes da publicação. Guarde as pastas: o bucket das provas não entra no backup.
+
+O espaço e as requisições entram nos mesmos limites gratuitos acima; os rascunhos do Enem de 2022 a 2026 têm cerca de 65 MB de imagens. Nada é publicado antes da confirmação dos direitos de uso.
 
 **Não faça upgrade para Pay As You Go sem decidir:** o que passar do gratuito é cobrado. A Oracle pode recolher VM ociosa (7 dias com CPU, rede e memória abaixo de 20%) e suspender conta parada por 30 dias ou mais. Sem usuários, o risco é real: com a pilha parada, os contêineres somaram menos de 500 MB num teste local. A proteção é o backup externo e o runbook R6.
 
@@ -1210,7 +1232,7 @@ git clone https://github.com/GWBR-Technologies/Aprova.AI.git
 sudo OPS_USER=ubuntu ./Aprova.AI/infra/scripts/bootstrap-host.sh
 sudo -u deploy bash
 cd /opt/aprova/secrets
-for f in common api worker relay migrate caddy alloy backup; do install -m 600 /opt/aprova/repo/infra/env/$f.env.example $f.env; done
+for f in common api worker relay migrate caddy alloy backup acervo; do install -m 600 /opt/aprova/repo/infra/env/$f.env.example $f.env; done
 for f in postgres_password redis_password postgres_monitor_password; do openssl rand -hex 32 | tr -d '\n' > $f; chmod 644 $f; done
 ```
 
@@ -1220,6 +1242,7 @@ Depois, edite cada `.env`:
 - `migrate.env`: a senha do PostgreSQL. `api.env`, `relay.env` e `worker.env`: uma senha nova em cada um (`openssl rand -hex 32`).
 - `worker.env`: a chave da IA (**segredo**, gerada no painel do provedor) e `AI_MODEL`. Defina `AI_MONTHLY_BUDGET_USD`: sem ele o alerta de custo nunca dispara. Deixe `AI_PROMPT_VERSION` vazia até as notas da IA serem comparadas com as de um corretor; enquanto isso, as redações não são corrigidas.
 - `caddy.env`: `API_DOMAIN` e o e-mail do certificado. `alloy.env`: os dados do passo 6.
+- `STORAGE_*` e os nomes dos buckets ficam vazios até o armazenamento existir (§22.5); `acervo.env` só é usado para publicar o acervo.
 
 Por fim: rodar o `bootstrap-host.sh` de novo, promover a primeira imagem (*Actions → promote-production*, no ramo `master`, com o SHA completo de um commit em que o fluxo `backend-image` rodou, porque a promoção exige as verificações `image` e `scan` dele) e seguir o passo 5 do `infra/README.md`. Na primeira promoção o fluxo termina vermelho na espera do `/readyz`, porque a VM ainda não subiu; a etiqueta `production` já terá sido movida.
 
@@ -1249,14 +1272,13 @@ Por fim: rodar o `bootstrap-host.sh` de novo, promover a primeira imagem (*Actio
 | `EXPO_TOKEN` | Ambiente `mobile` do GitHub |
 | Conta de serviço do FCM, chave do APNs, credenciais de loja | EAS |
 | Chave privada de SSH | Só no computador de quem a gerou |
-| *Customer Secret Keys* do armazenamento de arquivos | `.env` na VM; a de quem publica o acervo, só no arquivo dos comandos do acervo |
+| *Customer Secret Keys* do armazenamento de arquivos | `api.env`, `worker.env` e `acervo.env` na VM, uma diferente em cada |
 
 **Pode enviar à equipe:** `bundleIdentifier`/`package`, identificadores de cliente do Google, `projectId` do EAS, domínio e IP da API, região e *namespace* da Oracle, nomes dos buckets e o nome do destino de backup.
 
 ### 22.12 Decisões que ainda são suas
 
 - Orçamento mensal da IA (`AI_MONTHLY_BUDGET_USD`).
-- Por quanto tempo guardar a foto da redação (LGPD; há alunos menores de idade).
 - Destino externo dos backups.
 - Sentry: aguarda aprovação; `SENTRY_DSN` pode ficar vazio.
 
