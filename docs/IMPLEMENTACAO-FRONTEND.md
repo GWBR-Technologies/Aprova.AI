@@ -834,7 +834,7 @@ Os marcos `B#` e `D#` referem-se aos guias do Back-End e do DevOps. Cada marco s
 
 ## 18. Estado da implementação
 
-Atualizado em 02/11/2026. Verificação: `npm run lint`, `npm run typecheck` e `npm test` passam; `npx expo export` gera os bundles de Android e iOS. **Nada foi verificado em aparelho real** (login nativo, SQLite, push e leitores de tela dependem de build de desenvolvimento).
+Atualizado em 27/12/2026. Verificação: `npm run lint`, `npm run typecheck` e `npm test` passam; `npx expo export --platform ios --platform android` gera os dois bundles (a web não é alvo e `react-native-web` não é dependência). As telas foram conferidas em 393×852 num navegador, com sessão e rede simuladas numa cópia descartável. **Nada foi verificado em aparelho real** (login nativo, botão da Apple, câmera, SQLite, push e leitores de tela dependem de build de desenvolvimento).
 
 ### 18.1 Marcos
 
@@ -842,13 +842,15 @@ Atualizado em 02/11/2026. Verificação: `npm run lint`, `npm run typecheck` e `
 | --- | --- | --- |
 | F0 | Feito | `.gitignore` cobre `.env`; aliases; scripts `lint`, `typecheck` e `test`; dependências de P5, P7 e P8 (sem Sentry, que é P9) |
 | F1 | Feito | `theme.ts` (identidade em `docs/DESIGN.md`), componentes, cliente HTTP com classificação de erro e renovação única, Expo Router |
-| F2 | Código feito, sem verificação | Sessão, refresh rotativo, login Google e Apple. Falta a API (B2), o client id do Google, `bundleIdentifier` e `package` para configurar os plugins nativos |
+| F2 | Código feito, sem verificação | Sessão, refresh rotativo, login Google e Apple. A API de autenticação (B2) está pronta; faltam o client id do Google, `bundleIdentifier` e `package` para configurar os plugins nativos e conferir o login em aparelho |
 | F3 | Feito | Outbox em SQLite com testes sobre SQL real (`node:sqlite`). Só o comando `SubmitEssay` existe |
 | F4 | Feito para redação | `GetEssay` e `GetEntitlements`, intervalo crescente e parada aos 5 minutos; `asOf` formatado em `useUpdatedAgo` e usado na redação concluída. Telas de estatística dependem do F7 |
 | F5 | Feito para texto; foto parcial | Gate Premium, cota do servidor, envio de texto pelo outbox, estados do §6.5, rejeições e reenvio com novo `commandId`. A captura local da foto (câmera, várias páginas, tirar outra, remover) existe em `redacao/foto`, mas o envio da foto depende do contrato |
 | F6 | Parcial | Recebimento, validação do corpo, invalidação e abertura da tela por `aprovaai://`. Falta registrar o token (depende de `RegisterPushToken` e de credenciais) |
 | F7 | Bloqueado | Faltam contratos do produto (abaixo) |
 | F8 | Não iniciado | Sem Sentry (P9 não aprovada), sem auditoria com TalkBack e VoiceOver, sem build de loja |
+
+As telas do canvas foram trazidas para o app (tema único, cinco abas, rotas de foco). O que não tem backend nem conteúdo aprovado só existe em desenvolvimento: onboarding, cronograma, objetivo de nota, questão, resultado de simulado, fila e revisão de conteúdo, resultado de redação, conquistas, compartilhar, planos e assistentes. Início, Estudo, Simulados, Redação e Perfil mostram estado vazio ou só o que já funciona. Os cronômetros (Pomodoro, 52/17 e Flowtime) funcionam em produção, medidos pelo relógio do aparelho, mas as sessões não são salvas.
 
 ### 18.2 Mapa do código
 
@@ -860,8 +862,11 @@ Atualizado em 02/11/2026. Verificação: `npm run lint`, `npm run typecheck` e `
 | `src/core/events/` | `poll-interval.ts`, `push-notice.ts` e `push-listeners.ts` |
 | `src/core/storage/` | `token-storage.ts` (refresh token no SecureStore) |
 | `src/features/essay/` | `commands/`, `queries/` (mapeador, estado de tela, chaves), `events/` e `ui/` |
-| `src/features/account/` | Login e conta (sair com confirmação quando há envios pendentes) |
-| `src/components/`, `src/hooks/`, `src/constants/theme.ts` | UI compartilhada, formatadores e tokens |
+| `src/features/account/` | Login, perfil com plano e cota do servidor (sair com confirmação quando há envios pendentes), onboarding e planos |
+| `src/features/home/`, `questions/`, `mock-exams/`, `routine/`, `performance/`, `assistant/` | Telas de cada contexto; um contexto não importa outro |
+| `src/mocks/` | Dados de exemplo das telas sem backend, usados só em desenvolvimento. É uma camada nova, ainda fora da tabela do §10.3 da arquitetura: só `src/features/` importa, e ela só importa `src/constants/` |
+| `src/app/` | Rotas finas, grupos por contexto e `_layout.tsx` com sessão, outbox, push e rotas protegidas |
+| `src/components/`, `src/hooks/`, `src/constants/` | UI compartilhada, cronômetros, formatadores, tokens e o registro de rotas |
 
 Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável e os guias de importação usam `@/core/outbox/instance` (não `outbox`); a tabela ganhou a coluna `resource_id`, porque depois do `202` o `body` é apagado e o app perderia o `essayId`; a seleção do outbox é FIFO estrito (um comando que aguarda o atraso bloqueia os mais novos); um `401` depois da tentativa de renovação mantém o comando na fila, em vez de marcá-lo como `failed`.
 
@@ -873,7 +878,8 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | Redação por foto com transcrição pela IA (decidido em 02/11/2026) | Produto, Back-End e DevOps | Falta o contrato de envio de imagem (arquivo ou URL pré-assinada), o armazenamento, o passo de transcrição no Worker e o estado de tela correspondente. No app falta guardar a imagem no outbox até o `202` e enviar; a captura e a revisão local já existem. Até lá o app envia texto e o botão de enviar da foto fica desabilitado com o motivo |
 | Aprovação de P1, P4 e P9; comando `RegisterPushToken`; consulta `GetEssayList` | Produto | O acompanhamento de redações vem do outbox deste aparelho (7 dias) até `GetEssayList` existir |
 | Formato de `result` e `failure` de `GetEssay` e rubrica | Produto e Back-End | A tela de redação concluída avisa que o resultado ainda não é exibido |
-| Campos de `AnswerQuestion`, `RecordRoutineProgress` e `CompleteMockExam`; formato de `GetPerformanceSummary`, `GetMockExamHistory` e `GetMockExamResult`; limites de texto | Produto | Sem telas de questões, rotina, simulados e desempenho |
+| Campos de `AnswerQuestion`, `RecordRoutineProgress` e `CompleteMockExam`; formato de `GetPerformanceSummary`, `GetMockExamHistory` e `GetMockExamResult`; limites de texto | Produto | As telas de questões, rotina, simulados e desempenho existem só em desenvolvimento |
+| Leitura em voz alta (`expo-speech`), fontes Poppins e Inter (`expo-font`) e logo final | Aprovação | O botão “Ouvir” não toca áudio e o app usa a fonte do sistema |
 | Fonte do Premium e oferta; política de privacidade e LGPD | Produto e jurídico | `PremiumGate` só informa que o recurso é Premium |
 | `bundleIdentifier`, `package`, client id do Google, credenciais do Firebase e da Apple, `projectId` do EAS | Produto e DevOps | Plugins nativos e token de push não configurados em `app.json` |
 | `EXPO_PUBLIC_API_URL` de desenvolvimento | DevOps | Sem ela o cliente falha na primeira chamada |
@@ -884,6 +890,8 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 
 `jest` e `@types/jest` (exigidos por `jest-expo`), `@react-native/jest-preset` na versão 0.86.3 (peer do `jest-expo`; a 0.88 é incompatível com o React Native 0.86) e `test-renderer` (peer do `@testing-library/react-native` 14). Todas são de desenvolvimento. `expo-doctor` aponta uma divergência de patch já existente no pacote `expo` (`57.0.24` instalado, `~57.0.31` esperado), que não foi alterada.
 
+Para as telas do canvas entraram `lucide-react-native`, `react-native-svg` e `react-dom` (na mesma versão exata do `react`), com o lockfile gerado com `legacy-peer-deps`. O Jest aponta `lucide-react-native` para o build CommonJS (`moduleNameMapper` no `package.json`).
+
 ### 18.5 Limitações conhecidas
 
 - As fotos ficam só em memória e no cache do aparelho (`expo-camera` as salva lá). Apagá-las explicitamente exigiria `expo-file-system`, que não foi aprovado; até o envio existir, o sistema as limpa quando precisar de espaço. Como a foto é dado pessoal, isso deve ser resolvido junto com o envio.
@@ -893,6 +901,7 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 - Rascunho da redação só existe em memória; sair da tela o perde (guardá-lo em disco exigiria nova decisão de armazenamento).
 - `EssayListItem` abre uma consulta por redação enquanto ela não concluir; com muitos itens em processamento há várias consultas simultâneas.
 - Um comando `submit-essay` descartado depois de o servidor já tê-lo aceito não cancela a correção.
+- Os ajustes do Pomodoro valem até o app ser fechado; o som de troca de fase não existe.
 - Os testes de interface usam mocks de módulo para rede e outbox; o SQL do outbox é testado com `node:sqlite`, que não é o mesmo motor do `expo-sqlite`.
 
 ### 18.6 Envio da redação por foto: o que o app precisa do contrato
