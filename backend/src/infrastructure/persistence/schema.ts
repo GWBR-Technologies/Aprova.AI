@@ -22,6 +22,7 @@ import { essayThemes } from './schema-content.ts';
 import type { CommandAccepted } from '@contracts/commands/command-envelope.ts';
 import type { ConsentPurpose } from '@contracts/commands/record-consent.command.ts';
 import type { Plan } from '@contracts/queries/get-entitlements.query.ts';
+import type { EssayResult } from '@contracts/queries/essay-result.ts';
 import type { EssayFailureCode, EssayStatus } from '@contracts/queries/get-essay.query.ts';
 import type { MockExamStatus } from '@contracts/queries/get-mock-exam-result.query.ts';
 
@@ -90,7 +91,7 @@ export const essays = write.table(
     quotaPeriod: text('quota_period').notNull(), // 'AAAA-MM' em America/Sao_Paulo
     quotaRefunded: boolean('quota_refunded').notNull().default(false),
     version: integer('version').notNull().default(1),
-    result: jsonb('result').$type<Record<string, unknown>>(),
+    result: jsonb('result').$type<EssayResult>(),
     promptVersion: text('prompt_version'),
     model: text('model'),
     failureCode: text('failure_code').$type<EssayFailureCode>(),
@@ -232,7 +233,7 @@ export const essayView = read.table(
     status: text('status').$type<EssayStatus>().notNull(),
     themeId: uuid('theme_id'),
     transcript: text('transcript'),
-    result: jsonb('result').$type<Record<string, unknown>>(),
+    result: jsonb('result').$type<EssayResult>(),
     failureCode: text('failure_code').$type<EssayFailureCode>(),
     aggregateVersion: integer('aggregate_version').notNull(),
     createdAt: timestamptz('created_at').notNull(),

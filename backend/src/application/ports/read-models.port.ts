@@ -1,3 +1,4 @@
+import type { EssayResult } from '@contracts/queries/essay-result.ts';
 import type { EssayFailureCode, EssayStatus } from '@contracts/queries/get-essay.query.ts';
 import type { MockExamStatus } from '@contracts/queries/get-mock-exam-result.query.ts';
 
@@ -7,7 +8,7 @@ export type EssayViewRow = {
   status: EssayStatus;
   themeId: string | null;
   transcript: string | null;
-  result: Record<string, unknown> | null;
+  result: EssayResult | null;
   failureCode: EssayFailureCode | null;
   aggregateVersion: number;
   createdAt: Date;

@@ -1,3 +1,5 @@
+import type { EssayResult } from './essay-result.ts';
+
 export type EssayStatus = 'processing' | 'completed' | 'failed';
 
 /** Motivo da falha permanente da correção; o app mostra uma mensagem e a ação de reenviar. */
@@ -13,8 +15,7 @@ export type EssayView = {
   status: EssayStatus;
   themeId: string | null; // null só nas redações anteriores ao envio por foto
   transcript: string | null; // texto lido da folha, com os erros do aluno; preenchido quando concluída
-  // Formato definido pela rubrica de correção (em aberto com o produto).
-  result: Record<string, unknown> | null;
+  result: EssayResult | null;
   failure: { code: EssayFailureCode } | null;
   createdAt: string; // ISO 8601 em UTC
   asOf: string; // ISO 8601 em UTC

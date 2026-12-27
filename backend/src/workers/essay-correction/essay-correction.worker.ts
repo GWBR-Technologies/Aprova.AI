@@ -1,12 +1,14 @@
+import { type EssayGrading, gradingResult, isTooShort, rubricFor, tooShortResult } from '../../application/essay-grading.ts';
 import { assessTranscription } from '../../application/essay-transcription.ts';
 import { type AiOutput, type AiPort, type AiUsage, PermanentAiError } from '../../application/ports/ai.port.ts';
 import { type EssayImagePort, essayPages } from '../../application/ports/essay-image.port.ts';
-import type { AiStep, EssayRecord } from '../../application/ports/essay-store.port.ts';
+import type { AiStep, EssayOutcome, EssayRecord } from '../../application/ports/essay-store.port.ts';
 import type { Logger } from '../../application/ports/logger.port.ts';
 import { type Delivery, type MessageHandler, PermanentFailure } from '../../application/ports/queue.port.ts';
 import type { Tx, UnitOfWork } from '../../application/ports/unit-of-work.port.ts';
 
 import type { EssaySubmitted } from '@contracts/events/essay.event.ts';
+import type { ExamId } from '@contracts/queries/get-study-profile.query.ts';
 import type { EssayFailureCode } from '@contracts/queries/get-essay.query.ts';
 
 const CONSUMER = 'essay-correction';
@@ -21,9 +23,12 @@ type Deps = {
   logger: Logger;
   now: () => Date;
   newId: () => string;
-  promptVersion: string;
-  /** Valida a saída bruta contra o esquema da versão do prompt; null quando ela não serve. */
-  parseResult: (raw: unknown) => Record<string, unknown> | null;
+  correction: {
+    exam: ExamId;
+    promptVersion: string;
+    /** Valida a saída bruta contra o esquema da versão do prompt; null quando ela não serve. */
+    parse: (raw: unknown) => EssayGrading | null;
+  };
   transcription: {
     promptVersion: string;
     /** Valida a saída bruta da transcrição; null quando ela não serve. */
@@ -178,6 +183,32 @@ export function makeEssayCorrectionProcessor(deps: Deps): MessageHandler {
     throw new InvalidAiOutput(responses >= deps.maxInvalidOutputAttempts);
   }
 
+  /** Grava o resultado, devolve a cota quando for o caso e apaga as fotos. */
+  async function complete(message: EssaySubmitted, essayId: string, outcome: EssayOutcome) {
+    const now = deps.now();
+    const completed = await deps.uow.run(async (tx) => {
+      if (!(await tx.processedEvents.claim(CONSUMER, message.eventId))) return null;
+      const essay = await tx.essays.complete(essayId, outcome, now);
+      if (!essay) return null;
+      if (outcome.quotaRefunded) await tx.essayQuota.release(essay.userId, essay.quotaPeriod);
+      await tx.outbox.add({
+        eventId: deps.newId(),
+        type: 'EssayCorrected',
+        version: 1,
+        occurredAt: now.toISOString(),
+        aggregateId: essay.id,
+        aggregateVersion: essay.version,
+        correlationId: message.correlationId,
+        causationId: message.eventId,
+        payload: { essayId: essay.id, userId: essay.userId },
+      });
+      return essay;
+    });
+    if (!completed) return;
+    await removeImages(completed, message);
+    deps.logger.info({ correlationId: message.correlationId, eventId: message.eventId }, 'Redação corrigida');
+  }
+
   async function correct(delivery: Delivery, message: EssaySubmitted) {
     const pending = await deps.uow.run(async (tx) => {
       const essay = await tx.essays.find(message.aggregateId);
@@ -194,37 +225,25 @@ export function makeEssayCorrectionProcessor(deps: Deps): MessageHandler {
     }
     if (!theme) throw new MissingInput('Tema da redação não encontrado');
 
+    const rubric = theme.exam === deps.correction.exam ? rubricFor(theme.exam) : null;
+    if (!rubric) throw new MissingInput(`Sem correção configurada para ${theme.exam}`);
+
     const essayText = essay.text ?? (await transcribe(delivery, essay));
-    const correction = await deps.ai.correctEssay(
-      { essayText, theme, promptVersion: deps.promptVersion },
-      { signal: AbortSignal.timeout(deps.timeoutMs) },
-    );
-    const responses = await deps.uow.run((tx) => recordUsage(tx, essay.id, 'correction', delivery, correction, deps.promptVersion));
+    // Pode ser uma foto incompleta: o aluno vê o resultado e a cota volta, sem o custo da correção.
+    if (isTooShort(rubric, essayText)) {
+      await complete(message, essay.id, { result: tooShortResult(rubric), promptVersion: null, model: null, quotaRefunded: true });
+      return;
+    }
 
-    const result = deps.parseResult(correction.raw);
-    if (!result) throw new InvalidAiOutput(responses >= deps.maxInvalidOutputAttempts);
+    const { promptVersion, parse } = deps.correction;
+    const output = await deps.ai.correctEssay({ essayText, theme, promptVersion }, { signal: AbortSignal.timeout(deps.timeoutMs) });
+    const responses = await deps.uow.run((tx) => recordUsage(tx, essay.id, 'correction', delivery, output, promptVersion));
 
-    const now = deps.now();
-    const completed = await deps.uow.run(async (tx) => {
-      if (!(await tx.processedEvents.claim(CONSUMER, message.eventId))) return null;
-      const done = await tx.essays.complete(essay.id, { result, promptVersion: deps.promptVersion, model: correction.model }, now);
-      if (!done) return null;
-      await tx.outbox.add({
-        eventId: deps.newId(),
-        type: 'EssayCorrected',
-        version: 1,
-        occurredAt: now.toISOString(),
-        aggregateId: done.id,
-        aggregateVersion: done.version,
-        correlationId: message.correlationId,
-        causationId: message.eventId,
-        payload: { essayId: done.id, userId: done.userId },
-      });
-      return done;
-    });
-    if (!completed) return;
-    await removeImages(completed, message);
-    deps.logger.info({ correlationId: message.correlationId, eventId: message.eventId }, 'Redação corrigida');
+    const grading = parse(output.raw);
+    if (!grading) throw new InvalidAiOutput(responses >= deps.maxInvalidOutputAttempts);
+
+    const result = gradingResult(rubric, grading, essayText);
+    await complete(message, essay.id, { result, promptVersion, model: output.model, quotaRefunded: result.zeroReason === 'TOO_SHORT' });
   }
 
   return async (delivery) => {

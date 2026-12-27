@@ -12,6 +12,8 @@ export interface EssayImagePort {
   read(page: EssayPage): Promise<Uint8Array | null>;
   /** Apagar o que já não existe não é erro. */
   remove(pages: EssayPage[]): Promise<void>;
+  /** Apaga tudo o que o usuário enviou, inclusive páginas sem redação. Pode ser repetido; falha se sobrar algo. */
+  removeAllOf(userId: string): Promise<void>;
 }
 
 /** Armazenamento fora do ar ou não configurado: a API responde 503 e o Worker tenta de novo. */

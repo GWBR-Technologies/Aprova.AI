@@ -97,7 +97,7 @@ function metered(ai: AiPort, prices: AiPrices, m: Metrics): AiPort {
   };
 }
 
-// A correção depende do prompt e da rubrica do produto. Sem a versão configurada registrada, a fila
+// A versão do prompt só é ativada por configuração, depois da comparação com corretores. Sem ela, a fila
 // não é consumida: as redações aceitas continuam nela, sem se perder, até o Worker poder atendê-las.
 const promptVersion = optionalEnv('AI_PROMPT_VERSION');
 const prompt = promptVersion ? essayCorrectionPrompts[promptVersion] : undefined;
@@ -118,17 +118,14 @@ if (prompt) {
       logger,
       now,
       newId: randomUUID,
-      promptVersion: prompt.version,
-      parseResult: (raw) => {
-        const parsed = prompt.resultSchema.safeParse(raw);
-        return parsed.success ? parsed.data : null;
+      correction: {
+        exam: prompt.exam,
+        promptVersion: prompt.version,
+        parse: (raw) => prompt.gradingSchema.safeParse(raw).data ?? null,
       },
       transcription: {
         promptVersion: CURRENT_TRANSCRIPTION_PROMPT.version,
-        parse: (raw) => {
-          const parsed = CURRENT_TRANSCRIPTION_PROMPT.resultSchema.safeParse(raw);
-          return parsed.success ? parsed.data : null;
-        },
+        parse: (raw) => CURRENT_TRANSCRIPTION_PROMPT.resultSchema.safeParse(raw).data ?? null,
         maxChars: intEnv('ESSAY_TRANSCRIPT_MAX_CHARS', 10_000),
         maxIllegibleRatio: MAX_ILLEGIBLE_RATIO,
       },

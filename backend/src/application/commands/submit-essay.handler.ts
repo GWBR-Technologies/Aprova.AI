@@ -1,3 +1,4 @@
+import { rubricFor } from '../../domain/essay/rubric.ts';
 import { EssayPagesMissing, InvalidCommand } from '../errors.ts';
 import { type EssayImagePort, essayPages } from '../ports/essay-image.port.ts';
 import type { UnitOfWork } from '../ports/unit-of-work.port.ts';
@@ -50,6 +51,7 @@ export function makeSubmitEssayHandler(deps: Deps) {
       acceptCommand(tx, userId, cmd, 'SubmitEssay', now, async () => {
         const theme = await tx.essayThemes.findPublished(themeId);
         if (!theme) throw new InvalidCommand('Tema inexistente ou não publicado');
+        if (!rubricFor(theme.exam)) throw new InvalidCommand('Vestibular sem rubrica de correção');
 
         const quotaPeriod = await reserveEssaySlot(tx, userId, now, deps.rules);
         const created = await tx.essays.insert({

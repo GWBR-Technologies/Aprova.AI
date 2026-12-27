@@ -1,3 +1,4 @@
+import type { EssayResult } from '@contracts/queries/essay-result.ts';
 import type { EssayFailureCode, EssayStatus } from '@contracts/queries/get-essay.query.ts';
 
 export type EssayRecord = {
@@ -10,9 +11,18 @@ export type EssayRecord = {
   status: EssayStatus;
   quotaPeriod: string;
   version: number;
-  result: Record<string, unknown> | null;
+  result: EssayResult | null;
   failureCode: EssayFailureCode | null;
   createdAt: Date;
+};
+
+export type EssayOutcome = {
+  result: EssayResult;
+  // null quando o servidor deu a nota sem chamar a correção
+  promptVersion: string | null;
+  model: string | null;
+  /** true devolve a cota; quem chama a devolve na mesma transação. */
+  quotaRefunded: boolean;
 };
 
 export interface EssayRepository {
@@ -36,7 +46,7 @@ export interface EssayRepository {
   /** Só altera redações em processamento; devolve null quando nada mudou. */
   complete(
     id: string,
-    outcome: { result: Record<string, unknown>; promptVersion: string; model: string },
+    outcome: EssayOutcome,
     at: Date,
   ): Promise<EssayRecord | null>;
   /** Marca também que a cota foi devolvida; quem chama a devolve na mesma transação. */

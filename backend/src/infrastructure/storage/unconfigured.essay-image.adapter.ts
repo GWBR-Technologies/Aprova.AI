@@ -8,5 +8,5 @@ export function unconfiguredEssayImages(): EssayImagePort {
   const fail = async (): Promise<never> => {
     throw new EssayImagesUnavailable('Armazenamento de imagens não configurado');
   };
-  return { signUpload: fail, sizeOf: fail, read: fail, remove: fail };
+  return { signUpload: fail, sizeOf: fail, read: fail, remove: fail, removeAllOf: fail };
 }
