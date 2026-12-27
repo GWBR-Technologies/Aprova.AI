@@ -4,9 +4,12 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 
+import type { makeCreateEssayUploadHandler } from '../application/commands/create-essay-upload.handler.ts';
+import type { makeRecordConsentHandler } from '../application/commands/record-consent.handler.ts';
 import type { makeRegisterPushTokenHandler } from '../application/commands/register-push-token.handler.ts';
 import type { makeSubmitEssayHandler } from '../application/commands/submit-essay.handler.ts';
 import { Unauthenticated } from '../application/errors.ts';
+import type { makeGetConsentsHandler } from '../application/queries/get-consents.handler.ts';
 import type { makeGetEntitlementsHandler } from '../application/queries/get-entitlements.handler.ts';
 import type { makeGetEssayHandler } from '../application/queries/get-essay.handler.ts';
 import type { makeGetEssayListHandler } from '../application/queries/get-essay-list.handler.ts';
@@ -15,11 +18,14 @@ import type { makeGetMockExamResultHandler } from '../application/queries/get-mo
 import type { makeGetPerformanceSummaryHandler } from '../application/queries/get-performance-summary.handler.ts';
 import { registerErrorHandler } from './errors.ts';
 import { type AuthHandlers, registerAuthRoutes } from './routes/auth.routes.ts';
+import { registerConsentCommands } from './routes/commands/consent.commands.ts';
 import { registerEssayCommands } from './routes/commands/essay.commands.ts';
 import { registerPushTokenCommands } from './routes/commands/push-token.commands.ts';
 import { registerStudyCommands, type StudyCommandHandlers } from './routes/commands/study.commands.ts';
+import { type EssayUploadLimits, registerEssayUploadRoutes } from './routes/essay-uploads.routes.ts';
 import { registerHealthRoutes } from './routes/health.routes.ts';
 import { type ContentQueryHandlers, registerContentRoutes } from './routes/queries/content.routes.ts';
+import { registerConsentRoutes } from './routes/queries/consents.routes.ts';
 import { registerEntitlementsRoutes } from './routes/queries/entitlements.routes.ts';
 import { registerEssayRoutes } from './routes/queries/essays.routes.ts';
 import { registerMockExamRoutes } from './routes/queries/mock-exams.routes.ts';
@@ -38,7 +44,7 @@ declare module 'fastify' {
 export type ApiDeps = {
   logger: FastifyBaseLogger;
   bodyLimitBytes: number;
-  essayMaxChars: number;
+  essayLimits: EssayUploadLimits;
   /** SHA da versão em execução, devolvido no /readyz. */
   version?: string | null;
   verifyAccessToken: (token: string) => Promise<string | null>;
@@ -46,11 +52,14 @@ export type ApiDeps = {
   /** Recebe a latência de cada resposta; a composição a liga às métricas. */
   observeRequest?: (sample: { method: string; route: string; status: number; seconds: number }) => void;
   auth: AuthHandlers;
+  createEssayUpload: ReturnType<typeof makeCreateEssayUploadHandler>;
   commands: StudyCommandHandlers & {
     submitEssay: ReturnType<typeof makeSubmitEssayHandler>;
     registerPushToken: ReturnType<typeof makeRegisterPushTokenHandler>;
+    recordConsent: ReturnType<typeof makeRecordConsentHandler>;
   };
   queries: StudyQueryHandlers & ContentQueryHandlers & {
+    getConsents: ReturnType<typeof makeGetConsentsHandler>;
     getEntitlements: ReturnType<typeof makeGetEntitlementsHandler>;
     getEssay: ReturnType<typeof makeGetEssayHandler>;
     getEssayList: ReturnType<typeof makeGetEssayListHandler>;
@@ -109,8 +118,11 @@ export async function buildServer(deps: ApiDeps): Promise<FastifyInstance> {
         request.userId = userId;
       });
       registerStudyCommands(scope, deps.commands);
-      registerEssayCommands(scope, deps.commands.submitEssay, deps.essayMaxChars);
+      registerEssayCommands(scope, deps.commands.submitEssay, deps.essayLimits.maxPages);
+      registerEssayUploadRoutes(scope, deps.createEssayUpload, deps.essayLimits);
       registerPushTokenCommands(scope, deps.commands.registerPushToken);
+      registerConsentCommands(scope, deps.commands.recordConsent);
+      registerConsentRoutes(scope, deps.queries.getConsents);
       registerEntitlementsRoutes(scope, deps.queries.getEntitlements);
       registerEssayRoutes(scope, deps.queries);
       registerPerformanceRoutes(scope, deps.queries.getPerformanceSummary);

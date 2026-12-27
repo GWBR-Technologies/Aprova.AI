@@ -7,6 +7,8 @@ export function toEssayView(row: EssayViewRow): EssayView {
   return {
     essayId: row.essayId,
     status: row.status,
+    themeId: row.themeId,
+    transcript: row.status === 'completed' ? row.transcript : null,
     result: row.status === 'completed' ? row.result : null,
     failure: row.status === 'failed' && row.failureCode ? { code: row.failureCode } : null,
     createdAt: row.createdAt.toISOString(),
