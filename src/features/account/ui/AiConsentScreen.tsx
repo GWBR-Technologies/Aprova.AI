@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ActivityIndicator, Alert } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
@@ -8,6 +8,7 @@ import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { Spacing } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
 import { essayConsentKey, revokeEssayConsent, useEssayConsent, type EssayConsent } from '@/core/consent/essay-ai';
 import { formatDayMonth } from '@/hooks/format-day-month';
@@ -78,7 +79,7 @@ function Consent({ userId, onClose }: { userId: string; onClose: () => void }) {
         ) : undefined
       }
     >
-      <Card>
+      <Card style={styles.card}>
         <AppText variant="bodyStrong">
           {granted ? (grantedAt ? `Autorizado em ${formatDayMonth(grantedAt)}` : 'Autorizado') : 'Não autorizado'}
         </AppText>
@@ -103,8 +104,12 @@ function Consent({ userId, onClose }: { userId: string; onClose: () => void }) {
       <AppText>
         {granted
           ? 'Se você revogar, novas redações ficam bloqueadas até um novo aceite.'
-          : 'Novas redações ficam bloqueadas até um novo aceite, pedido antes da foto da próxima redação.'}
+          : 'Novas redações ficam bloqueadas até o aceite, que é pedido antes da foto da próxima redação.'}
       </AppText>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  card: { gap: Spacing.two },
+});
