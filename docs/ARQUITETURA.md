@@ -83,7 +83,7 @@ flowchart TB
 - Lado de escrita: `UI → Comandos → Outbox local → API de comandos → Write store`.
 - Lado de processamento: `Write store → Relay → BullMQ → Workers → IA / Projetores`.
 - Lado de leitura: `UI → Consultas → API de consultas → Read store`.
-- O canal de eventos para o app (push, polling ou SSE) está em aberto (§14); a arquitetura exige apenas que ele entregue eventos do §5.
+- O canal de eventos para o app é a consulta periódica com aviso por push (§14); a arquitetura exige apenas que ele entregue eventos do §5.
 
 ## 4. CQRS: comandos e consultas
 
@@ -99,7 +99,8 @@ flowchart TB
 
 - Todo comando carrega `commandId` (UUID gerado no cliente), `issuedAt` (ISO 8601 UTC) e o `payload`. O `commandId` é a chave de idempotência: reenviar o mesmo comando devolve a mesma resposta e não repete o efeito.
 - O handler valida o comando na borda, aplica as regras de `domain/`, grava o novo estado e a mensagem de saída na mesma transação e responde `202`.
-- O write store é otimizado para gravações rápidas: inserções e atualizações simples, sem joins de leitura. A tecnologia está em aberto (§14).
+- O write store é otimizado para gravações rápidas: inserções e atualizações simples, sem joins de leitura. É o esquema `write` do PostgreSQL (§14).
+- Um comando técnico, que registra um dado de infraestrutura e não um fato do domínio, grava o estado sem publicar evento. Hoje só `RegisterPushToken` está nesse caso: nada consumiria o evento, e o token de push não deve sair do banco.
 
 ### Elegibilidade e cota da correção de redação (D9)
 
@@ -114,6 +115,34 @@ flowchart TB
 - Consultas leem apenas modelos de leitura (projeções) desnormalizados e otimizados para leitura massiva: estatísticas de desempenho, gráficos de evolução e histórico de simulados.
 - Toda resposta de consulta carrega `asOf` (instante da última projeção aplicada). A interface usa esse valor para indicar que o dado pode estar atrasado, em vez de apresentá-lo como definitivo.
 - Handlers de consulta não importam `domain/` nem o write store.
+
+### Catálogo de comandos e consultas
+
+Um comando ou uma consulta só existe depois de entrar nestas tabelas e ter o contrato aprovado em `contracts/`. Os itens marcados como aprovados em 27/12/2026 têm implementação que ainda aguarda o merge.
+
+| Comando | Rota | Efeito | Evento | Situação |
+| --- | --- | --- | --- | --- |
+| `AnswerQuestion` | `POST /v1/commands/answer-question` | Registra uma resposta. Os campos do payload seguem em aberto. | `QuestionAnswered` | Inicial |
+| `RecordRoutineProgress` | `POST /v1/commands/record-routine-progress` | Registra uma sessão de foco (`method`, `startedAt`, `focusSeconds`, `breakSeconds`, `completed`). | `RoutineProgressRecorded` | Inicial; payload aprovado em 27/12/2026 |
+| `SubmitEssay` | `POST /v1/commands/submit-essay` | Envia uma redação em texto, com a regra de Premium e cota. | `EssaySubmitted` | Inicial |
+| `CompleteMockExam` | `POST /v1/commands/complete-mock-exam` | Conclui um simulado. Além de `mockExamId`, os campos seguem em aberto. | `MockExamCompleted` | Inicial |
+| `UpdateStudyProfile` | `POST /v1/commands/update-study-profile` | Atualização parcial do perfil de estudo e das configurações do Pomodoro. | `StudyProfileUpdated` | Aprovado em 27/12/2026 |
+| `SaveStudySchedule` | `POST /v1/commands/save-study-schedule` | Substitui o cronograma inteiro. | `StudyScheduleSaved` | Aprovado em 27/12/2026 |
+| `RegisterPushToken` | `POST /v1/commands/register-push-token` | Comando técnico: associa o aparelho à conta. | Nenhum | Aprovado em 27/12/2026 |
+
+| Consulta | Rota | Resposta | Situação |
+| --- | --- | --- | --- |
+| `GetEssay` | `GET /v1/essays/{essayId}` | Estado e, quando houver, resultado ou falha de uma redação. | Inicial |
+| `GetEssayList` | `GET /v1/me/essays` | Redações do aluno, paginadas, sem o resultado. | Aprovada em 27/12/2026 |
+| `GetEntitlements` | `GET /v1/me/entitlements` | Plano e cota de correção (exceção do §14). | Inicial |
+| `GetPerformanceSummary` | `GET /v1/me/performance` | Desempenho. Os indicadores seguem em aberto. | Inicial, sem projetor |
+| `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados. | Inicial |
+| `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | Estado e resultado de um simulado. | Inicial |
+| `GetStudyProfile` | `GET /v1/me/study-profile` | Perfil de estudo; campos nulos quando não informados. | Aprovada em 27/12/2026 |
+| `GetStudySchedule` | `GET /v1/me/study-schedule` | Cronograma; listas vazias quando não há um. | Aprovada em 27/12/2026 |
+| `GetFocusSummary` | `GET /v1/me/focus-summary` | Totais de foco do dia em `America/Sao_Paulo`. | Aprovada em 27/12/2026 |
+
+A autenticação (`login`, `refresh` e `logout` em `/v1/auth`) fica fora do modelo de comandos, porque devolve resposta síncrona. O `logout` aceita o campo opcional `pushToken`, que remove o aparelho da conta.
 
 ### Sincronização
 
@@ -140,21 +169,25 @@ Projetores (`application/events`) consomem eventos pela fila `projections`, atua
 - A ordem só é garantida por agregado, e é verificada pela versão do agregado (§4), não pela fila.
 - Esquemas de evento só mudam de forma compatível; uma mudança incompatível cria uma nova `version`.
 
-### Catálogo inicial
+### Catálogo de eventos
 
-O catálogo deriva dos fluxos descritos no pedido de arquitetura. Um evento novo só existe depois de entrar nesta tabela.
+O catálogo inicial deriva dos fluxos descritos no pedido de arquitetura. Um evento novo só existe depois de entrar nesta tabela.
 
 | Evento | Produzido por | Consumido por |
 | --- | --- | --- |
 | `QuestionAnswered` | Comando `AnswerQuestion` | Projetor de desempenho |
-| `RoutineProgressRecorded` | Comando `RecordRoutineProgress` | Projetor de rotina e de desempenho |
+| `RoutineProgressRecorded` | Comando `RecordRoutineProgress` | Projetor do foco do dia e, quando existir, o de desempenho |
 | `EssaySubmitted` | Comando `SubmitEssay` | Worker `essay-correction` |
-| `EssayCorrected` | Worker `essay-correction` | Projetor de redações e canal de eventos do app |
-| `EssayCorrectionFailed` | Worker `essay-correction` | Projetor de redações e canal de eventos do app |
+| `EssayCorrected` | Worker `essay-correction` | Projetor de redações e Worker `notifications` |
+| `EssayCorrectionFailed` | Worker `essay-correction` | Projetor de redações e Worker `notifications` |
 | `MockExamCompleted` | Comando `CompleteMockExam` | Worker `mock-exam-processing` |
-| `MockExamProcessed` | Worker `mock-exam-processing` | Projetor de desempenho e canal de eventos do app |
+| `MockExamProcessed` | Worker `mock-exam-processing` | Projetor de desempenho e Worker `notifications` |
+| `StudyProfileUpdated` | Comando `UpdateStudyProfile` | Projetor de perfil de estudo |
+| `StudyScheduleSaved` | Comando `SaveStudySchedule` | Projetor de cronograma |
 
-Os comandos acima formam o conjunto inicial: `AnswerQuestion`, `RecordRoutineProgress`, `SubmitEssay` e `CompleteMockExam`. As consultas iniciais são as de leitura de desempenho, evolução, histórico de simulados e estado/resultado de uma redação. Seus campos serão definidos em `contracts/` com aprovação.
+`StudyProfileUpdated` e `StudyScheduleSaved` (aprovados em 27/12/2026) usam o `userId` como `aggregateId`, porque há um perfil e um cronograma por aluno. Os valores não vão no evento: o projetor lê o estado atual no banco.
+
+Os comandos e as consultas estão no catálogo do §4. Os campos ainda em aberto serão definidos em `contracts/` com aprovação.
 
 ## 6. Mensageria: BullMQ + Redis
 
@@ -165,14 +198,17 @@ Os comandos acima formam o conjunto inicial: `AnswerQuestion`, `RecordRoutinePro
 | `essay-correction` | Correção de redações pela IA. | `backend/src/workers/essay-correction` |
 | `mock-exam-processing` | Processamento de simulados concluídos. | `backend/src/workers/mock-exam-processing` |
 | `projections` | Eventos que atualizam modelos de leitura. | `backend/src/workers/projections` |
+| `notifications` | `EssayCorrected`, `EssayCorrectionFailed` e `MockExamProcessed`, para o aviso por push. | `backend/src/workers/notifications` |
 | `dead-letter` | Mensagens que esgotaram as tentativas ou falharam de forma permanente. | Reprocesso manual e alerta |
 
 Nomes de fila usam kebab-case. Uma fila nova entra nesta tabela antes de existir no código.
 
+A fila `notifications` foi aprovada em 27/12/2026. O Worker envia o aviso pelo push do Expo, atrás de `PushPort`, com o identificador do fato e sem nota, texto de redação ou dado pessoal. As filas `projections` e `notifications` não têm ordem entre si; por isso o Worker de avisos aplica a projeção do agregado, que é idempotente, antes de enviar.
+
 ### Contrato do job
 
 - `name`: tipo do comando ou do evento; `data`: envelope do §5.
-- `jobId` determinístico (`<type>_<aggregateId>_<commandId>`), que faz o BullMQ ignorar a publicação duplicada enquanto o job existir.
+- `jobId` determinístico (`<type>_<aggregateId>_<commandId>`), que faz o BullMQ ignorar a publicação duplicada enquanto o job existir. Na `dead-letter` o último trecho é o `eventId`, para uma segunda falha do mesmo agregado não ser descartada como repetida.
 - O `jobId` não basta para idempotência, porque jobs concluídos podem ser removidos. Cada consumidor registra os `eventId` já processados no banco, na mesma transação do efeito.
 
 ### Tentativas, falhas e limites
@@ -212,7 +248,7 @@ Nomes de fila usam kebab-case. Uma fila nova entra nesta tabela antes de existir
 
 ### Regras para a IA
 
-- O modelo informado é GPT 6.1 - Terra. A página de preços da OpenAI o lista como `gpt-6.1-terra`; o identificador é configuração do servidor e deve ser confirmado na documentação da API antes da implementação (§14).
+- O modelo informado é GPT 6.1 - Terra. O identificador `gpt-6.1-terra` foi confirmado na [documentação da API](https://developers.openai.com/api/docs/models/gpt-6.1-terra) em 27/12/2026 e é configuração do servidor. A mesma página informa entrada de texto e imagem, saída de texto, saída estruturada, janela de contexto de 1.050.000 tokens e até 128.000 tokens de saída.
 - Preços por 1 milhão de tokens (padrão): entrada US$ 1,00, entrada em cache US$ 0,05, saída US$ 5,00, gravação em cache de 30 min US$ 1,25 e de 12 h US$ 2,50. As estimativas de custo por mil usuários estão nos guias (§15).
 - A chave de API existe só no servidor, fora do repositório, e nunca no app.
 - Prompts são versionados em `backend/src/infrastructure/ai/prompts`; o resultado registra `promptVersion` e o modelo usado, para auditoria.
@@ -274,7 +310,7 @@ A consulta vai direto à API de consultas e lê o read store. Não passa por com
 
 - Todo comando é gravado no outbox local antes do envio e só sai de lá quando a API responde `202`.
 - Sem conexão, o comando permanece pendente e é reenviado com o mesmo `commandId`.
-- O mecanismo de persistência local depende de dependência a aprovar (§14).
+- O outbox usa `expo-sqlite` (§14).
 
 ### Estados de um comando na interface
 
@@ -307,7 +343,7 @@ Aprova.AI/
 │   ├── queries/                # *.query.ts (pedido e DTO de resposta)
 │   └── events/                 # *.event.ts e envelope
 ├── src/                        # Aplicativo móvel (Expo)
-│   ├── app/                    # Composição: App.tsx, providers, navegação
+│   ├── app/                    # Rotas do Expo Router e layout raiz com os providers
 │   ├── features/<contexto>/    # questions, routine, mock-exams, essay, performance
 │   │   ├── commands/           # Intenções do aluno -> outbox -> API de comandos
 │   │   ├── queries/            # Leituras: hooks e mapeadores de DTO
@@ -328,11 +364,12 @@ Aprova.AI/
 │       │   ├── commands/       # Handlers de comando
 │       │   ├── queries/        # Handlers de consulta
 │       │   ├── events/         # Projetores e reações a eventos
-│       │   └── ports/          # QueuePort, AiPort, repositórios, relógio
+│       │   └── ports/          # QueuePort, AiPort, PushPort, repositórios, relógio
 │       ├── infrastructure/
 │       │   ├── queue/          # Adaptador BullMQ (e alternativas)
 │       │   ├── persistence/    # Write store, read store e outbox
-│       │   └── ai/             # Adaptador GPT 6.1 - Terra e prompts versionados
+│       │   ├── ai/             # Adaptador GPT 6.1 - Terra e prompts versionados
+│       │   └── push/           # Adaptador do push do Expo
 │       ├── api/                # HTTP: rotas de comando e rotas de consulta, separadas
 │       ├── workers/            # Um processador BullMQ por fila
 │       └── bootstrap/          # Composition roots: api.ts e worker.ts
@@ -353,7 +390,7 @@ Para não criar pastas vazias nem abstrações sem uso, o repositório contém h
 | --- | --- |
 | `src/app/`, `src/components/`, `src/hooks/`, `src/constants/theme.ts` | Subpastas de `src/features/` e `src/core/` conforme o primeiro uso |
 | `contracts/`, `src/features/`, `src/core/` (README) | Subpastas de `contracts/`, de `src/core/` e de cada contexto |
-| `backend/` com `package.json`, migrações, testes e o código de todas as camadas (marcos B0 a B4; estado em `docs/IMPLEMENTACAO-BACKEND.md`, §21); `contracts/commands`, `queries`, `events` e `auth`; `backend/Dockerfile`, `infra/`, `.github/workflows/`, `eas.json` | `backend/src/workers/mock-exam-processing` e `notifications` |
+| `backend/` com `package.json`, migrações, testes e o código de todas as camadas (marcos B0 a B4; estado em `docs/IMPLEMENTACAO-BACKEND.md`, §21); `contracts/commands`, `queries`, `events` e `auth`; `backend/Dockerfile`, `infra/`, `.github/workflows/`, `eas.json` | `backend/src/workers/mock-exam-processing`; `workers/notifications` e `infrastructure/push` chegam com o merge do aviso por push |
 
 ### 10.3 Regras de dependência
 
@@ -434,8 +471,8 @@ Segurança:
 
 ## 12. Testes e validação
 
-- Estado atual: o `backend/` tem Vitest e os scripts `typecheck`, `lint` e `test` (testes unitários, de API e de integração com Postgres e Redis reais, estes últimos só com `TEST_DATABASE_URL` e `TEST_REDIS_URL`). O app na raiz ainda não tem executor de testes nem scripts de lint ou de tipos; nele, a verificação de tipos é manual (`npx tsc --noEmit`).
-- Quando um executor de testes for aprovado: testes unitários de `domain`, handlers e projetores; testes de contrato entre `contracts/` e a API; teste de integração com BullMQ e um Redis efêmero; teste de ponta a ponta do fluxo do §8.1.
+- Estado atual: o `backend/` tem Vitest e os scripts `typecheck`, `lint` e `test` (testes unitários, de API e de integração com Postgres e Redis reais, estes últimos só com `TEST_DATABASE_URL` e `TEST_REDIS_URL`). O app na raiz tem os mesmos três scripts, com `jest-expo`, Testing Library e ESLint. O fluxo `.github/workflows/ci.yml` executa os dois conjuntos.
+- Cobertura esperada: testes unitários de `domain`, handlers e projetores; testes de contrato entre `contracts/` e a API; teste de integração com BullMQ e um Redis efêmero; teste de ponta a ponta do fluxo do §8.1. Ainda não há teste de ponta a ponta.
 - Toda nova fronteira (comando, consulta, evento, saída da IA) é testada nos casos de sucesso, inválido, ausente e falha.
 
 ## 13. Governança dos documentos
@@ -469,16 +506,17 @@ Cada item abaixo exige decisão antes de qualquer implementação que dependa de
 | Banco do write store e do read store | Modelagem de agregados, projeções e outbox. | Decidido: PostgreSQL com esquemas `write` e `read` na mesma instância. |
 | Runtime e framework do backend | Estrutura de `backend/package.json` e de `api/`. | Decidido: Node.js 24 LTS, Fastify, Drizzle ORM, BullMQ, Vitest. |
 | Hospedagem do Redis e dos Workers | Persistência AOF, alertas e escala. | Decidido (D11): Oracle Always Free com Docker Compose; Render depois. |
-| Canal de eventos para o app | Como o app descobre `EssayCorrected` e `MockExamProcessed`. | Proposta P4: o app já faz a consulta periódica e recebe o aviso; o registro do token depende do comando `RegisterPushToken` (não aprovado) e das credenciais de push. |
+| Canal de eventos para o app | Como o app descobre `EssayCorrected` e `MockExamProcessed`. | Decidido (P4, aprovado em 27/12/2026): consulta periódica com intervalo crescente e aviso por push do Expo. O envio real depende das credenciais de push e de um build de desenvolvimento. |
 | Persistência local do app (outbox) | Dependência nova no app. | Aprovado (P5): `expo-sqlite`, implementado em `src/core/outbox`. |
 | Biblioteca de validação em tempo de execução | Esquemas de validação e o impacto em D7. | Proposta: `zod` somente no backend, com `contracts/` só de tipos (o esquema do backend é verificado contra o tipo com `satisfies`), o que preserva D7. Decidido. |
 | Expo Router e biblioteca de dados do cliente | Onde fica a composição de `src/app/` (§10.4). | Aprovado (P5): Expo Router e TanStack Query, implementados. |
-| Contrato exato do GPT 6.1 - Terra | `AiPort`, limites de taxa e prompts. | Parcial: identificador e preços confirmados; limites de contexto e de saída e formato de saída em aberto. |
+| Contrato exato do GPT 6.1 - Terra | `AiPort`, limites de taxa e prompts. | Parcial: identificador, preços, limites de contexto e de saída e suporte a saída estruturada confirmados (§7). Em aberto: limite de taxa da conta e formato do resultado, que depende da rubrica. |
 | Rubrica de correção de redação e regras de simulado | Esquema do resultado da IA e dos eventos. | Em aberto (produto). |
 | Fonte do plano Premium (assinatura, cobrança, preço, período de teste) | Implementação real de `EntitlementPort` e custos de loja. | Em aberto; custos estimados nos guias. |
 | Janela da cota de redação (mês corrido ou 30 dias móveis) | Regra de `SubmitEssay` e texto da interface. | Premissa: mês corrido em `America/Sao_Paulo`; confirmar com o produto. |
 | Exceção: `GetEntitlements` lê o write store pela `EntitlementPort` | O plano e a cota precisam ser exatos; a alternativa são os eventos `PlanChanged` e `UserRegistered` mais uma projeção. | Decidido: a exceção foi aprovada. |
-| Comando `RegisterPushToken`, consulta `GetEssayList` e fila `notifications` | Catálogos de comandos e consultas (§4) e de filas (§6), para o push e o histórico de redações. | Propostas; só entram nas tabelas desta arquitetura depois de aprovadas. |
+| Comando `RegisterPushToken`, consulta `GetEssayList` e fila `notifications` | Push e histórico de redações. | Aprovados em 27/12/2026 e registrados nos §4 e §6. |
+| Perfil de estudo, cronograma e sessões de foco | Dados salvos por aluno. | Aprovados em 27/12/2026 (§4 e §5). As sessões de foco ficam em `write.focus_sessions`, que substitui `write.routine_progress`; a tabela antiga deixa de receber linhas e sua remoção fica para uma migração posterior. Lembretes, XP, sequência e conquistas seguem sem regra. |
 | LGPD: base legal, retenção e exclusão | Dados enviados à IA e guardados no servidor. | Em aberto. |
 | Redação enviada como imagem, com transcrição e correção pela IA | `SubmitEssay` (hoje `text`), armazenamento do arquivo, `AiPort` com visão, custo da IA, LGPD (a foto é dado pessoal) e o estado do app. | Decidido pelo produto em 02/11/2026; contrato, armazenamento e Worker ainda não definidos (Back-End e DevOps). O app já tem a captura local da foto. |
 | Executor de testes e integração contínua | Seção 12. | Decidido para o backend: Vitest e scripts `lint` e `typecheck` em `backend/`. Aprovado no app (P7 e P8): `jest-expo`, Testing Library e ESLint, com scripts `lint`, `typecheck` e `test` na raiz. GitHub Actions aguarda aprovação. |
