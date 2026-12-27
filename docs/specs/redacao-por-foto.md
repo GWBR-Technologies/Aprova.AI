@@ -200,6 +200,7 @@ A coluna do tema nasce opcional, porque a regra do guia é expandir e depois con
 | Envio de página e `SubmitEssay` | `RATE_LIMITED` com `details.failedLimit` | Não | Informa que o teto do mês foi atingido e quando ele reinicia; não repete o envio. |
 | `GetEssay.failure` | `IMAGE_UNREADABLE` | Sim | "Não conseguimos ler a folha. Fotografe de novo, com boa luz." |
 | `GetEssay.failure` | `NO_ESSAY_TEXT` | Sim | "Não encontramos texto na foto." |
+| `GetEssay.failure` | `CONSENT_REVOKED` (proposta, ver privacidade §3.1) | Sim | "Você retirou a autorização. A redação não foi corrigida e a cota voltou." |
 | `GetEssay.failure` | `AI_REJECTED`, `AI_INVALID_OUTPUT`, `PROCESSING_FAILED` | Não | Mensagens atuais. |
 
 Os textos são sugestões. O app nunca mostra a mensagem do provedor.

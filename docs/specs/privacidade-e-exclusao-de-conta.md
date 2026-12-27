@@ -1,6 +1,6 @@
 # Especificação: privacidade, consentimento e exclusão de conta
 
-**Estado:** aprovada em parte, em 27/12/2026: o consentimento antes da primeira foto (§3) e a exclusão de conta pela opção A (§4.1 e §4.2), com os backups expirando em cerca de três meses. O resto continua como proposta.
+**Estado:** aprovada em parte, em 27/12/2026: o consentimento antes da primeira foto (§3) e a exclusão de conta pela opção A (§4.1 e §4.2), com os backups expirando em cerca de três meses. O resto continua como proposta, inclusive a revogação com redação na fila (§3.1).
 **Data:** 27/12/2026.
 **Documentos relacionados:** [redação por foto](redacao-por-foto.md), [correção de redação](correcao-redacao.md) e [questões e simulados](questoes-e-simulados.md).
 
@@ -78,6 +78,16 @@ Vários desses serviços ficam fora do Brasil. A transferência internacional te
 | `GetConsents` | `GET /v1/me/consents` | Lê o write store, porque o dado precisa ser exato; é uma nova exceção à regra de leitura. |
 
 Os textos da tela são do produto e do jurídico, e não estão aqui.
+
+### 3.1 Revogação com redação na fila (proposta)
+
+**Ainda não aprovada.** Sem esta regra, quem revoga depois do `202` ainda tem a redação enviada à IA.
+
+- Antes de **cada** chamada à IA, inclusive em novas tentativas, o Worker confere no write store se o consentimento foi revogado.
+- Se foi, ele encerra sem chamar a IA: grava a falha `CONSENT_REVOKED`, devolve a cota na mesma transação, apaga as fotos e a transcrição que já existir e publica `EssayCorrectionFailed`. Não vai para a `dead-letter`.
+- Vale o estado no momento da chamada: se o aluno autorizou de novo antes dela, a correção segue. Uma versão nova do texto, sozinha, não cancela um envio já aceito.
+- Uma chamada que já saiu não é desfeita, e o resultado dela é gravado se nenhuma outra chamada faltar.
+- A devolução **conta** no teto de 10 envios com falha por mês, como qualquer falha permanente. Assim há uma regra só, e revogar depois da transcrição não gera custo sem limite.
 
 ## 4. Exclusão de conta (SDD)
 
@@ -163,6 +173,9 @@ A limpeza periódica ainda não existe e precisaria de um trabalho agendado. O p
 | 10 | Backup restaurado | Reaplicação | A conta excluída continua excluída. |
 | 11 | Falha ao revogar na Apple | Exclusão | Os dados são apagados e a revogação é tentada de novo. |
 | 12 | Novo login depois da exclusão | Login | Conta nova, sem histórico. |
+| 13 | Redação na fila e consentimento revogado (proposta) | Worker | Nenhuma chamada à IA; `CONSENT_REVOKED`, cota devolvida, fotos apagadas. |
+| 14 | Revogação entre a transcrição e a correção (proposta) | Worker | A correção não é chamada; a transcrição é apagada; o envio conta no teto. |
+| 15 | Revogado e autorizado de novo antes do Worker (proposta) | Worker | A correção segue. |
 
 ## 8. Perguntas
 
