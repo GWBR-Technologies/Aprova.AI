@@ -9,6 +9,7 @@ import type { makeRecordConsentHandler } from '../application/commands/record-co
 import type { makeRegisterPushTokenHandler } from '../application/commands/register-push-token.handler.ts';
 import type { makeRequestAccountDeletionHandler } from '../application/commands/request-account-deletion.handler.ts';
 import type { makeSubmitEssayHandler } from '../application/commands/submit-essay.handler.ts';
+import type { makeSubmitFeedbackHandler } from '../application/commands/submit-feedback.handler.ts';
 import { Unauthenticated } from '../application/errors.ts';
 import type { makeGetConsentsHandler } from '../application/queries/get-consents.handler.ts';
 import type { makeGetEntitlementsHandler } from '../application/queries/get-entitlements.handler.ts';
@@ -21,6 +22,7 @@ import { type AuthHandlers, registerAuthRoutes } from './routes/auth.routes.ts';
 import { registerAccountCommands } from './routes/commands/account.commands.ts';
 import { registerConsentCommands } from './routes/commands/consent.commands.ts';
 import { registerEssayCommands } from './routes/commands/essay.commands.ts';
+import { registerFeedbackCommands } from './routes/commands/feedback.commands.ts';
 import { registerPushTokenCommands } from './routes/commands/push-token.commands.ts';
 import { registerStudyCommands, type StudyCommandHandlers } from './routes/commands/study.commands.ts';
 import { type EssayUploadLimits, registerEssayUploadRoutes } from './routes/essay-uploads.routes.ts';
@@ -32,6 +34,7 @@ import { registerEssayRoutes } from './routes/queries/essays.routes.ts';
 import { registerMockExamRoutes } from './routes/queries/mock-exams.routes.ts';
 import { type PerformanceQueryHandlers, registerPerformanceRoutes } from './routes/queries/performance.routes.ts';
 import { registerStudyRoutes, type StudyQueryHandlers } from './routes/queries/study.routes.ts';
+import { registerTeamFeedbackRoutes, type TeamAccess } from './routes/queries/team-feedback.routes.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -58,6 +61,7 @@ export type ApiDeps = {
     submitEssay: ReturnType<typeof makeSubmitEssayHandler>;
     registerPushToken: ReturnType<typeof makeRegisterPushTokenHandler>;
     recordConsent: ReturnType<typeof makeRecordConsentHandler>;
+    submitFeedback: ReturnType<typeof makeSubmitFeedbackHandler>;
     requestAccountDeletion: ReturnType<typeof makeRequestAccountDeletionHandler>;
   };
   queries: StudyQueryHandlers & ContentQueryHandlers & PerformanceQueryHandlers & {
@@ -68,6 +72,8 @@ export type ApiDeps = {
     getMockExamHistory: ReturnType<typeof makeGetMockExamHistoryHandler>;
     getMockExamResult: ReturnType<typeof makeGetMockExamResultHandler>;
   };
+  /** Consultas da equipe. Sem chave configurada, a rota não existe. */
+  team?: TeamAccess;
 };
 
 export async function buildServer(deps: ApiDeps): Promise<FastifyInstance> {
@@ -110,6 +116,9 @@ export async function buildServer(deps: ApiDeps): Promise<FastifyInstance> {
 
   await app.register(async (scope) => registerAuthRoutes(scope, deps.auth), { prefix: '/v1/auth' });
 
+  const { team } = deps;
+  if (team) await app.register(async (scope) => registerTeamFeedbackRoutes(scope, team), { prefix: '/v1/team' });
+
   await app.register(
     async (scope) => {
       scope.addHook('onRequest', async (request) => {
@@ -123,6 +132,7 @@ export async function buildServer(deps: ApiDeps): Promise<FastifyInstance> {
       registerEssayUploadRoutes(scope, deps.createEssayUpload, deps.essayLimits);
       registerPushTokenCommands(scope, deps.commands.registerPushToken);
       registerConsentCommands(scope, deps.commands.recordConsent);
+      registerFeedbackCommands(scope, deps.commands.submitFeedback);
       registerAccountCommands(scope, deps.commands.requestAccountDeletion);
       registerConsentRoutes(scope, deps.queries.getConsents);
       registerEntitlementsRoutes(scope, deps.queries.getEntitlements);

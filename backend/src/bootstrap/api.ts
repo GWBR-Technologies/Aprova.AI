@@ -15,6 +15,7 @@ import { makeRegisterPushTokenHandler } from '../application/commands/register-p
 import { makeRequestAccountDeletionHandler } from '../application/commands/request-account-deletion.handler.ts';
 import { makeSaveStudyScheduleHandler } from '../application/commands/save-study-schedule.handler.ts';
 import { makeSubmitEssayHandler } from '../application/commands/submit-essay.handler.ts';
+import { makeSubmitFeedbackHandler } from '../application/commands/submit-feedback.handler.ts';
 import { makeUpdateStudyProfileHandler } from '../application/commands/update-study-profile.handler.ts';
 import { CONSENT_VERSIONS } from '../application/consent-versions.ts';
 import { EssayQuotaExceeded, PremiumRequired } from '../application/errors.ts';
@@ -36,6 +37,7 @@ import { makeGetPracticeQuestionsHandler } from '../application/queries/get-prac
 import { makeGetQuestionProgressHandler } from '../application/queries/get-question-progress.handler.ts';
 import { makeGetStudyProfileHandler } from '../application/queries/get-study-profile.handler.ts';
 import { makeGetStudyScheduleHandler } from '../application/queries/get-study-schedule.handler.ts';
+import { makeGetTeamFeedbackHandler } from '../application/queries/get-team-feedback.handler.ts';
 import { makeGetTopicListHandler } from '../application/queries/get-topic-list.handler.ts';
 import { localDay } from '../domain/study/local-day.ts';
 import { jwtAccessTokens } from '../infrastructure/auth/jwt.access-token.adapter.ts';
@@ -47,6 +49,7 @@ import { contentReadStore } from '../infrastructure/persistence/content-read-mod
 import { consentRepository } from '../infrastructure/persistence/consent.repository.ts';
 import { createDatabase } from '../infrastructure/persistence/database.ts';
 import { entitlementRepository } from '../infrastructure/persistence/entitlement.repository.ts';
+import { feedbackReader } from '../infrastructure/persistence/feedback.repository.ts';
 import { performanceReadStore } from '../infrastructure/persistence/performance.repository.ts';
 import { questionProgressReadStore } from '../infrastructure/persistence/question-progress.repository.ts';
 import { readStore } from '../infrastructure/persistence/read-models.repository.ts';
@@ -57,6 +60,7 @@ import { createProducerConnection } from '../infrastructure/queue/connections.ts
 import { intEnv, optionalEnv, requireEnv } from './env.ts';
 import { onShutdown } from './shutdown.ts';
 import { cachedContentImagesFromEnv, essayImagesFromEnv, storageClientFromEnv } from './storage.ts';
+import { teamKeysFromEnv } from './team-keys.ts';
 
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -100,6 +104,7 @@ const identity = oidcIdentityProvider({
 const commandDeps = { uow, now, newId: randomUUID };
 const authDeps = { uow, accessTokens, now, refreshTtlMs: REFRESH_TOKEN_TTL_MS };
 const submitEssay = makeSubmitEssayHandler({ ...commandDeps, images, rules: essayRules, maxImageBytes });
+const verifyTeamKey = teamKeysFromEnv();
 
 const app = await buildServer({
   logger,
@@ -118,6 +123,7 @@ const app = await buildServer({
     refresh: makeRefreshHandler(authDeps),
     logout: makeLogoutHandler({ uow, now }),
   },
+  team: verifyTeamKey ? { verifyKey: verifyTeamKey, getFeedback: makeGetTeamFeedbackHandler({ feedback: feedbackReader(db), now }) } : undefined,
   createEssayUpload: makeCreateEssayUploadHandler({ uow, images, now, rules: essayRules, ttlMs: ESSAY_UPLOAD_TTL_MS }),
   commands: {
     answerQuestion: makeAnswerQuestionHandler(commandDeps),
@@ -128,6 +134,7 @@ const app = await buildServer({
     registerPushToken: makeRegisterPushTokenHandler(commandDeps),
     requestAccountDeletion: makeRequestAccountDeletionHandler(commandDeps),
     recordConsent: makeRecordConsentHandler({ uow, now, versions: CONSENT_VERSIONS }),
+    submitFeedback: makeSubmitFeedbackHandler({ uow, now }),
     submitEssay: async (userId, cmd) => {
       try {
         return await submitEssay(userId, cmd);
