@@ -23,10 +23,20 @@ Use `docs/AGENTS.md` como o guia compartilhado do projeto. Este arquivo adiciona
 | Regras de testes e validação local | `.claude/rules/testing.md` |
 | Revisão de código | `.claude/commands/review.md` |
 | Investigação e correção de defeitos | `.claude/commands/fix-issue.md` |
-| Implementação de interface | `.claude/skills/frontend/SKILL.md` |
+| Implementação de interface e papel de Front-End (`/frontend`) | `.claude/skills/frontend/SKILL.md` |
+| Papel de Back-End (`/backend`) | `.claude/skills/backend/SKILL.md` |
+| Papel de DevOps (`/devops`) | `.claude/skills/devops/SKILL.md` |
+| Papel de QA: revisão e testes (`/qa`) | `.claude/skills/qa/SKILL.md` |
+| Papel de Arquiteto: documentos SDD, TDD e DDD (`/arquiteto`) | `.claude/skills/arquiteto/SKILL.md` |
+| Papel de Gestor de Projeto: Jira ou ClickUp por MCP (`/gestor`) | `.claude/skills/gestor/SKILL.md` |
+| Papel de Estagiário Full-Stack: só documentação (`/estagiario`) | `.claude/skills/estagiario/SKILL.md` |
+| Responsabilidades, delegação e entrega entre agentes | `.claude/guides/agent-responsibilities.md` |
+| Critérios de conclusão e evidência de verificação | `.claude/guides/completion-criteria.md` |
+| Cenários de avaliação do comportamento dos agentes | `.claude/guides/agent-evaluation.md` |
 | Contexto visual e de produto | `.claude/skills/frontend/design.md` |
 | Prontidão local | `.claude/skills/deploy/SKILL.md` |
-| Revisões isoladas | `.claude/agents/` |
+| Revisões isoladas: código e segurança | `.claude/agents/code-reviewer.md` e `.claude/agents/security-auditor.md` |
+| Revisões isoladas: testes e documentação | `.claude/agents/test-reviewer.md` e `.claude/agents/documentation-reviewer.md` |
 | Permissões e comandos destrutivos | `.claude/settings.json` e `.claude/hooks/validate-base.sh` |
 
 Leia apenas as instruções aplicáveis à tarefa atual.
@@ -83,7 +93,8 @@ Para uma mudança de interface, valide na plataforma afetada quando houver um de
 - Não adicione, atualize, remova ou substitua dependências sem aprovação explícita.
 - Não leia, imprima, altere ou versione segredos, credenciais, arquivos `.env` ou `.npmrc`.
 - Não faça commit, push, publicação ou release sem autorização explícita.
-- Mensagens de commit seguem `(tipo): Frase no passado`, sem mencionar assistentes de IA nem `Co-Authored-By`; um commit por assunto.
+- Exceção: ao invocar uma skill de papel (`/backend`, `/frontend`, `/devops`, `/qa`, `/arquiteto` ou `/estagiario`), o commit, o envio da própria branch e a abertura de PR para `development` fazem parte do trabalho da skill, seguindo as CONSTRAINTS dela. Cada commit e cada push continua passando pela confirmação pedida em `.claude/settings.json`. Deploy, push em `master` e push forçado continuam proibidos.
+- Mensagens de commit seguem `(tipo): Frase no passado`, sem mencionar assistentes de IA nem `Co-Authored-By`; um commit por assunto. Nas skills de papel valem o formato e o agrupamento de commits definidos na própria skill.
 - Não use comandos destrutivos, como exclusão recursiva, `git clean` ou `git reset --hard`.
 
 As preferências locais complementares estão em `docs/CLAUDE.local.md`.

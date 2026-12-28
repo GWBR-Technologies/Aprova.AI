@@ -9,6 +9,7 @@ import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { ContentBlocks } from '@/components/ContentBlocks';
+import { ContentCredit } from '@/components/ContentCredit';
 import { EmptyState } from '@/components/EmptyState';
 import { ProgressBar } from '@/components/ProgressBar';
 import { QuestionOptions } from '@/components/QuestionOptions';
@@ -211,9 +212,7 @@ function Exam({ userId, attempt }: { userId: string; attempt: MockAttempt }) {
             images={images}
             onSelect={select}
           />
-          <AppText variant="caption" tone="muted">
-            {question.credit}
-          </AppText>
+          <ContentCredit exam={attempt.paper.exam} credit={question.credit} links={false} />
         </>
       )}
     </Screen>

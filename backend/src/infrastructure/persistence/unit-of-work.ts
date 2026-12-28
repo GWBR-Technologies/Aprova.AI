@@ -11,14 +11,17 @@ import { entitlementRepository } from './entitlement.repository.ts';
 import { essayThemeCatalog } from './essay-theme.repository.ts';
 import { aiUsageRepository, essayQuotaRepository, essayRepository } from './essay.repository.ts';
 import { examPaperCatalog } from './exam-paper.repository.ts';
+import { feedbackRepository } from './feedback.repository.ts';
 import { outboxRepository } from './outbox.repository.ts';
 import { processedEventsRepository } from './processed-events.repository.ts';
 import { pushTokenRepository } from './push-token.repository.ts';
 import { answerHistory, questionProgressWriter } from './question-progress.repository.ts';
 import { readModelWriter } from './read-models.repository.ts';
+import { studyActivity, studyDayWriter } from './study-day.repository.ts';
 import { studyProfileRepository, studyScheduleRepository } from './study-plan.repository.ts';
 import { studyReadModelWriter } from './study-read-models.repository.ts';
 import { mockExamRepository, questionAnswerRepository, routineProgressRepository } from './study-records.repository.ts';
+import { subscriptionRepository } from './subscription.repository.ts';
 
 function bind(db: Executor): Tx {
   return {
@@ -26,7 +29,9 @@ function bind(db: Executor): Tx {
     outbox: outboxRepository(db),
     processedEvents: processedEventsRepository(db),
     entitlements: entitlementRepository(db),
+    subscriptions: subscriptionRepository(db),
     consents: consentRepository(db),
+    feedback: feedbackRepository(db),
     essays: essayRepository(db),
     essayQuota: essayQuotaRepository(db),
     aiUsage: aiUsageRepository(db),
@@ -47,6 +52,8 @@ function bind(db: Executor): Tx {
     contentReadModels: contentReadModelWriter(db),
     answerHistory: answerHistory(db),
     questionProgress: questionProgressWriter(db),
+    studyActivity: studyActivity(db),
+    studyDays: studyDayWriter(db),
   };
 }
 

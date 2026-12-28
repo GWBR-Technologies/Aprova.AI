@@ -12,6 +12,7 @@ export interface AccessTokenPort {
 }
 
 export interface UserRepository {
+  find(provider: IdentityProvider, subject: string): Promise<string | null>;
   findOrCreate(provider: IdentityProvider, subject: string): Promise<string>;
 }
 

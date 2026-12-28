@@ -19,7 +19,7 @@ const providers: ProviderEndpoints = {
   },
 };
 
-type Config = { googleClientIds: string[]; appleClientId: string };
+type Config = { googleClientIds: string[]; appleClientIds: string[] };
 
 export function oidcIdentityProvider(config: Config, endpoints: ProviderEndpoints = providers): IdentityProviderPort {
   const keys = {
@@ -28,7 +28,7 @@ export function oidcIdentityProvider(config: Config, endpoints: ProviderEndpoint
   };
   const audiences: Record<IdentityProvider, string[]> = {
     google: config.googleClientIds,
-    apple: [config.appleClientId],
+    apple: config.appleClientIds,
   };
 
   return {

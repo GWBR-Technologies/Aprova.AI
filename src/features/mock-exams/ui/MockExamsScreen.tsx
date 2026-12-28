@@ -118,7 +118,15 @@ function MockExams({ userId }: { userId: string }) {
         <ActivityIndicator accessibilityLabel="Carregando as provas" />
       )}
 
-      {hidden ? <OfflineNotice message="Algumas provas precisam de internet e estão escondidas." /> : null}
+      {hidden ? (
+        <OfflineNotice
+          message={
+            visible?.length === 0
+              ? 'As provas deste vestibular têm imagens e só começam com internet.'
+              : 'Algumas provas precisam de internet e estão escondidas.'
+          }
+        />
+      ) : null}
 
       <AppText variant="subsection">Seus resultados</AppText>
       {!online ? <OfflineNotice message="Os resultados já corrigidos aparecem com internet." /> : null}

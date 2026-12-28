@@ -10,6 +10,7 @@ import type { makeGetExamPaperQuestionsHandler } from '../../../application/quer
 import type { makeGetPracticeQuestionsHandler } from '../../../application/queries/get-practice-questions.handler.ts';
 import type { makeGetTopicListHandler } from '../../../application/queries/get-topic-list.handler.ts';
 import { parseInput } from '../../errors.ts';
+import { cursorSchema } from '../../schemas.ts';
 
 import type { ContentChangesRequest } from '@contracts/queries/get-content-changes.query.ts';
 import type { PracticeQuestionsRequest } from '@contracts/queries/get-practice-questions.query.ts';
@@ -44,7 +45,7 @@ const practiceQuery = examQuery.extend({
 const changesQuery = z.object({
   since: z.coerce.number().int().min(0),
   schema: z.coerce.number().pipe(z.literal(1)),
-  after: z.string().regex(/^\d{15}-[0-3]-[0-9a-f-]{36}$/).optional(),
+  after: cursorSchema(/^\d{15}-[0-3]-$/).optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
 }) satisfies z.ZodType<ContentChangesRequest>;
 

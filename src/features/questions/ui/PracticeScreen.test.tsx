@@ -21,8 +21,9 @@ jest.mock('@/core/storage/view-copy', () => ({
 }));
 jest.mock('@/core/api/http', () => ({ apiGet: jest.fn() }));
 
+const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ back: jest.fn(), replace: jest.fn(), push: jest.fn(), canGoBack: () => true }),
+  useRouter: () => ({ back: jest.fn(), replace: jest.fn(), push: mockPush, canGoBack: () => true }),
 }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'command-1' }));
 jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedIn', userId: 'user-1' }) }));
@@ -116,9 +117,24 @@ describe('PracticeScreen', () => {
     expect(screen.getByText('Resposta correta.')).toBeOnTheScreen();
     expect(screen.getByText('Porque sim.')).toBeOnTheScreen();
     expect(screen.getByText('Questão inventada para teste')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Licença CC BY-ND 3.0' })).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Próxima questão' }));
     expect(screen.getByText('Fim das questões')).toBeOnTheScreen();
+  });
+
+  it('leva ao relato a questão como o aluno a viu, também antes de confirmar', async () => {
+    stock(packQuestion('q1', 1));
+    await renderScreen();
+    await screen.findByText('Conta inventada 1');
+
+    await fireEvent.press(option('A'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Relatar um problema' }));
+
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/relatar',
+      params: { from: 'practice', questionId: 'q1', version: '3', selected: 'A' },
+    });
   });
 
   it('sem conexão, pula as questões com imagem e esconde o link da prova', async () => {
@@ -129,6 +145,7 @@ describe('PracticeScreen', () => {
     expect(await screen.findByText('Conta inventada 2')).toBeOnTheScreen();
     expect(screen.getByText(notice)).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Abrir a prova oficial' })).not.toBeOnTheScreen();
+    expect(screen.getByText(/· Licença CC BY-ND 3\.0$/)).toBeOnTheScreen();
 
     await answerAndGoOn();
     expect(screen.getByText('Fim das questões')).toBeOnTheScreen();

@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
+import { makeSyncSubscriptionHandler } from '../application/billing/sync-subscription.handler.ts';
 import { type AiOutput, type AiPort, PermanentAiError } from '../application/ports/ai.port.ts';
 import type { PushPort } from '../application/ports/push.port.ts';
 import type { QueueName } from '../application/ports/queue.port.ts';
 import { openAiAdapter } from '../infrastructure/ai/openai.ai.adapter.ts';
 import { essayCorrectionPrompts } from '../infrastructure/ai/prompts/essay-correction.prompt.ts';
-import { CURRENT_TRANSCRIPTION_PROMPT, essayTranscriptionPrompts } from '../infrastructure/ai/prompts/essay-transcription.prompt.ts';
+import { essayTranscriptionPrompts } from '../infrastructure/ai/prompts/essay-transcription.prompt.ts';
 import { unconfiguredAccessRevocation } from '../infrastructure/auth/unconfigured.access-revocation.adapter.ts';
+import { unconfiguredSubscriberRemoval } from '../infrastructure/billing/unconfigured.subscription-provider.adapter.ts';
 import { createLogger } from '../infrastructure/observability/logger.ts';
 import { createMetrics, type Metrics, startMetricsServer } from '../infrastructure/observability/metrics.ts';
 import { createDatabase } from '../infrastructure/persistence/database.ts';
@@ -16,11 +18,14 @@ import { expoPush } from '../infrastructure/push/expo.push.adapter.ts';
 import { bullmqQueue } from '../infrastructure/queue/bullmq.queue.adapter.ts';
 import { createProducerConnection, createWorkerConnection } from '../infrastructure/queue/connections.ts';
 import { makeAccountDeletionProcessor } from '../workers/account-deletion/account-deletion.worker.ts';
+import { makeBillingProcessor } from '../workers/billing/billing.worker.ts';
 import { type AiPrices, aiCostUsd, makeEssayCorrectionProcessor } from '../workers/essay-correction/essay-correction.worker.ts';
 import { makeMockExamProcessor } from '../workers/mock-exam-processing/mock-exam-processing.worker.ts';
 import { makeNotificationsProcessor } from '../workers/notifications/notifications.worker.ts';
 import { makeProjectionsProcessor } from '../workers/projections/projections.worker.ts';
-import { aiConnectionFromEnv } from './ai.ts';
+import { aiConnectionFromEnv, aiPricesFromEnv, correctionRules } from './ai.ts';
+import { appleRevocationFromEnv } from './apple.ts';
+import { subscriptionProviderFromEnv, testPurchasePolicyFromEnv } from './billing.ts';
 import { intEnv, numberEnv, optionalEnv, requireEnv, requirePositiveInt } from './env.ts';
 import { onShutdown } from './shutdown.ts';
 import { essayImagesFromEnv, storageClientFromEnv } from './storage.ts';
@@ -32,11 +37,11 @@ const ACCOUNT_DELETIONS_CONCURRENCY = 1;
 // tem mais de um aparelho. Valores iniciais a calibrar no teste de carga.
 const NOTIFICATIONS_CONCURRENCY = 5;
 const NOTIFICATIONS_PER_MINUTE = 6_000;
+// O RevenueCat aceita 480 consultas por minuto por projeto.
+const BILLING_CONCURRENCY = 2;
+const BILLING_PER_MINUTE = 300;
 const PUSH_TIMEOUT_MS = 10_000;
-const MAX_INVALID_OUTPUT_ATTEMPTS = 2;
-// Proposta a calibrar com folhas reais: acima disso, a folha é tratada como ilegível.
-const MAX_ILLEGIBLE_RATIO = 0.1;
-const ALL_QUEUES: QueueName[] = ['essay-correction', 'mock-exam-processing', 'projections', 'notifications', 'account-deletion', 'dead-letter'];
+const ALL_QUEUES: QueueName[] = ['essay-correction', 'mock-exam-processing', 'projections', 'notifications', 'billing', 'account-deletion', 'dead-letter'];
 
 const logger = createLogger('worker', optionalEnv('LOG_LEVEL'));
 const metrics = createMetrics('worker');
@@ -47,15 +52,37 @@ const queue = bullmqQueue({ producer, createWorkerConnection: () => createWorker
 const uow = drizzleUnitOfWork(db);
 const now = () => new Date();
 const images = essayImagesFromEnv(storageClientFromEnv(), logger);
+const subscriptions = subscriptionProviderFromEnv(now);
+const acceptsTestPurchases = testPurchasePolicyFromEnv();
 
 queue.port.consume('projections', makeProjectionsProcessor({ uow, logger }), { concurrency: PROJECTIONS_CONCURRENCY });
 queue.port.consume('mock-exam-processing', makeMockExamProcessor({ uow, logger, now, newId: randomUUID }), { concurrency: MOCK_EXAMS_CONCURRENCY });
 
 queue.port.consume(
   'account-deletion',
-  makeAccountDeletionProcessor({ uow, images, revocation: unconfiguredAccessRevocation(), logger, now, newId: randomUUID }),
+  makeAccountDeletionProcessor({
+    uow,
+    images,
+    revocation: appleRevocationFromEnv(now) ?? unconfiguredAccessRevocation(),
+    subscriptions: subscriptions ?? unconfiguredSubscriberRemoval,
+    logger,
+    now,
+    newId: randomUUID,
+  }),
   { concurrency: ACCOUNT_DELETIONS_CONCURRENCY },
 );
+
+// Sem o provedor, a fila não é consumida: um pedido aceito continua nela até a chave ser configurada.
+if (subscriptions) {
+  const sync = makeSyncSubscriptionHandler({ uow, provider: subscriptions, now, acceptsTestPurchases });
+  queue.port.consume(
+    'billing',
+    makeBillingProcessor({ uow, sync, logger, now, newId: randomUUID }),
+    { concurrency: BILLING_CONCURRENCY, ratePerMinute: BILLING_PER_MINUTE },
+  );
+} else {
+  logger.warn({}, 'RevenueCat não configurado: a fila billing não será consumida');
+}
 
 /** Conta os avisos por resultado sem mudar o comportamento do adaptador. */
 function meteredPush(push: PushPort, m: Metrics): PushPort {
@@ -116,11 +143,7 @@ function metered(ai: AiPort, prices: AiPrices, m: Metrics): AiPort {
 const promptVersion = optionalEnv('AI_PROMPT_VERSION');
 const prompt = promptVersion ? essayCorrectionPrompts[promptVersion] : undefined;
 if (prompt) {
-  const prices: AiPrices = {
-    inputPerM: numberEnv('AI_PRICE_INPUT_PER_M') ?? fail('AI_PRICE_INPUT_PER_M'),
-    cachedInputPerM: numberEnv('AI_PRICE_CACHED_INPUT_PER_M') ?? fail('AI_PRICE_CACHED_INPUT_PER_M'),
-    outputPerM: numberEnv('AI_PRICE_OUTPUT_PER_M') ?? fail('AI_PRICE_OUTPUT_PER_M'),
-  };
+  const prices = aiPricesFromEnv();
   const timeoutMs = requirePositiveInt('AI_TIMEOUT_MS');
   const { baseURL, apiKey, simulated } = aiConnectionFromEnv();
   if (simulated) logger.warn({}, 'IA simulada: as transcrições e as notas são inventadas');
@@ -134,20 +157,9 @@ if (prompt) {
       logger,
       now,
       newId: randomUUID,
-      correction: {
-        exam: prompt.exam,
-        promptVersion: prompt.version,
-        parse: (raw) => prompt.gradingSchema.safeParse(raw).data ?? null,
-      },
-      transcription: {
-        promptVersion: CURRENT_TRANSCRIPTION_PROMPT.version,
-        parse: (raw) => CURRENT_TRANSCRIPTION_PROMPT.resultSchema.safeParse(raw).data ?? null,
-        maxChars: intEnv('ESSAY_TRANSCRIPT_MAX_CHARS', 10_000),
-        maxIllegibleRatio: MAX_ILLEGIBLE_RATIO,
-      },
+      ...correctionRules(prompt),
       prices,
       timeoutMs,
-      maxInvalidOutputAttempts: MAX_INVALID_OUTPUT_ATTEMPTS,
     }),
     { concurrency: intEnv('ESSAY_WORKER_CONCURRENCY', 2), ratePerMinute: numberEnv('ESSAY_RATE_LIMIT_PER_MIN') },
   );
@@ -168,7 +180,3 @@ onShutdown(logger, async () => {
   metricsServer.close();
   await Promise.all([db.$client.end(), producer.quit()]);
 });
-
-function fail(name: string): never {
-  throw new Error(`Variável de ambiente obrigatória ausente: ${name}`);
-}

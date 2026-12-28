@@ -9,6 +9,7 @@ import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
+import { ContentCredit } from '@/components/ContentCredit';
 import { FilterPills } from '@/components/FilterPills';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -89,6 +90,8 @@ function Ready({ userId, view, header }: { userId: string; view: LibraryPaper; h
   const needsConnection = !online && view.paper.requiresConnection;
   const languages = languagesOf(view.questions);
   const chosen = language ?? (languages.length === 1 ? languages[0] : null);
+  // Uma prova tem um só crédito e um só caderno.
+  const first = view.questions[0];
 
   async function start() {
     setStarting(true);
@@ -160,6 +163,8 @@ function Ready({ userId, view, header }: { userId: string; view: LibraryPaper; h
           message="Não foi possível baixar a prova inteira. Verifique a conexão e tente de novo. O cronômetro não começou."
         />
       ) : null}
+
+      {first ? <ContentCredit exam={view.paper.exam} credit={first.credit} sourceUrl={first.sourceUrl} /> : null}
     </Screen>
   );
 }

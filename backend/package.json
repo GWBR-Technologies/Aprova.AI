@@ -24,8 +24,10 @@
     "content:withdraw": "node src/bootstrap/content.ts withdraw",
     "accounts:export-deletions": "node src/bootstrap/account-deletions.ts export",
     "accounts:reapply-deletions": "node src/bootstrap/account-deletions.ts reapply",
+    "feedback:list": "node src/bootstrap/feedback.ts",
     "progress:rebuild": "node src/bootstrap/question-progress.ts",
     "premium:test": "node src/bootstrap/test-premium.ts",
+    "essays:compare": "node src/bootstrap/compare-essays.ts",
     "ai:fake": "node test/fake-ai/run.ts"
   },
   "dependencies": {
@@ -33,7 +35,7 @@
     "@aws-sdk/s3-presigned-post": "3.1197.0",
     "@fastify/helmet": "13.2.0",
     "@fastify/rate-limit": "11.2.1",
-    "bullmq": "6.5.3",
+    "bullmq": "6.9.3",
     "drizzle-orm": "0.45.4",
     "fastify": "5.12.7",
     "ioredis": "6.0.0",
@@ -48,10 +50,10 @@
     "@types/node": "24.19.2",
     "@types/pg": "8.23.1",
     "drizzle-kit": "0.31.11",
-    "eslint": "10.14.0",
+    "eslint": "10.17.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.72.1",
-    "vite": "8.3.5",
+    "typescript-eslint": "8.77.0",
+    "vite": "8.3.8",
     "vitest": "5.0.5"
   }
 }
