@@ -1,4 +1,4 @@
-import type { Subscription } from '../../domain/billing/subscription.ts';
+import type { Subscription, SubscriptionStatus } from '../../domain/billing/subscription.ts';
 
 import type { SubscriptionStore } from '@contracts/queries/get-entitlements.query.ts';
 
@@ -17,6 +17,8 @@ export interface SubscriptionRepository extends SubscriptionReader {
    * já for de outra conta.
    */
   saveIfNewer(userId: string, subscription: StoredSubscription): Promise<boolean>;
+  /** Contas nestas situações sem leitura, nem pedido de leitura, desde `since`. A leitura mais antiga vem antes. */
+  findUnchecked(filter: { statuses: SubscriptionStatus[]; endingBefore?: Date; since: Date }, limit: number): Promise<string[]>;
 }
 
 export type SubscriberReading = {
@@ -30,4 +32,6 @@ export type SubscriberReading = {
 /** Quem conhece o estado das assinaturas nas lojas. Falhas são transitórias: o chamador tenta de novo. */
 export interface SubscriptionProviderPort {
   getSubscriber(userId: string): Promise<SubscriberReading>;
+  /** Apaga a conta e o histórico dela no provedor. A assinatura na loja continua. Repetir é seguro. */
+  deleteSubscriber(userId: string): Promise<void>;
 }

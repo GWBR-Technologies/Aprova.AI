@@ -1,8 +1,8 @@
-import { and, eq, lt } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lt, notExists } from 'drizzle-orm';
 
 import type { SubscriptionRepository } from '../../application/ports/subscription.port.ts';
 import type { Executor } from './database.ts';
-import { subscriptions } from './schema.ts';
+import { outbox, subscriptions } from './schema.ts';
 
 const { store, purchaseId, period, status, periodEndsAt, graceEndsAt, willRenew, readAt } = subscriptions;
 const columns = { store, purchaseId, period, status, periodEndsAt, graceEndsAt, willRenew, readAt };
@@ -29,6 +29,29 @@ export function subscriptionRepository(db: Executor): SubscriptionRepository {
         .onConflictDoUpdate({ target: subscriptions.userId, set: subscription, setWhere: lt(subscriptions.readAt, subscription.readAt) })
         .returning({ userId: subscriptions.userId });
       return rows.length > 0;
+    },
+
+    async findUnchecked({ statuses, endingBefore, since }, limit) {
+      const requested = db
+        .select({ id: outbox.id })
+        .from(outbox)
+        .where(
+          and(eq(outbox.eventType, 'SubscriptionSyncRequested'), eq(outbox.aggregateId, subscriptions.userId), gte(outbox.createdAt, since)),
+        );
+      const rows = await db
+        .select({ userId: subscriptions.userId })
+        .from(subscriptions)
+        .where(
+          and(
+            inArray(status, statuses),
+            endingBefore ? lt(periodEndsAt, endingBefore) : undefined,
+            lt(readAt, since),
+            notExists(requested),
+          ),
+        )
+        .orderBy(asc(readAt))
+        .limit(limit);
+      return rows.map((row) => row.userId);
     },
   };
 }
