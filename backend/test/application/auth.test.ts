@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { makeLoginHandler } from '../../src/application/auth/login.handler.ts';
 import { makeLogoutHandler } from '../../src/application/auth/logout.handler.ts';
 import { makeRefreshHandler } from '../../src/application/auth/refresh.handler.ts';
-import { Unauthenticated } from '../../src/application/errors.ts';
+import { AccountNotFound, Unauthenticated } from '../../src/application/errors.ts';
 import type { AccessTokenPort, IdentityProviderPort } from '../../src/application/ports/auth.port.ts';
 import { memoryStore } from '../support/memory-store.ts';
 
@@ -43,6 +43,18 @@ describe('login', () => {
     expect(first.accessToken).toBe(second.accessToken);
     expect(first.refreshToken).not.toBe(second.refreshToken);
     expect(first.accessTokenExpiresAt).toBe('2026-10-31T12:15:00.000Z');
+  });
+
+  it('sem criar conta, recusa a identidade desconhecida e aceita a que já tem conta', async () => {
+    const { login, store } = setup();
+    const request = { provider: 'google', idToken: 'valid-google-token' } as const;
+
+    await expect(login({ ...request, createIfMissing: false })).rejects.toBeInstanceOf(AccountNotFound);
+    expect(store.state.users.size).toBe(0);
+    expect(store.state.refreshTokens).toHaveLength(0);
+
+    const { accessToken } = await login(request);
+    expect((await login({ ...request, createIfMissing: false })).accessToken).toBe(accessToken);
   });
 
   it('recusa idToken inválido sem gravar nada', async () => {
