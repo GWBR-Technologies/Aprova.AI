@@ -6,13 +6,18 @@ import type { AccountDeletionRecord, PendingRevocation } from '../../src/applica
 import type { StoredRefreshToken } from '../../src/application/ports/auth.port.ts';
 import type { ConsentReader, ConsentRecord } from '../../src/application/ports/consent.port.ts';
 import type { AiUsageRecord, EssayRecord } from '../../src/application/ports/essay-store.port.ts';
+import { SUBSCRIPTION_SYNC_CONSUMER } from '../../src/application/ports/processed-events.port.ts';
+import type { StoredSubscription } from '../../src/application/ports/subscription.port.ts';
 import type { EssayViewRow, MockExamViewRow, ReadStore } from '../../src/application/ports/read-models.port.ts';
+import type { FeedbackRecord } from '../../src/application/ports/feedback.port.ts';
 import type { MockExamRecord, QuestionAnswerRecord } from '../../src/application/ports/study-records.port.ts';
 import type { Tx, UnitOfWork } from '../../src/application/ports/unit-of-work.port.ts';
 import { quotaPeriod, startOfNextPeriod } from '../../src/domain/essay/quota-period.ts';
 import { canonicalJson, sha256 } from '../../src/infrastructure/persistence/canonical-json.ts';
 
 import { bindContent, contentReadStoreOf, type ContentState, emptyContentState, exampleTheme } from './content-memory-store.ts';
+import { bindStudyDays, studyDayReadStoreOf, type StudyDayState } from './study-day-memory-store.ts';
+import { bindQuestionProgress, questionProgressReadStoreOf, type QuestionProgressState } from './question-progress-memory-store.ts';
 import { bindStudy, emptyStudyState, studyReadStoreOf, type StudyState } from './study-memory-store.ts';
 
 import type { CommandAccepted } from '@contracts/commands/command-envelope.ts';
@@ -29,11 +34,13 @@ export const TEST_CONSENT_VERSION = 'teste-1';
 export const TEST_ESSAY_RULES = { monthlyLimit: 5, dailyLimit: 10, monthlyFailedLimit: 10, consentVersion: TEST_CONSENT_VERSION };
 
 type State = {
-  commandLog: Map<string, { type: string; hash: string; response: CommandAccepted | null }>;
+  commandLog: Map<string, { type: string; hash: string; response: CommandAccepted | null; receivedAt: Date }>;
   outbox: { id: number; message: OutboxMessage; publishedAt: Date | null; attempts: number; lastError: string | null }[];
   processed: Set<string>;
   entitlements: Map<string, { plan: Plan; validUntil: Date | null }>;
-  essays: Map<string, EssayRecord & { promptVersion: string | null; model: string | null; commandId: string; quotaRefunded: boolean }>;
+  subscriptions: Map<string, StoredSubscription>;
+  feedback: Map<string, FeedbackRecord>;
+  essays: Map<string, EssayRecord & { promptVersion: string | null; model: string | null; commandId: string; quotaRefunded: boolean; submittedAt: Date }>;
   consents: ({ userId: string; purpose: string } & ConsentRecord)[];
   quota: Map<string, number>;
   aiUsage: (Omit<AiUsageRecord, 'essayId'> & { essayId: string | null })[];
@@ -48,7 +55,8 @@ type State = {
   pushTokens: Map<string, string>;
   essayView: Map<string, EssayViewRow>;
   mockExamView: Map<string, MockExamViewRow>;
-  performance: Map<string, { data: Record<string, unknown>; asOf: Date }>;
+  questionProgress: QuestionProgressState;
+  studyDays: StudyDayState;
   nextOutboxId: number;
 };
 
@@ -57,6 +65,8 @@ const emptyState = (): State => ({
   outbox: [],
   processed: new Set(),
   entitlements: new Map(),
+  subscriptions: new Map(),
+  feedback: new Map(),
   essays: new Map(),
   consents: [],
   quota: new Map(),
@@ -71,7 +81,8 @@ const emptyState = (): State => ({
   pushTokens: new Map(),
   essayView: new Map(),
   mockExamView: new Map(),
-  performance: new Map(),
+  questionProgress: new Map(),
+  studyDays: new Map(),
   nextOutboxId: 1,
 });
 
@@ -81,8 +92,7 @@ function dropOwned(rows: Map<string, { userId: string }>, userId: string) {
 }
 
 function eraseReadModels(s: State, userId: string) {
-  for (const view of [s.essayView, s.mockExamView, s.study.profileView, s.study.scheduleView, s.study.focusDaily]) dropOwned(view, userId);
-  s.performance.delete(userId);
+  for (const view of [s.essayView, s.mockExamView, s.study.profileView, s.study.scheduleView, s.study.focusDaily, s.studyDays, s.questionProgress]) dropOwned(view, userId);
 }
 
 function bind(s: State, now: () => Date): Tx {
@@ -93,7 +103,7 @@ function bind(s: State, now: () => Date): Tx {
         const hash = canonicalJson(cmd.payload);
         const existing = s.commandLog.get(key);
         if (!existing) {
-          s.commandLog.set(key, { type, hash, response: null });
+          s.commandLog.set(key, { type, hash, response: null, receivedAt: now() });
           return { replayed: false };
         }
         if (existing.type !== type || existing.hash !== hash || !existing.response) throw new CommandIdConflict();
@@ -108,6 +118,9 @@ function bind(s: State, now: () => Date): Tx {
       async complete(userId, commandId, response) {
         const entry = s.commandLog.get(`${userId}|${commandId}`);
         if (entry) entry.response = response;
+      },
+      async countSince(userId, type, since) {
+        return [...s.commandLog].filter(([key, c]) => key.startsWith(`${userId}|`) && c.type === type && c.receivedAt >= since).length;
       },
       async deleteReceivedBefore() {
         throw new Error('O dublê não guarda a data dos comandos: a limpeza é testada com o banco real');
@@ -137,7 +150,8 @@ function bind(s: State, now: () => Date): Tx {
           const stalledExam = r.message.type === 'MockExamCompleted' && s.mockExams.get(r.message.aggregateId)?.status === 'processing';
           const deletion = r.message.type === 'AccountDeletionRequested' ? s.deletions.get(r.message.aggregateId) : undefined;
           const stalledDeletion = deletion && (!deletion.completedAt || deletion.revocation);
-          if ((stalledEssay || stalledExam || stalledDeletion) && r.publishedAt !== null && r.publishedAt < before) {
+          const stalledSync = r.message.type === 'SubscriptionSyncRequested' && !s.processed.has(`${SUBSCRIPTION_SYNC_CONSUMER}|${r.message.eventId}`);
+          if ((stalledEssay || stalledExam || stalledDeletion || stalledSync) && r.publishedAt !== null && r.publishedAt < before) {
             r.publishedAt = null;
             count += 1;
           }
@@ -173,6 +187,48 @@ function bind(s: State, now: () => Date): Tx {
       },
       async essayQuotaUsage(userId, at) {
         return { used: s.quota.get(`${userId}|${quotaPeriod(at)}`) ?? 0, resetsAt: startOfNextPeriod(at) };
+      },
+      async set(userId, grant) {
+        s.entitlements.set(userId, grant);
+      },
+    },
+    feedback: {
+      async insert(record) {
+        if (s.feedback.has(record.id)) return false;
+        s.feedback.set(record.id, record);
+        return true;
+      },
+      async countSince(userId, since) {
+        return [...s.feedback.values()].filter((f) => f.userId === userId && f.receivedAt >= since).length;
+      },
+      async deleteReceivedBefore(before) {
+        const old = [...s.feedback.values()].filter((f) => f.receivedAt < before);
+        for (const { id } of old) s.feedback.delete(id);
+        return old.length;
+      },
+    },
+    subscriptions: {
+      async find(userId) {
+        return s.subscriptions.get(userId) ?? null;
+      },
+      async ownerOf(store, purchaseId) {
+        return [...s.subscriptions].find(([, x]) => x.store === store && x.purchaseId === purchaseId)?.[0] ?? null;
+      },
+      async saveIfNewer(userId, subscription) {
+        const current = s.subscriptions.get(userId);
+        if (current && current.readAt >= subscription.readAt) return false;
+        s.subscriptions.set(userId, subscription);
+        return true;
+      },
+      async findUnchecked({ statuses, endingBefore, since }, limit) {
+        const requested = (userId: string) =>
+          s.outbox.some(({ message: m }) => m.type === 'SubscriptionSyncRequested' && m.aggregateId === userId && new Date(m.occurredAt) >= since);
+        return [...s.subscriptions]
+          .filter(([, x]) => statuses.includes(x.status) && (!endingBefore || x.periodEndsAt < endingBefore) && x.readAt < since)
+          .filter(([userId]) => !requested(userId))
+          .sort(([, a], [, b]) => a.readAt.getTime() - b.readAt.getTime())
+          .slice(0, limit)
+          .map(([userId]) => userId);
       },
     },
     essays: {
@@ -262,6 +318,8 @@ function bind(s: State, now: () => Date): Tx {
     },
     ...bindStudy(s.study, now),
     ...bindContent(s.content, now),
+    ...bindQuestionProgress(s, now),
+    ...bindStudyDays(s, now),
     mockExams: {
       async insert(exam) {
         if (s.mockExams.has(exam.id)) return false;
@@ -299,12 +357,14 @@ function bind(s: State, now: () => Date): Tx {
           for (const usage of s.aiUsage) if (usage.essayId === id) usage.essayId = null;
           s.essays.delete(id);
         }
+        dropOwned(s.feedback, userId);
         dropOwned(s.mockExams, userId);
         dropOwned(s.study.focusSessions, userId);
         dropOwned(s.study.profiles, userId);
         dropOwned(s.study.schedules, userId);
         for (const map of [s.commandLog, s.quota]) for (const key of [...map.keys()]) if (key.startsWith(`${userId}|`)) map.delete(key);
         s.entitlements.delete(userId);
+        s.subscriptions.delete(userId);
         s.consents = s.consents.filter((c) => c.userId !== userId);
         s.questionAnswers = s.questionAnswers.filter((a) => a.userId !== userId);
         s.refreshTokens = s.refreshTokens.filter((t) => t.userId !== userId);
@@ -343,6 +403,7 @@ function bind(s: State, now: () => Date): Tx {
       },
     },
     users: {
+      find: async (provider, subject) => s.users.get(`${provider}|${subject}`) ?? null,
       async findOrCreate(provider, subject) {
         const key = `${provider}|${subject}`;
         const existing = s.users.get(key);
@@ -431,9 +492,6 @@ export function memoryStore(now: () => Date = () => new Date()) {
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
         .slice(0, page.limit);
     },
-    async performanceSummary(userId) {
-      return state.performance.get(userId) ?? null;
-    },
     async mockExams(userId, page) {
       return [...state.mockExamView.values()]
         .filter((r) => r.userId === userId && (!page.before || r.createdAt < page.before))
@@ -450,6 +508,8 @@ export function memoryStore(now: () => Date = () => new Date()) {
     uow,
     reads,
     studyReads: studyReadStoreOf(() => state.study),
+    questionProgressReads: questionProgressReadStoreOf(() => state.questionProgress),
+    studyDayReads: studyDayReadStoreOf(() => state.studyDays),
     contentReads: contentReadStoreOf(() => state.content),
     /** Acesso direto ao estado confirmado, para montar cenários e verificar efeitos. */
     get state() {
@@ -457,6 +517,9 @@ export function memoryStore(now: () => Date = () => new Date()) {
     },
     get entitlements() {
       return bind(state, now).entitlements;
+    },
+    get subscriptions() {
+      return bind(state, now).subscriptions;
     },
     /** Publica um tema de teste e devolve o id dele. */
     addTheme(status: 'published' | 'withdrawn' = 'published') {

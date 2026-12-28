@@ -15,6 +15,7 @@ import { makeRefreshHandler } from '../../src/application/auth/refresh.handler.t
 import { makeRegisterPushTokenHandler } from '../../src/application/commands/register-push-token.handler.ts';
 import { makeRequestAccountDeletionHandler } from '../../src/application/commands/request-account-deletion.handler.ts';
 import type { OutboxMessage } from '../../src/application/messages.ts';
+import { unconfiguredSubscriberRemoval } from '../../src/infrastructure/billing/unconfigured.subscription-provider.adapter.ts';
 import { createDatabase, type Database } from '../../src/infrastructure/persistence/database.ts';
 import { answerKeys, examPapers, questions } from '../../src/infrastructure/persistence/schema-content.ts';
 import { drizzleUnitOfWork } from '../../src/infrastructure/persistence/unit-of-work.ts';
@@ -67,6 +68,8 @@ describe.skipIf(!dbUrl)('exclusão de conta com PostgreSQL', () => {
   /** Uma linha do aluno em cada tabela que guarda dados dele. */
   async function fill(user: string, id = randomUUID()) {
     await owner.execute(sql`INSERT INTO "write".entitlements (user_id, plan) VALUES (${user}, 'PREMIUM')`);
+    await owner.execute(sql`INSERT INTO "write".feedback (id, user_id, reason, message, screen, content_revision, app_version, platform, os_version, created_at, received_at) VALUES (${id}, ${user}, 'other', 'relato do aluno', 'settings', 0, '1.0.0', 'android', '16', now(), now())`);
+    await owner.execute(sql`INSERT INTO "write".subscriptions (user_id, store, purchase_id, period, status, period_ends_at, will_renew, read_at) VALUES (${user}, 'PLAY_STORE', ${id}, 'MONTHLY', 'active', now(), true, now())`);
     await owner.execute(sql`INSERT INTO "write".refresh_tokens (id, user_id, family_id, token_hash, expires_at) VALUES (${id}, ${user}, ${id}, sha256(${id}::text::bytea), now() + interval '1 day')`);
     await owner.execute(sql`INSERT INTO "write".command_log (user_id, command_id, command_type, payload_hash, response) VALUES (${user}, ${id}, 'SubmitEssay', ''::bytea, '{}')`);
     await owner.execute(sql`INSERT INTO "write".essays (id, user_id, command_id, text, status, quota_period) VALUES (${id}, ${user}, ${id}, 'texto do aluno', 'processing', '2026-10')`);
@@ -85,9 +88,11 @@ describe.skipIf(!dbUrl)('exclusão de conta com PostgreSQL', () => {
     await owner.execute(sql`INSERT INTO "read".essay_view (essay_id, user_id, status, aggregate_version, created_at, as_of) VALUES (${id}, ${user}, 'processing', 1, now(), now())`);
     await owner.execute(sql`INSERT INTO "read".mock_exam_view (mock_exam_id, user_id, status, aggregate_version, created_at, as_of) VALUES (${id}, ${user}, 'processing', 1, now(), now())`);
     await owner.execute(sql`INSERT INTO "read".performance_summary (user_id, data, as_of) VALUES (${user}, '{}', now())`);
+    await owner.execute(sql`INSERT INTO "read".question_progress (user_id, question_id, exam, area, selected_option, answered_at, streak, times_wrong, answer_key_version, as_of) VALUES (${user}, ${questionId}, 'enem', 'humanas', 'A', now(), 0, 0, 1, now())`);
     await owner.execute(sql`INSERT INTO "read".study_profile_view (user_id, aggregate_version, as_of) VALUES (${user}, 1, now())`);
     await owner.execute(sql`INSERT INTO "read".study_schedule_view (user_id, weekdays, blocks, aggregate_version, as_of) VALUES (${user}, '{1}', '[]', 1, now())`);
     await owner.execute(sql`INSERT INTO "read".focus_daily (user_id, day, method, sessions, completed_sessions, focus_seconds, longest_focus_seconds, as_of) VALUES (${user}, '2026-10-31', 'pomodoro', 1, 1, 60, 60, now())`);
+    await owner.execute(sql`INSERT INTO "read".study_daily (user_id, day, questions, focus_seconds, mock_exams, essays, as_of) VALUES (${user}, '2026-10-31', 1, 60, 0, 1, now())`);
 
     const submitted = { type: 'EssaySubmitted', payload: { essayId: id, userId: user } };
     const deadLettered = { type: 'MessageDeadLettered', payload: { original: submitted } };
@@ -116,7 +121,7 @@ describe.skipIf(!dbUrl)('exclusão de conta com PostgreSQL', () => {
   const storage = memoryEssayImages();
   const apiDeps = () => ({ uow: drizzleUnitOfWork(apiDb), now, newId: randomUUID });
   const request = (user: string, code?: string) =>
-    makeRequestAccountDeletionHandler(apiDeps())(user, deletionCommand(randomUUID(), { appleAuthorizationCode: code }));
+    makeRequestAccountDeletionHandler({ ...apiDeps(), logger: pino({ level: 'silent' }), revocation: null })(user, deletionCommand(randomUUID(), { appleAuthorizationCode: code }));
   const requestedEvent = async (user: string) => {
     const { rows } = await owner.execute<{ envelope: OutboxMessage }>(
       sql`SELECT envelope FROM "write".outbox WHERE event_type = 'AccountDeletionRequested' AND aggregate_id = ${user} ORDER BY id DESC LIMIT 1`,
@@ -124,7 +129,7 @@ describe.skipIf(!dbUrl)('exclusão de conta com PostgreSQL', () => {
     return rows[0]!.envelope;
   };
   const processDeletion = async (user: string, revocation = fakeRevocation()) =>
-    makeAccountDeletionProcessor({ uow: drizzleUnitOfWork(workerDb), images: storage.images, revocation: revocation.port, logger: pino({ level: 'silent' }), now, newId: randomUUID })(
+    makeAccountDeletionProcessor({ uow: drizzleUnitOfWork(workerDb), images: storage.images, revocation: revocation.port, subscriptions: unconfiguredSubscriberRemoval, logger: pino({ level: 'silent' }), now, newId: randomUUID })(
       deliveryOf(await requestedEvent(user)),
     );
   const authDeps = () => ({
@@ -274,8 +279,8 @@ describe.skipIf(!dbUrl)('exclusão de conta com PostgreSQL', () => {
     await owner.execute(sql`UPDATE "write".outbox SET published_at = ${days(8)} WHERE event_type = 'EssaySubmitted'`);
 
     const purge = () => purgeExpired({ uow: drizzleUnitOfWork(apiDb), now });
-    expect(await purge()).toEqual({ outbox: 1, sessions: 2, commands: 1, processedEvents: 1 });
-    expect(await purge()).toEqual({ outbox: 0, sessions: 0, commands: 0, processedEvents: 0 });
+    expect(await purge()).toEqual({ outbox: 1, sessions: 2, commands: 1, processedEvents: 1, feedback: 0 });
+    expect(await purge()).toEqual({ outbox: 0, sessions: 0, commands: 0, processedEvents: 0, feedback: 0 });
     expect(await rowsMentioning(recent)).toMatchObject({ 'write.command_log': 1, 'write.processed_events': 1, 'write.outbox': 1, 'write.refresh_tokens': 1 });
   });
 });

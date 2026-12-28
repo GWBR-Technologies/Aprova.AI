@@ -37,7 +37,7 @@ const sign = (claims: { iss?: string; aud?: string; sub?: string; expiresIn?: st
 
 function provider() {
   return oidcIdentityProvider(
-    { googleClientIds: ['google-client'], appleClientId: 'apple-client' },
+    { googleClientIds: ['google-client'], appleClientIds: ['apple-client', 'apple-web'] },
     {
       google: { jwksUrl, issuers: ['https://accounts.google.com'] },
       apple: { jwksUrl, issuers: ['https://appleid.apple.com'] },
@@ -55,6 +55,13 @@ describe('oidcIdentityProvider', () => {
     await expect(p.verify('google', await sign({ aud: 'outro-app' }))).resolves.toBeNull();
     await expect(p.verify('google', await sign({ iss: 'https://evil.example' }))).resolves.toBeNull();
     await expect(p.verify('google', await sign({ expiresIn: '-1m' }))).resolves.toBeNull();
+  });
+
+  it('aceita o login da Apple feito no app e na página web, e nenhum outro', async () => {
+    const verify = async (aud: string) => provider().verify('apple', await sign({ iss: 'https://appleid.apple.com', aud, sub: 'apple-sub-1' }));
+    await expect(verify('apple-client')).resolves.toBe('apple-sub-1');
+    await expect(verify('apple-web')).resolves.toBe('apple-sub-1');
+    await expect(verify('apple-outro')).resolves.toBeNull();
   });
 
   it('não aceita token do Google como token da Apple', async () => {

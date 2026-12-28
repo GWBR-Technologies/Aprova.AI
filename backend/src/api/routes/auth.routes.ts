@@ -17,6 +17,7 @@ export type AuthHandlers = {
 const loginSchema = z.object({
   provider: z.enum(['google', 'apple']),
   idToken: z.string().min(1).max(8192),
+  createIfMissing: z.boolean().optional(),
 }) satisfies z.ZodType<LoginRequest>;
 
 const refreshSchema = z.object({ refreshToken: z.string().min(1).max(256) }) satisfies z.ZodType<RefreshRequest>;
