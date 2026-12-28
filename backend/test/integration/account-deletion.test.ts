@@ -92,6 +92,7 @@ describe.skipIf(!dbUrl)('exclusão de conta com PostgreSQL', () => {
     await owner.execute(sql`INSERT INTO "read".study_profile_view (user_id, aggregate_version, as_of) VALUES (${user}, 1, now())`);
     await owner.execute(sql`INSERT INTO "read".study_schedule_view (user_id, weekdays, blocks, aggregate_version, as_of) VALUES (${user}, '{1}', '[]', 1, now())`);
     await owner.execute(sql`INSERT INTO "read".focus_daily (user_id, day, method, sessions, completed_sessions, focus_seconds, longest_focus_seconds, as_of) VALUES (${user}, '2026-10-31', 'pomodoro', 1, 1, 60, 60, now())`);
+    await owner.execute(sql`INSERT INTO "read".study_daily (user_id, day, questions, focus_seconds, mock_exams, essays, as_of) VALUES (${user}, '2026-10-31', 1, 60, 0, 1, now())`);
 
     const submitted = { type: 'EssaySubmitted', payload: { essayId: id, userId: user } };
     const deadLettered = { type: 'MessageDeadLettered', payload: { original: submitted } };

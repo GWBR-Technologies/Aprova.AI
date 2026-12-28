@@ -16,6 +16,7 @@ import { quotaPeriod, startOfNextPeriod } from '../../src/domain/essay/quota-per
 import { canonicalJson, sha256 } from '../../src/infrastructure/persistence/canonical-json.ts';
 
 import { bindContent, contentReadStoreOf, type ContentState, emptyContentState, exampleTheme } from './content-memory-store.ts';
+import { bindStudyDays, studyDayReadStoreOf, type StudyDayState } from './study-day-memory-store.ts';
 import { bindQuestionProgress, questionProgressReadStoreOf, type QuestionProgressState } from './question-progress-memory-store.ts';
 import { bindStudy, emptyStudyState, studyReadStoreOf, type StudyState } from './study-memory-store.ts';
 
@@ -39,7 +40,7 @@ type State = {
   entitlements: Map<string, { plan: Plan; validUntil: Date | null }>;
   subscriptions: Map<string, StoredSubscription>;
   feedback: Map<string, FeedbackRecord>;
-  essays: Map<string, EssayRecord & { promptVersion: string | null; model: string | null; commandId: string; quotaRefunded: boolean }>;
+  essays: Map<string, EssayRecord & { promptVersion: string | null; model: string | null; commandId: string; quotaRefunded: boolean; submittedAt: Date }>;
   consents: ({ userId: string; purpose: string } & ConsentRecord)[];
   quota: Map<string, number>;
   aiUsage: (Omit<AiUsageRecord, 'essayId'> & { essayId: string | null })[];
@@ -55,6 +56,7 @@ type State = {
   essayView: Map<string, EssayViewRow>;
   mockExamView: Map<string, MockExamViewRow>;
   questionProgress: QuestionProgressState;
+  studyDays: StudyDayState;
   nextOutboxId: number;
 };
 
@@ -80,6 +82,7 @@ const emptyState = (): State => ({
   essayView: new Map(),
   mockExamView: new Map(),
   questionProgress: new Map(),
+  studyDays: new Map(),
   nextOutboxId: 1,
 });
 
@@ -89,7 +92,7 @@ function dropOwned(rows: Map<string, { userId: string }>, userId: string) {
 }
 
 function eraseReadModels(s: State, userId: string) {
-  for (const view of [s.essayView, s.mockExamView, s.study.profileView, s.study.scheduleView, s.study.focusDaily, s.questionProgress]) dropOwned(view, userId);
+  for (const view of [s.essayView, s.mockExamView, s.study.profileView, s.study.scheduleView, s.study.focusDaily, s.studyDays, s.questionProgress]) dropOwned(view, userId);
 }
 
 function bind(s: State, now: () => Date): Tx {
@@ -316,6 +319,7 @@ function bind(s: State, now: () => Date): Tx {
     ...bindStudy(s.study, now),
     ...bindContent(s.content, now),
     ...bindQuestionProgress(s, now),
+    ...bindStudyDays(s, now),
     mockExams: {
       async insert(exam) {
         if (s.mockExams.has(exam.id)) return false;
@@ -505,6 +509,7 @@ export function memoryStore(now: () => Date = () => new Date()) {
     reads,
     studyReads: studyReadStoreOf(() => state.study),
     questionProgressReads: questionProgressReadStoreOf(() => state.questionProgress),
+    studyDayReads: studyDayReadStoreOf(() => state.studyDays),
     contentReads: contentReadStoreOf(() => state.content),
     /** Acesso direto ao estado confirmado, para montar cenários e verificar efeitos. */
     get state() {

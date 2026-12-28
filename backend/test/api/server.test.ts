@@ -36,9 +36,11 @@ import { makeGetPracticeQuestionsHandler } from '../../src/application/queries/g
 import { makeGetQuestionProgressHandler } from '../../src/application/queries/get-question-progress.handler.ts';
 import { makeGetStudyProfileHandler } from '../../src/application/queries/get-study-profile.handler.ts';
 import { makeGetStudyScheduleHandler } from '../../src/application/queries/get-study-schedule.handler.ts';
+import { makeGetStudyStreakHandler } from '../../src/application/queries/get-study-streak.handler.ts';
 import { makeGetTopicListHandler } from '../../src/application/queries/get-topic-list.handler.ts';
 import { quotaPeriod } from '../../src/domain/essay/quota-period.ts';
 import { localDay } from '../../src/domain/study/local-day.ts';
+import { studyStreak } from '../../src/domain/study/study-streak.ts';
 import { unconfiguredContentImages } from '../../src/infrastructure/storage/unconfigured.content-image.adapter.ts';
 import { unconfiguredEssayImages } from '../../src/infrastructure/storage/unconfigured.essay-image.adapter.ts';
 import { seedPaper } from '../support/content-memory-store.ts';
@@ -97,6 +99,7 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore(), storage =
       getStudyProfile: makeGetStudyProfileHandler({ reads: store.studyReads, now: () => new Date() }),
       getStudySchedule: makeGetStudyScheduleHandler({ reads: store.studyReads, now: () => new Date() }),
       getFocusSummary: makeGetFocusSummaryHandler({ reads: store.studyReads, now: () => new Date(), dayOf: localDay }),
+      getStudyStreak: makeGetStudyStreakHandler({ reads: store.studyDayReads, now: () => new Date(), dayOf: localDay, streakOf: studyStreak }),
       getEssayThemeList: makeGetEssayThemeListHandler({ reads: store.contentReads, now: () => new Date() }),
       getEssayTheme: makeGetEssayThemeHandler({ reads: store.contentReads }),
       getExamPaperList: makeGetExamPaperListHandler({ reads: store.contentReads, now: () => new Date() }),
