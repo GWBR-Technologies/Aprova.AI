@@ -128,7 +128,7 @@ Esta é uma regra de produto que atravessa as três equipes.
 | Falha transitória que acaba corrigindo após novas tentativas | `EssayCorrected`. | Mantém o 1 consumido |
 | Virada de mês com a correção em andamento | A correção conclui normalmente. | Fica no mês da submissão |
 
-**Limites de envio (aprovados ou propostos em 27/12/2026).** No máximo 10 envios por mês podem terminar sem gastar a cota, somando falhas e `TOO_SHORT` (aprovado): eles não custam ao aluno, mas custam chamadas de IA. Os que estão em processamento entram na conta. Há também um limite de 10 envios em 24 horas (proposto). Nos dois casos a resposta é `429` e `RATE_LIMITED`, com `details.failedLimit` e `details.resetsAt` ou com `details.dailyLimit`.
+**Limites de envio (aprovados em 27/12/2026).** No máximo 10 envios por mês podem terminar sem gastar a cota, somando falhas e `TOO_SHORT`: eles não custam ao aluno, mas custam chamadas de IA. Os que estão em processamento entram na conta. Há também um limite de 10 envios em 24 horas. Nos dois casos a resposta é `429` e `RATE_LIMITED`, com `details.failedLimit` e `details.resetsAt` ou com `details.dailyLimit`.
 
 **O que a interface precisa mostrar.** Para o usuário Premium, quantas correções restam no mês e quando renovam (`used`, `limit` e `resetsAt` vêm da consulta de direitos, §1.7). Para quem não é Premium, a oferta do Premium no ponto de envio da redação; o texto e o preço dependem do produto e não são inventados aqui. Em ambos os casos a informação vem do servidor, nunca de contagem local.
 
@@ -177,15 +177,18 @@ export type SubmitEssayPayload = {
 | `GetEssayList` | `GET /v1/me/essays?before=&limit=` | `items` com `essayId`, `status`, `failure` e `createdAt`, da mais recente para a mais antiga; `nextBefore` e `asOf`. Mesma paginação de `GetMockExamHistory` |
 | `GetEntitlements` | `GET /v1/me/entitlements` | `plan` (`FREE` ou `PREMIUM`) e `essayQuota` (`limit`, `used`, `resetsAt`) ou `null` quando não há direito, `asOf` |
 | `GetConsents` | `GET /v1/me/consents` | Por finalidade: `requiredVersion`, `granted` (aceite vigente dessa versão) e o último registro, `asOf` |
-| `GetPerformanceSummary` | `GET /v1/me/performance` | Estatísticas de desempenho do read store, `asOf` |
+| `GetPerformanceSummary` | `GET /v1/me/performance` | Questões respondidas e acertos por área e matéria, simulados, redações, foco e `reviewDueCount`, `asOf`; tudo zerado enquanto não há dados. Sem nota estimada |
+| `GetQuestionProgress` | `GET /v1/me/question-progress?after=&limit=` | Por questão já respondida: a última resposta e o estado da revisão, só com identificadores; `nextAfter` e `asOf` |
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados, `asOf` |
 | `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | `status` e `MockExamResult` (acertos, total, por área, anuladas, erros com a resposta certa, tempo gasto e `recalculated`), `asOf` |
 | `GetEssayThemeList` | `GET /v1/essay-themes?exam=` | Temas publicados do vestibular, do mais recente para o mais antigo, `asOf` |
 | `GetEssayTheme` | `GET /v1/essay-themes/{themeId}` | Instruções, textos de apoio liberados, `supportTextsOmitted`, fonte e crédito, `asOf`; `404` para tema retirado |
 | `GetExamPaperList` | `GET /v1/exam-papers?exam=` | Só provas completas, que podem ser feitas como simulado, `asOf` |
 | `GetExamPaperQuestions` | `GET /v1/exam-papers/{paperId}/questions` | Prova e questões nas duas línguas, sem gabarito nem explicação, `asOf` |
+| `GetContentAsset` | `GET /v1/content-assets/{assetId}` | O arquivo da imagem, PNG ou JPEG, de um item publicado; `304` com `If-None-Match`; `404` depois da retirada (§9.9) |
 | `GetPracticeQuestions` | `GET /v1/questions?exam=&area=&topicId=&after=&limit=` | Questões com gabarito, sem as anuladas; `nextAfter` e `asOf` |
 | `GetTopicList` | `GET /v1/topics?exam=&subject=` | Temas de estudo com alguma questão disponível, `asOf` |
+| `GetContentChanges` | `GET /v1/content/changes?since=&schema=&after=&limit=` | Provas, questões e temas que mudaram desde a revisão `since`, com gabarito, e os identificadores retirados; `reset`, `revision`, `nextAfter` e `asOf` (§9.11) |
 
 O `result` da redação é o `EssayResult` de `contracts/queries/essay-result.ts` (§10.4). O estado `received` do app é do **outbox local** (a API respondeu `202`); no servidor, uma redação aceita já está `processing`, e logo depois do `202` a consulta pode devolver `404` porque a projeção é assíncrona. O app trata esse `404` transitório como “em processamento”.
 
@@ -319,6 +322,7 @@ Cada item é proposta (P2, P3, P6, P7 e P8, §1.5) e só entra no `backend/packa
 | Logs e métricas | `pino` e `prom-client` | 10.4.0 e 15.1.3 | MIT e Apache-2.0 |
 | Segurança HTTP | `@fastify/helmet`, `@fastify/rate-limit`, `@fastify/cors` | 13.2.0, 11.2.1 e 11.3.1 | MIT |
 | IA | SDK `openai` | 7.46.0 | Apache-2.0 |
+| Fotos | `@aws-sdk/client-s3` e `@aws-sdk/s3-presigned-post` (aprovados em 27/12/2026) | 3.1197.0 | Apache-2.0 |
 | Erros | `@sentry/node` | 11.10.0 | MIT |
 | Testes | `vitest` | 5.0.5 | MIT |
 | Lint | `eslint` com `typescript-eslint` | 10.14.0 | MIT |
@@ -447,6 +451,9 @@ O acervo tem colunas tipadas, em `schema-content.ts` (migração `0004_content_c
 - `write.answer_keys`: só recebe inserções. Um gabarito corrigido é uma versão nova.
 - `write.practice_answers`: respostas de treino. Substitui `write.question_answers`, que continua no banco sem receber linhas.
 - `read.essay_theme_view`, `read.exam_paper_view` e `read.question_view`. A linha da prova guarda a versão e continua lá depois da retirada, para que um evento atrasado não traga a prova de volta.
+- `read.content_asset_view` (migração `0007_content_assets`): as imagens usadas por cada prova ou tema publicado. A retirada apaga as linhas do item.
+- `read.content_revision` e `read.question_removal_view` (migração `0009_content_revision`): a revisão do acervo de provas e as questões que saíram. `read.exam_paper_view` e `read.question_view` guardam a revisão em que cada linha mudou (§9.11).
+- `read.question_progress` (migração `0008_question_progress`): uma linha por aluno e questão respondida, com a última resposta e o estado da revisão (§11.1). Guarda área e matéria, para as contagens continuarem depois da retirada da prova.
 
 A carga é feita por operador (§9.9). `write.mock_exams` guarda o `CompleteMockExamPayload` em `payload` e o `MockExamResult` em `result`.
 
@@ -629,9 +636,9 @@ CREATE TABLE read.essay_view (
 );
 CREATE INDEX essay_view_user ON read.essay_view (user_id, created_at DESC);
 
-CREATE TABLE read.performance_summary (
+CREATE TABLE read.performance_summary ( -- obsoleta: nunca recebeu linhas
   user_id           uuid PRIMARY KEY,
-  data              jsonb NOT NULL,   -- campos definidos com o produto
+  data              jsonb NOT NULL,
   as_of             timestamptz NOT NULL
 );
 
@@ -647,7 +654,7 @@ CREATE TABLE read.mock_exam_view (
 CREATE INDEX mock_exam_view_user ON read.mock_exam_view (user_id, created_at DESC);
 ```
 
-A projeção de `performance_summary` acumula contadores e não pode depender de `aggregateVersion` único; ela usa `write.processed_events` para ser idempotente (§11).
+`performance_summary` continua no banco, sem uso: o desempenho é montado na consulta, a partir das outras projeções (§11.2). Removê-la fica para uma migração de contração.
 
 ## 6. Idempotência de comandos
 
@@ -767,7 +774,17 @@ O `payload` do evento carrega só identificadores (`essayId`, `userId`); o Worke
 - Aplica as regras do §7.1 sem reservar cota, e recusa página de redação já enviada.
 - Limite de 30 pedidos por minuto por usuário, a calibrar.
 
-A porta é a `EssayImagePort`. **O armazenamento real ainda não está ligado**: `infrastructure/storage/unconfigured.essay-image.adapter.ts` ocupa o lugar dele e responde `503` a todo envio.
+A porta é a `EssayImagePort`, e o adaptador, `infrastructure/storage/s3.essay-image.adapter.ts`, usa a API compatível com S3. O cliente fica em `s3-client.ts`, sem bucket nem regra de foto, para servir a outros usos.
+
+- **Envio.** POST pré-assinado. A política fixa o bucket, a chave, `Content-Type: image/jpeg` e o tamanho exato, e o próprio armazenamento recusa o que for diferente.
+- **Compatibilidade.** O bucket vai no caminho do endereço (`forcePathStyle`), e o checksum só é calculado quando a operação exige. A listagem usa `ListObjects`, porque a documentação da Oracle não cita `ListObjectsV2`. A exclusão é feita uma chave por vez, porque a exclusão em lote depende de um checksum que varia entre os provedores.
+- **Exclusão de todas as fotos de um aluno.** Lista e apaga até a listagem voltar vazia, e falha se uma foto apagada continuar aparecendo.
+- **Erros.** Levam só o nome, o código de rede e o status, sem a chave do objeto nem a assinatura. Cada operação faz até duas tentativas, com tempo limite de 10 segundos.
+- **Limite conhecido.** A conferência das páginas não distingue uma página ausente de um bucket inexistente: com o nome errado em `PHOTO_BUCKET_NAME`, o envio responde `ESSAY_PAGES_MISSING`.
+
+**Configuração** (`bootstrap/storage.ts`). Sem `PHOTO_BUCKET_NAME`, `unconfigured.essay-image.adapter.ts` ocupa o lugar do armazenamento: o envio responde `503`, e a partida registra um aviso. Se faltar só parte das variáveis `STORAGE_*`, o processo não sobe.
+
+**O que o bucket precisa ter:** acesso privado, versionamento desligado (com ele, apagar deixa a versão antiga) e uma regra de ciclo de vida que apague o prefixo `essays/` depois de 30 dias. A credencial precisa gravar, consultar, ler, apagar e listar objetos só nesse bucket.
 
 ### 7.6 Consentimento para a IA
 
@@ -777,7 +794,8 @@ Nenhuma foto sai do aparelho antes do aceite: sem ele, o pedido de envio de pág
 - Só se aceita a versão em vigor do texto. Revogar vale sempre.
 - As versões exigidas ficam em `application/consent-versions.ts`. A atual, `provisorio-1`, é um marcador até o texto da tela ser definido. Mudar o valor invalida os aceites anteriores.
 - Revogar impede novos envios e interrompe os que estão na fila (proposta, ainda sem aprovação). O Worker confere o último registro antes de cada chamada à IA. Se for uma revogação, encerra a redação como `CONSENT_REVOKED`, devolve a cota e apaga as fotos e a transcrição. O envio conta no teto de 10 sem gasto de cota (§1.6).
-- Só a revogação interrompe. Uma versão nova do texto não afeta o que foi enviado com aceite válido, e quem autoriza de novo antes da chamada segue normalmente. Uma chamada já em andamento não é cancelada, e o que já foi corrigido permanece.
+- A conta em exclusão e a falta de registro, que só acontece depois de apagar os dados do aluno, valem como revogação.
+- Fora isso, só a revogação interrompe. Uma versão nova do texto não afeta o que foi enviado com aceite válido, e quem autoriza de novo antes da chamada segue normalmente. Uma chamada já em andamento não é cancelada, e o que já foi corrigido permanece.
 
 ## 8. Outbox transacional e relay
 
@@ -796,6 +814,8 @@ O outbox guarda o evento uma vez; o relay decide a quais filas ele vai. A tabela
 | `MockExamRegradeRequested` | `mock-exam-processing` |
 | `MockExamProcessed` | `projections`, `notifications` |
 | `StudyProfileUpdated`, `StudyScheduleSaved` | `projections` |
+| `AccountDeletionRequested` | `account-deletion` |
+| `AccountDeleted` | `projections` |
 | Mensagem técnica `MessageDeadLettered` | `dead-letter` |
 
 A fila `notifications`, aprovada em 27/12/2026, **precisa entrar na tabela do §6 da arquitetura junto do merge** do código que a usa.
@@ -858,6 +878,10 @@ WHERE o.event_type = 'EssaySubmitted'
 
 A regra é a mesma para `MockExamCompleted` e `write.mock_exams`. O limite de 15 minutos é uma proposta inicial (maior que a soma dos atrasos do backoff do §9.2). A republicação é segura: se o job ainda existir, o `jobId` determinístico faz o BullMQ ignorá-lo; se não existir, ele volta à fila; e o consumidor é idempotente pelo `eventId`. As projeções perdidas são reconstruídas por um script administrativo que relê `write.*` e reaplica os eventos. Esses dois mecanismos são pré-requisito do marco B6 e do runbook de perda do Redis do guia de DevOps.
 
+O reconciliador também republica `AccountDeletionRequested` enquanto `write.account_deletions` mostrar uma exclusão sem data de conclusão ou com revogação pendente.
+
+**Limpeza periódica.** A cada hora o relay apaga: outbox publicado há 7 dias, sessões vencidas ou revogadas há 30, `command_log` e `processed_events` com mais de 90. Os prazos esperam confirmação. Ela roda no relay porque o papel dos Workers não apaga em `write`. O prazo de `command_log` precisa cobrir o reenvio mais demorado do app: depois dele, um comando repetido seria aceito como novo.
+
 ## 9. Filas BullMQ e Workers
 
 ### 9.1 Conexões
@@ -879,7 +903,7 @@ export const createWorkerConnection = (url: string) =>
 
 ### 9.2 Filas e opções padrão
 
-Filas da arquitetura (§6): `essay-correction`, `mock-exam-processing`, `projections`, `notifications` e `dead-letter`. Nomes em kebab-case.
+Filas da arquitetura (§6): `essay-correction`, `mock-exam-processing`, `projections`, `notifications`, `account-deletion` e `dead-letter`. Nomes em kebab-case.
 
 ```ts
 const defaultJobOptions = {
@@ -988,10 +1012,51 @@ Não há rota pública para isto. `--database` repete o nome do banco de `DATABA
 | `npm run content:check -- <pasta>` | Valida `content.json` e as imagens, sem banco, e mostra o identificador |
 | `npm run content:import -- <pasta> --by <nome> --database <banco>` | Grava o rascunho; repetir o mesmo conteúdo não faz nada |
 | `npm run content:review -- <pasta> --by <nome> --database <banco>` | Registra a revisão, que precisa ser de outra pessoa e sobre o mesmo conteúdo |
-| `npm run content:publish -- <identificador> --database <banco>` | Publica o que está liberado e lista o que ficou de fora e por quê |
+| `npm run content:publish -- <pasta> --database <banco>` | Envia as imagens do que está liberado, publica e lista o que ficou de fora e por quê |
 | `npm run content:withdraw -- <identificador> --database <banco>` | Tira das consultas e preserva as respostas |
+| `npm run content:topics -- <temas.json> --database <banco>` | Acrescenta temas de estudo à lista fechada, a partir de `[{ "subject", "name" }]`. Rode antes de importar uma prova com temas |
+| `npm run content:pack -- <pacote.json> --database <banco>` | Grava o acervo publicado no arquivo que entra no build do app (§9.11) |
 
-Os nomes de quem importa e de quem revisa são informados pelo operador, e não autenticados. Questão com imagem fica de fora enquanto não houver armazenamento para as imagens das provas.
+Os nomes de quem importa e de quem revisa são informados pelo operador, e não autenticados.
+
+**Imagens das provas.** São PNG ou JPEG de até 1 MB (1.000.000 bytes); `content:check` confere o formato pelo conteúdo do arquivo e recusa o que passar do limite. O `assetId` é o SHA-256 do arquivo, então uma imagem publicada nunca muda.
+
+- **Publicação.** O comando recebe a pasta, que precisa ser igual ao rascunho revisado. As imagens dos itens liberados são enviadas antes de a publicação ser gravada: se um envio falhar, nada é publicado, e basta repetir o comando. A imagem de um item sem licença liberada não sai da pasta.
+- **Armazenamento.** Bucket privado, separado do das fotos, com a chave `content/{assetId}` (`s3.content-image.adapter.ts`, sobre o cliente do §7.5). O que já está lá não é reenviado. A leitura confere o SHA-256 e recusa um arquivo diferente.
+- **Leitura.** `GET /v1/content-assets/{assetId}` consulta primeiro `read.content_asset_view`, e por isso a retirada vale também para o que está em cache no servidor. A cópia que o app já baixou continua no aparelho.
+- **Cache.** A API guarda em `CONTENT_CACHE_DIR` cada imagem lida e a busca uma vez só, mesmo com pedidos simultâneos. Um problema no disco vira aviso no log, e a leitura segue pelo armazenamento. Nada é descartado: o tamanho máximo é o do acervo publicado.
+- **Configuração.** Sem `CONTENT_BUCKET_NAME`, o conteúdo sem imagem continua sendo publicado e lido, a publicação com imagem é recusada e a leitura de imagem responde `503`.
+- **Credenciais.** A da API só lê. A da publicação, usada só pelo operador, consulta, lê, lista e grava. Nenhuma apaga. Sem permissão de listar, um armazenamento S3 responde `403`, e não `404`, à consulta de um objeto que não existe, e a publicação falha.
+
+### 9.10 Worker de exclusão de conta (`account-deletion`)
+
+Consome `AccountDeletionRequested`:
+
+1. Revoga o acesso no provedor de login, por `AccessRevocationPort`. O código da Apple vale uma vez só: ele é trocado por um token, que é guardado antes de ser usado, e a nova tentativa usa o token. Uma falha aqui não segura os passos seguintes.
+2. Apaga todas as fotos do aluno.
+3. Numa transação, apaga as projeções e executa `write.erase_account`, conclui o registro mínimo e publica `AccountDeleted`.
+
+Todo passo pode ser repetido. Só a primeira falha final vai para a `dead-letter`, e o reconciliador continua tentando.
+
+- **Redação na fila.** A partir do pedido, nenhuma redação da conta é enviada à IA: o Worker de correção trata a conta em exclusão como autorização retirada (§7.6). Uma chamada já em andamento termina sem gravar nada do aluno, e o custo dela é gravado sem vínculo.
+- **Projeção atrasada.** `AccountDeleted` faz o projetor apagar de novo as projeções, porque uma tarefa atrasada pode ter regravado uma linha.
+- **Apple.** Enquanto não há a chave da Apple, `unconfiguredAccessRevocation` descarta o código, e o aluno revoga o acesso à mão (TN3194).
+- **Ao ligar a chave da Apple, mude o ponto da troca do código.** Ele vale uma vez e por poucos minutos, e com a fila atrasada venceria antes de o Worker usá-lo. Troque-o na API, durante o pedido, ou guarde o token desde o cadastro, como a TN3194 recomenda.
+- **Fotos.** Sem armazenamento, `unconfiguredEssayImages` não falha em `removeAllOf`, porque nenhuma foto foi enviada. Por isso, depois que o app começar a receber fotos, nunca retire `PHOTO_BUCKET_NAME` do Worker: a exclusão de conta terminaria sem apagá-las. Com o armazenamento configurado, o Worker falha e tenta de novo se sobrar alguma foto. Uma foto enviada com uma autorização emitida até 10 minutos antes do pedido pode chegar depois do apagamento: só a regra de ciclo de vida do armazenamento a remove.
+- **Tabela nova com dados do aluno:** inclua-a em `write.erase_account` por uma migração que substitua a função. Se ela estiver em `read`, inclua-a em `eraseReadModels`. O teste de integração falha se uma tabela com `user_id` ficar de fora.
+
+### 9.11 Questões no app: pacote e diferenças
+
+O texto, as alternativas e o gabarito das questões ficam no app. O arquivo inicial entra no build, e o app baixa só o que mudou depois dele. O formato está em `contracts/content/content-pack.ts`, e os dois caminhos usam o mesmo código (`get-content-changes.handler.ts`).
+
+- **Revisão.** O projetor de provas avança `read.content_revision` na mesma transação em que troca as questões. O bloqueio dessa linha põe as publicações em fila: quem recebeu uma revisão já recebeu tudo o que mudou até ela. O número acompanha o relógio, em segundos, e nunca repete. Assim, depois de restaurar um backup, a próxima publicação continua à frente do que os aparelhos já têm.
+- **O que muda.** A prova muda a cada versão. Uma questão igual à anterior mantém a revisão dela e não é baixada de novo. A que sai vai para `read.question_removal_view`, até voltar.
+- **`requiresConnection`.** Verdadeiro com imagem no enunciado ou em alguma alternativa; imagem só na explicação não conta. Na prova, basta uma questão dela.
+- **Pedido.** O app repete `since` e segue `nextAfter` até o fim, e só então guarda a `revision` da última página. Repetir ou recomeçar é inofensivo. Uma `revision` que o servidor ainda não teve responde `reset: true` na primeira página, com o acervo inteiro. Um `schema` desconhecido responde `400`.
+- **Pacote.** Traz só o que está publicado, portanto com licença liberada. Um banco sem provas gera um pacote vazio e válido. O arquivo tem o texto das provas e **não entra no repositório**, que é público.
+- **Retirada.** Alcança os aparelhos quando eles se conectam. Uma retirada por direito de uso pede também um pacote novo e uma versão nova do app na loja.
+- **Resposta atrasada.** `AnswerQuestion` aceita questão que já saiu, com qualquer versão de gabarito que exista, porque o aluno pode ter respondido sem conexão.
+- **Depois de restaurar um backup**, publique de novo, com versão maior, o que tinha mudado desde ele. Até lá, o app recebe `reset: true` e fica com o acervo do backup.
 
 ## 10. Worker de correção de redação e integração com a IA
 
@@ -1065,7 +1130,7 @@ Cada versão é um arquivo em `infrastructure/ai/prompts`, com instruções, for
 - **Texto do aluno é dado.** Tema e redação vão num objeto JSON, e as instruções dizem que nada ali é ordem para o modelo.
 - **Versão registrada.** Cada resultado grava `prompt_version` e `model`, para auditoria e comparação.
 
-**Transcrição (`transcricao-v1`).** Copia o manuscrito linha a linha, com os erros do aluno, e usa `[ilegível]` no lugar do que não dá para ler. A folha é recusada com `IMAGE_UNREADABLE` se a IA não conseguir lê-la ou se mais de 10% das palavras forem ilegíveis (proposta), e com `NO_ESSAY_TEXT` se não houver texto.
+**Transcrição (`transcricao-v1`).** Copia o manuscrito linha a linha, com os erros do aluno, e usa `[ilegível]` no lugar do que não dá para ler. A folha é recusada com `IMAGE_UNREADABLE` se a IA não conseguir lê-la ou se mais de 10% das palavras forem ilegíveis (a calibrar com folhas reais), e com `NO_ESSAY_TEXT` se não houver texto.
 
 **Correção do Enem (`enem-v1`).** Critérios aprovados em 27/12/2026, resumidos da cartilha do participante de 2026 do Inep. A IA devolve a nota de cada competência (0, 40, 80, 120, 160 ou 200), o motivo de uma nota zero, as linhas copiadas dos textos de apoio e até 8 comentários com um trecho literal. O resto é do servidor, em `domain/essay/grading.ts`:
 
@@ -1113,12 +1178,20 @@ SET status = EXCLUDED.status, result = $6, failure_code = $7,
 WHERE read.essay_view.aggregate_version < EXCLUDED.aggregate_version;
 ```
 
-- **Acumuladores** (`performance_summary`): registrar `(consumer, event_id)` em `write.processed_events` na mesma transação do incremento.
+- **Acumuladores** (`focus_daily`): registrar `(consumer, event_id)` em `write.processed_events` na mesma transação do incremento.
 
 Perfil, cronograma e foco:
 
 - `study_profile_view` e `study_schedule_view` são linhas por agregado, com `aggregateId` igual ao `userId`.
 - `focus_daily` é um acumulador: registra `('focus-daily', event_id)` em `write.processed_events` na mesma transação da soma. A sessão conta no dia em que começou, em `America/Sao_Paulo`.
+
+Questões respondidas (`question_progress`), com `QuestionAnswered` e `MockExamProcessed`:
+
+- O estado é refeito a partir de **todas** as respostas do aluno àquela questão, do treino e dos simulados corrigidos, em ordem de horário. Nada é somado: evento repetido, atrasado ou fora de ordem chega ao mesmo resultado, sem `processed_events`. Um bloqueio por aluno (`pg_advisory_xact_lock`) impede que dois eventos façam a conta ao mesmo tempo.
+- A resposta vale no horário do aparelho, porque pode ter sido dada sem conexão, e nunca depois do recebimento. Questão em branco no simulado não é resposta.
+- O acerto é pelo gabarito vigente. Ao publicar uma versão da prova, o projetor atualiza área e matéria e refaz as linhas calculadas por um gabarito anterior, uma transação por aluno. A questão anulada não conta e sai da revisão.
+- **Revisão** (`domain/study/question-progress.ts`): a questão errada vence em 1 dia; acertada na data ou depois, volta em 3 e em 7 dias e sai com o terceiro acerto. Acertar antes da data não muda nada, e errar recomeça. Os intervalos ficam em `REVIEW_INTERVAL_DAYS`; ao mudá-los, rode a reconstrução.
+- **Reconstrução:** `npm run progress:rebuild -- --database <banco>` refaz as linhas de todos os alunos, com o sistema no ar. Rode uma vez depois de publicar a `0008`, para incluir o que já tinha sido respondido.
 
 O `as_of` de cada linha é o instante da aplicação; é ele que a API devolve.
 
@@ -1128,7 +1201,9 @@ Handlers de consulta (`application/queries`) leem **apenas** `read.*`, não impo
 
 - `GetEssay`: devolve `404` quando a linha não existe. Logo depois de um `202`, a projeção ainda pode não ter sido aplicada; o app sabe disso e trata o `404` transitório como “em processamento” (guia do Front-End).
 - `GetEssayList`: lista as redações do usuário em `read.essay_view`, paginada por `created_at` (`limit` de 1 a 100, padrão 20). O `result` só sai por `GetEssay`.
-- `GetPerformanceSummary`, `GetMockExamHistory` e `GetMockExamResult`: leitura direta das projeções. Os campos de desempenho ainda dependem do produto.
+- `GetMockExamHistory` e `GetMockExamResult`: leitura direta das projeções.
+- `GetPerformanceSummary`: montado na leitura, a partir de `question_progress`, `mock_exam_view`, `essay_view` e `focus_daily`. Matéria forte e fraca só aparecem com pelo menos duas matérias de 10 questões respondidas e aproveitamento diferente; no empate, vale a mais respondida. Redação de texto insuficiente fica de fora. Os limites são constantes do handler.
+- `GetQuestionProgress`: todas as questões que o aluno já respondeu, em páginas de até 500 por `question_id`. O app monta a fila de revisão com esta lista e o texto que já tem.
 - Acervo (§1.7): leitura de `read.essay_theme_view`, `read.exam_paper_view` e `read.question_view`. A consulta das questões de um simulado não devolve o gabarito.
 
 ### 11.3 Consistência e atraso
@@ -1151,12 +1226,16 @@ Se o projetor atrasa, a consulta devolve um `asOf` antigo e a interface sinaliza
 | `POST /v1/commands/update-study-profile` | Comando | `202`; atualização parcial, com pelo menos um campo |
 | `POST /v1/commands/save-study-schedule` | Comando | `202`; substitui o cronograma inteiro |
 | `POST /v1/commands/register-push-token` | Comando técnico | `202` |
+| `POST /v1/commands/request-account-deletion` | Comando | `202`; o reenvio devolve o mesmo `202`, mesmo depois da exclusão |
 | `GET /v1/essays/{essayId}`, `/v1/me/essays` | Consulta | Com `asOf` |
 | `GET /v1/me/entitlements`, `/v1/me/performance`, `/v1/me/mock-exams`, `/v1/mock-exams/{id}` | Consulta | Com `asOf` |
+| `GET /v1/me/question-progress` | Consulta | Com `asOf`; só identificadores |
 | `GET /v1/me/consents` | Consulta | Lê do write store (§14) |
 | `GET /v1/essay-themes`, `/v1/essay-themes/{themeId}` | Consulta | Com `asOf` |
 | `GET /v1/exam-papers`, `/v1/exam-papers/{paperId}/questions` | Consulta | Sem gabarito |
+| `GET /v1/content-assets/{assetId}` | Consulta | Devolve o arquivo, e não JSON; `503` com o armazenamento fora do ar |
 | `GET /v1/questions`, `/v1/topics` | Consulta | Com `asOf` |
+| `GET /v1/content/changes` | Consulta | Traz o gabarito; de 1 a 200 itens por página |
 | `GET /v1/me/study-profile` | Consulta | `200` com campos nulos quando não há perfil |
 | `GET /v1/me/study-schedule` | Consulta | `200` com listas vazias quando não há cronograma |
 | `GET /v1/me/focus-summary` | Consulta | Totais de hoje, por método e no geral |
@@ -1197,6 +1276,7 @@ Um único tratador de erros traduz erros de domínio para o `ApiError` do §1.7 
 | `EssaySubmissionLimitReached` | `429` `RATE_LIMITED` com `dailyLimit` ou com `failedLimit` e `resetsAt` |
 | `EssayImagesUnavailable` | `503` `SERVICE_UNAVAILABLE` |
 | `CommandIdConflict` | `409` `COMMAND_ID_CONFLICT` |
+| `AccountDeleting` | `409` `ACCOUNT_DELETING`, no login ou na renovação de uma conta em exclusão |
 | Falha de validação | `400` `VALIDATION_FAILED` |
 | Token ausente ou inválido | `401` `UNAUTHENTICATED` |
 | Excesso de requisições | `429` `RATE_LIMITED` com `Retry-After` |
@@ -1232,7 +1312,13 @@ Recebe `{ provider, idToken }`. A API:
 
 ### 13.3 Dados pessoais
 
-O backend guarda apenas `provider`, `provider_sub` e, nas demais tabelas, `user_id`. Não guarda e-mail nem nome. A exclusão da conta e a retenção dependem da decisão de LGPD (em aberto) e não são implementadas sem ela.
+O backend guarda apenas `provider`, `provider_sub` e, nas demais tabelas, `user_id`. Não guarda e-mail nem nome.
+
+**Exclusão de conta.** `RequestAccountDeletion` põe a conta em exclusão, encerra as sessões e tira os aparelhos da lista de avisos, na mesma transação. A partir daí `acceptCommand` e a autorização de envio de fotos recusam a conta com `401`. Cada comando lê a conta com `FOR SHARE`, e assim o pedido espera os comandos em andamento. As consultas ainda respondem até o token de acesso vencer (15 minutos).
+
+Restam os custos de IA, sem vínculo, e `write.account_deletions`: SHA-256 de `users.id`, data do pedido e da conclusão. O outbox guarda os dois eventos da exclusão por até 7 dias, só com o identificador. Os jobs concluídos no Redis também só têm identificadores.
+
+**Depois de restaurar um backup:** o backup não tem as exclusões posteriores a ele. Antes de abrir a API, rode `npm run accounts:reapply-deletions -- <arquivo> --database <banco>` com o arquivo gerado por `npm run --silent accounts:export-deletions -- --database <banco>`. As contas voltam a ficar em exclusão, e o Worker refaz o apagamento. O log do Worker também registra o código de cada conta excluída, como segunda fonte.
 
 ## 14. Plano Premium: `EntitlementPort`
 
@@ -1304,19 +1390,19 @@ O alerta de 80% do orçamento é `ai_cost_month_to_date_usd / ai_monthly_budget_
 ## 16. Segurança e LGPD
 
 - **Segredos fora do repositório** (público): `OPENAI_API_KEY`, `JWT_SECRET`, senhas de banco e Redis vêm de variáveis de ambiente entregues pelo servidor; `.env` entra no `.gitignore` antes do primeiro uso.
-- **Papéis de banco com menor privilégio:** um papel para a API e o relay (gravação em `write`, leitura de `read`), outro para Workers (gravação em `write` e `read`, sem apagar em `write`, exceto token inválido em `write.push_tokens`) e outro só para migrações. O papel de consultas lê somente `read` (e `write.entitlements` e `write.essay_quota`, pela exceção do §14).
+- **Papéis de banco com menor privilégio:** um papel para a API e o relay (gravação em `write`, leitura de `read`), outro para Workers (gravação em `write` e `read`, sem apagar em `write`, exceto token inválido em `write.push_tokens`; a exclusão de conta usa `write.erase_account`, uma função `SECURITY DEFINER` que só esse papel executa e que recusa uma conta que não esteja em exclusão) e outro só para migrações. O papel de consultas lê somente `read` (e `write.entitlements` e `write.essay_quota`, pela exceção do §14).
 - **Validação na borda** de comando, consulta, evento e saída da IA.
 - **Autorização por objeto:** toda consulta e todo comando filtram por `userId` do token; trocar `essayId` na rota não pode expor a redação de outro usuário (teste obrigatório).
 - **Dados em trânsito:** TLS pelo Caddy; Postgres e Redis só na rede interna, com senha. Redis com `requirepass`.
 - **Minimização:** as fotos e o texto do aluno só trafegam do servidor para o provedor de IA, sem identificadores da conta; o Redis e os logs nunca os recebem. As fotos são apagadas quando a redação termina. Se o aluno escrever o nome na folha, a foto o leva ao provedor: a tela de envio deve orientar a não escrever.
 - **Consentimento:** exigido antes da primeira foto (§7.6), com o texto da tela ainda por definir.
-- **LGPD em aberto** (§14 da arquitetura): base legal e retenção. Nenhum comando ou consulta que dependa deles é implementado sem a decisão. A exclusão de conta foi aprovada em 27/12/2026 e ainda não está implementada.
+- **LGPD em aberto** (§14 da arquitetura): base legal e retenção. Nenhum comando ou consulta que dependa deles é implementado sem a decisão. A exclusão de conta foi aprovada em 27/12/2026 (§13.3).
 - **Dependências:** `npm audit` e atualizações regulares; novas dependências só com aprovação.
 - **Reprocesso de `dead-letter`:** feito por script administrativo, nunca por rota pública.
 
 ## 17. Testes
 
-Executor proposto: Vitest (P7). Os testes de integração leem `DATABASE_URL` e `REDIS_URL` do ambiente; localmente vêm do Docker Compose de desenvolvimento e, na integração contínua, de contêineres de serviço (guia de DevOps).
+Executor proposto: Vitest (P7). Os testes de integração leem `TEST_DATABASE_URL`, `TEST_REDIS_URL` e `TEST_STORAGE_*` do ambiente, e os que dependem de uma variável ausente são pulados; localmente vêm do Docker Compose de desenvolvimento e, na integração contínua, de contêineres de serviço (guia de DevOps).
 
 | Alvo | O que verificar |
 | --- | --- |
@@ -1353,9 +1439,14 @@ Somente nomes: valores nunca entram no repositório, nos logs nem nesta document
 | `AI_MONTHLY_BUDGET_USD` | Orçamento mensal da IA | Opcional; hoje só alimenta `ai_monthly_budget_usd` (o freio depende de aprovação) |
 | `ESSAY_MONTHLY_LIMIT` | Cota por mês | 5 (D9) |
 | `ESSAY_MONTHLY_FAILED_LIMIT` | Envios por mês sem gasto da cota | 10 |
-| `ESSAY_DAILY_SUBMISSIONS` | Envios em 24 horas | 10 (proposta) |
-| `ESSAY_MAX_PAGES` | Páginas por redação | 4 (proposta) |
-| `ESSAY_IMAGE_MAX_BYTES` | Tamanho de cada foto | 8 MiB (proposta; medir em aparelhos) |
+| `ESSAY_DAILY_SUBMISSIONS` | Envios em 24 horas | 10 |
+| `ESSAY_MAX_PAGES` | Páginas por redação | 4 |
+| `ESSAY_IMAGE_MAX_BYTES` | Tamanho de cada foto | 8 MiB (medir em aparelhos) |
+| `STORAGE_ENDPOINT`, `STORAGE_REGION` | Endereço e região do armazenamento compatível com S3, na API e no Worker | HTTPS; HTTP só para um servidor local |
+| `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` | Credencial do armazenamento | **Segredo**; só na API e no Worker |
+| `PHOTO_BUCKET_NAME` | Bucket das fotos das redações | Sem ela, o envio responde `503` (§7.5). O mesmo valor na API e no Worker |
+| `CONTENT_BUCKET_NAME` | Bucket das imagens das provas, na API e em `content:publish` | Separado do das fotos. Sem ela, só o conteúdo sem imagem é publicado e lido (§9.9) |
+| `CONTENT_CACHE_DIR` | Pasta do cache das imagens das provas, só na API | Obrigatória com `CONTENT_BUCKET_NAME`; o processo precisa poder gravar nela |
 | `ESSAY_TRANSCRIPT_MAX_CHARS` | Limite técnico da transcrição, no Worker | 10.000. Cerca de três vezes uma redação longa de uma página. Substitui `ESSAY_MAX_CHARS`, que não é mais lida |
 | `ESSAY_WORKER_CONCURRENCY`, `ESSAY_RATE_LIMIT_PER_MIN` | Worker | Propostas iniciais a calibrar |
 | `AI_PROMPT_VERSION` | Versão do prompt de correção usada pelo Worker | Precisa estar registrada em `infrastructure/ai/prompts`; sem ela a fila `essay-correction` não é consumida. Deixe vazia em produção até a comparação com corretores (§10.4) |
@@ -1364,6 +1455,7 @@ Somente nomes: valores nunca entram no repositório, nos logs nem nesta document
 | `GIT_SHA` | Versão em execução | Devolvida no corpo do `/readyz` (`version`); definida pela entrega |
 | `SENTRY_DSN` | Erros | Público por natureza; entra com o Sentry no B6 |
 | `TEST_DATABASE_URL`, `TEST_REDIS_URL` | Testes de integração | Só instâncias descartáveis: os testes recriam os esquemas e esvaziam o Redis |
+| `TEST_STORAGE_ENDPOINT`, `TEST_STORAGE_ACCESS_KEY_ID`, `TEST_STORAGE_SECRET_ACCESS_KEY` | Testes de integração das fotos | Só um servidor descartável: cada suíte cria um bucket. `TEST_STORAGE_REGION` é opcional, com padrão `us-east-1` |
 
 ## 19. Ordem de implementação e critérios de aceite
 
@@ -1399,7 +1491,7 @@ Os marcos `F#` e `D#` referem-se aos guias do Front-End e do DevOps.
 | Fonte do plano Premium e preenchimento de `write.entitlements` | Produto | Premium real em produção |
 | Comparação das notas da `enem-v1` com as de corretores, numa amostra autorizada | Produto | Ativar a correção em produção |
 | Texto da tela de consentimento | Produto e jurídico | Trocar a versão provisória (§7.6) |
-| Aprovação da especificação da foto e do armazenamento | Produto | Ligar o envio real (§7.5) |
+| Bucket, credencial e regra de ciclo de vida das fotos | DevOps, com a conta do produto | Envio real em produção (§7.5) |
 | Limite de taxa da conta na OpenAI e tokens por imagem | Equipe do backend | B4 |
 | Conteúdo do acervo, com o parecer sobre o Enem e as autorizações da Fuvest e da Comvest | Produto e jurídico | Questões, temas e simulados com dados reais |
 | Premium de teste (§14), textos dos avisos e envio a quem não escolheu a preferência de avisos (§21.5) | Produto | Merge da implementação, já pronta |
@@ -1418,7 +1510,7 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 | B1 | Feito | Migrações `0000_initial_schema` (§5) e `0001_database_roles` (§16). O drizzle-kit não gera reversão: as migrações só avançam (expandir e depois contrair). |
 | B2 | Feito | O login real em aparelho depende do app (F#) e dos identificadores de cliente do Google e da Apple. |
 | B3 | Feito | O projetor de desempenho está bloqueado (§21.3). |
-| B4 | Feito, exceto o armazenamento real e a chamada real à IA | Ver §21.6. |
+| B4 | Feito, exceto a chamada real à IA | Ver §21.6 e §21.9. |
 | B5 | Feito, sem conteúdo publicado | `CompleteMockExam`, Worker e resultado prontos (§9.8). Falta carregar provas (§9.9). |
 | B6 | Parcial | Logs, métricas e papéis de banco feitos; Sentry, alertas e freio orçamentário pendentes. |
 | B7 | Não iniciado | Depende do D3 (VM). |
@@ -1460,18 +1552,19 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 
 | Item | Bloqueio |
 | --- | --- |
-| Projetor de `performance_summary` e conteúdo de `GetPerformanceSummary` (hoje `404` até existir projeção) | Campos de desempenho definidos com o produto |
 | Envio de lembretes do cronograma, XP, sequência e conquistas | Regras não definidas pelo produto |
-| Questões com imagem | Armazenamento das imagens das provas |
+| Publicação de questões com imagem | Bucket e credenciais na Oracle (§9.9) e direito de uso de cada item |
 | Chamada real à IA e correção em produção | Comparação com corretores (§10.4) e chave da OpenAI |
-| Envio real das fotos | Aprovação do armazenamento (§7.5) |
+| Envio real das fotos | Bucket e credencial na Oracle (§7.5) |
 | Correção da Fuvest e de outros vestibulares | Rubrica não aprovada |
 | Freio orçamentário (`AI_MONTHLY_BUDGET_USD`) | Aprovação (§10.5) |
 | Sentry (P9) | Marco B6 |
 | Envio real de push | Credenciais do Firebase e da Apple e build de desenvolvimento |
 | Fonte do plano Premium (quem preenche `write.entitlements`) | Produto |
-| Exclusão de conta | Aprovada em 27/12/2026, a implementar |
-| Prazos de retenção | LGPD |
+| Revogação automática do acesso na Apple | Chave privada da Apple no servidor |
+| Página de exclusão de conta na web, exigida pelo Google Play | Produto (login ou canal de atendimento, e hospedagem) |
+| Cópia periódica dos registros de exclusão para fora do banco | Agendamento pelo DevOps |
+| Prazos de retenção, inclusive os da limpeza periódica (§8.4) | LGPD |
 
 ### 21.4 Validação
 
@@ -1527,7 +1620,7 @@ Com a frente de perfil, cronograma e foco (migração `0003_study_profile_schedu
 
 ### 21.6 Redação por foto, consentimento e correção do Enem (27/12/2026)
 
-Aprovados pelo responsável pelo produto em 27/12/2026: envio só por foto, 5 correções por mês, consentimento antes da primeira foto, critérios e notas do Enem, texto de até 7 linhas sem gasto da cota e teto de 10 envios com falha por mês. A especificação técnica da foto (limites, prazo das imagens e armazenamento) ainda espera aprovação.
+Aprovados pelo responsável pelo produto em 27/12/2026: envio só por foto, 5 correções por mês, consentimento antes da primeira foto, critérios e notas do Enem, texto de até 7 linhas sem gasto da cota e teto de 10 envios com falha por mês. A especificação técnica da foto (limites, prazo das imagens e armazenamento) também foi aprovada nesse dia, e o armazenamento está no §21.9.
 
 - **Mudança incompatível.** `SubmitEssay` perdeu o campo `text`. Como não há servidor em produção, o contrato foi trocado no mesmo lugar: app e backend precisam entrar juntos.
 - **Migração `0005_essay_photo_and_consents`.** Cria `write.consents` e acrescenta colunas. As novas colunas de tema e páginas aceitam nulo por causa das redações anteriores. As falhas antigas são marcadas como cota devolvida.
@@ -1567,3 +1660,102 @@ Aprovados pelo responsável pelo produto em 27/12/2026: temas e questões de pro
 O banco começa sem conteúdo: as consultas do acervo devolvem listas vazias até a primeira publicação.
 
 Validação em `backend/`, com PostgreSQL e Redis descartáveis: `typecheck` e `lint` sem erros; 268 testes passando, nenhum pulado. O conteúdo dos testes é fictício. Sem verificação: carga de uma prova real.
+
+### 21.8 Exclusão de conta (27/12/2026)
+
+A exclusão com apagamento de todos os dados foi aprovada pelo responsável pelo produto em 27/12/2026. A rota, o payload, os eventos e o erro `ACCOUNT_DELETING` ainda esperam aprovação, junto com os prazos da limpeza periódica.
+
+A migração `0006_account_deletion` cria `write.account_deletions`, `users.status` e a função `write.erase_account`, e deixa `ai_usage.essay_id` aceitar nulo. Para desfazer, exporte antes os registros de exclusão, espere as exclusões em andamento e pare a API, os Workers e o relay. O script para sozinho se houver exclusão em andamento, e as contas já excluídas não voltam:
+
+```sql
+BEGIN;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM "write"."users" WHERE status = 'deleting')
+    OR EXISTS (SELECT 1 FROM "write"."account_deletions" WHERE completed_at IS NULL OR revocation IS NOT NULL) THEN
+    RAISE EXCEPTION 'Há exclusões em andamento: espere que terminem';
+  END IF;
+END $$;
+DROP FUNCTION "write"."erase_account"(uuid);
+DROP TABLE "write"."account_deletions";
+ALTER TABLE "write"."users" DROP COLUMN "status";
+-- Os custos sem vínculo recebem um identificador que não aponta para nenhuma redação.
+UPDATE "write"."ai_usage" SET "essay_id" = gen_random_uuid() WHERE "essay_id" IS NULL;
+ALTER TABLE "write"."ai_usage" ALTER COLUMN "essay_id" SET NOT NULL;
+DELETE FROM "write"."outbox" WHERE event_type IN ('AccountDeletionRequested', 'AccountDeleted')
+  OR envelope #>> '{payload,original,type}' = 'AccountDeletionRequested';
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798410388534;
+COMMIT;
+```
+
+Validação em `backend/`, com PostgreSQL 18 e Redis 8.2 descartáveis: `typecheck` e `lint` sem erros; 300 testes passando, dos quais 55 de integração. A `0006` foi aplicada, desfeita e reaplicada num banco vazio, com o esquema igual no fim.
+
+Sem verificação: revogação real na Apple e apagamento de fotos num armazenamento real.
+
+### 21.9 Armazenamento das fotos (27/12/2026)
+
+A especificação do envio por foto foi aprovada pelo responsável pelo produto em 27/12/2026, com as bibliotecas `@aws-sdk/client-s3` e `@aws-sdk/s3-presigned-post`. O adaptador do §7.5 está implementado, sem mudança nos contratos e sem migração.
+
+Validação em `backend/`, com PostgreSQL 18, Redis 8.2 e um servidor MinIO local, todos descartáveis:
+
+- `typecheck` e `lint` sem erros; 311 testes passando, dos quais 62 de integração.
+- O armazenamento recusou tamanho diferente do assinado, outro tipo, outra chave, assinatura alterada, autorização vencida e leitura sem credencial.
+- A API, o relay e o Worker rodaram juntos: duas páginas enviadas pela autorização, `ESSAY_PAGES_MISSING` antes da segunda, `202` depois dela e, com a exclusão da conta, nenhuma foto no bucket. Nenhum log trouxe a credencial, a assinatura ou o token.
+- `npm audit` mostra os mesmos 17 alertas de antes das bibliotecas novas, e nenhum vem delas.
+
+Sem verificação na Oracle: o POST pré-assinado, a listagem e a exclusão com a API compatível dela, as permissões da credencial e a regra de ciclo de vida. Antes de liberar o envio, repita `test/integration/essay-images.test.ts` contra ela, com `TEST_STORAGE_REGION` e uma credencial só de teste. A suíte cria o próprio bucket e não o apaga.
+
+### 21.10 Imagens das provas (27/12/2026)
+
+O armazenamento num bucket privado separado, com as imagens servidas pela API, foi aprovado pelo responsável pelo produto em 27/12/2026. A rota ainda espera aprovação no merge. Não há biblioteca nova além das do §21.9.
+
+A migração `0007_content_assets` cria `read.content_asset_view`. Para desfazer, retire antes as provas e os temas com imagem, pare a API, os Workers e o relay e volte o código para a versão anterior:
+
+```sql
+BEGIN;
+DROP TABLE "read"."content_asset_view";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798413386222;
+COMMIT;
+```
+
+Se a `0007` for reaplicada, a tabela volta vazia: publique uma versão nova dos itens com imagem.
+
+Validação em `backend/`, com PostgreSQL 18, Redis 8.2 e um servidor MinIO local, todos descartáveis:
+
+- `typecheck` e `lint` sem erros; 339 testes passando, dos quais 72 de integração.
+- A API, o relay e o Worker rodaram juntos, com os papéis restritos do banco: a publicação foi recusada sem armazenamento e com ele fora do ar, a imagem do item liberado foi servida igual à enviada, a do item pendente respondeu `404`, e a retirada passou a responder `404`.
+- As imagens dos testes são inventadas.
+
+Sem verificação na Oracle: as permissões das duas credenciais e a leitura e a gravação com a API compatível dela. Antes da primeira publicação com imagem, repita `test/integration/content-images.test.ts` contra ela, com uma credencial só de teste. A suíte cria o próprio bucket e não o apaga.
+
+### 21.12 Desempenho e revisão de erros (28/12/2026)
+
+As regras de revisão, a amostra mínima por matéria e a ausência de nota estimada são propostas e esperam aprovação no merge. Não há biblioteca nova nem comando ou evento novo.
+
+A migração `0008_question_progress` cria `read.question_progress` e dois índices, um em `write.practice_answers` e outro em `write.mock_exams`. Depois dela, suba os Workers novos e rode `npm run progress:rebuild` (§11.1). Para desfazer, pare a API e os Workers e volte o código para a versão anterior; nenhuma resposta se perde:
+
+```sql
+BEGIN;
+DROP TABLE "read"."question_progress";
+DROP INDEX "write"."practice_answers_user";
+DROP INDEX "write"."mock_exams_user";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798459608466;
+COMMIT;
+```
+
+### 21.13 Questões no app (28/12/2026)
+
+O texto das questões no app, com as imagens pela API, é pedido do responsável pelo produto, de 28/12/2026. O formato do pacote, a consulta de diferenças e a aceitação de resposta a questão retirada esperam aprovação no merge. Não há biblioteca nova.
+
+A migração `0009_content_revision` cria duas tabelas de leitura e três colunas; o que já estava publicado entra na revisão 1. Para desfazer, pare a API e os Workers e volte o código para a versão anterior. Um app que já use o pacote deixa de receber correções até a `0009` voltar:
+
+```sql
+BEGIN;
+DROP TABLE "read"."content_revision";
+DROP TABLE "read"."question_removal_view";
+ALTER TABLE "read"."exam_paper_view" DROP COLUMN "revision";
+ALTER TABLE "read"."question_view" DROP COLUMN "revision", DROP COLUMN "requires_connection";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798460160628;
+COMMIT;
+```
+
+As consultas `GetExamPaperList`, `GetExamPaperQuestions`, `GetPracticeQuestions` e `GetTopicList` continuam no ar. Podem sair quando nenhuma versão do app as usar.

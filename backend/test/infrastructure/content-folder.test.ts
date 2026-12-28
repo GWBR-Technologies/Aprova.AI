@@ -24,16 +24,24 @@ describe('leitura da pasta de carga', () => {
     expect(await hash(PNG, { ...content, credit: undefined, durationMinutes: 61 })).not.toBe(original);
   });
 
+  it('aceita uma imagem do tamanho do limite e devolve os bytes dela', async () => {
+    const bytes = Buffer.concat([PNG, Buffer.alloc(1_000_000 - PNG.length)]);
+    const { images } = await read(paperFile([questionFile(1, image('f.png')), questionFile(2, image('f.png'))]), { 'f.png': bytes });
+    expect([...images.values()].map((b) => bytes.equals(b))).toEqual([true]);
+  });
+
   it.each([
     ['imagem fora da pasta', [questionFile(1, image('../../../../etc/hostname'))], 'dentro da pasta'],
     ['imagem ausente', [questionFile(1, image('nada.png'))], 'não encontrada'],
     ['arquivo que não é imagem', [questionFile(1, image('content.json'))], 'PNG ou JPEG'],
+    ['imagem acima do limite', [questionFile(1, image('grande.png'))], 'o limite é 1000000'],
     ['gabarito em alternativa inexistente', [questionFile(1, { answerKey: { correctOption: 'E', officialStatus: 'final', sourceUrl: 'https://exemplo.invalid' } })], 'não existe'],
     ['alternativas fora de ordem', [questionFile(1, { options: ['B', 'A'].map((id) => ({ id, content: [{ kind: 'text', text: 'x' }] })) })], 'ordem A, B, C'],
     ['questão repetida', [questionFile(1), questionFile(1)], 'repetida'],
     ['língua não declarada', [questionFile(1, { foreignLanguage: 'en' })], 'foreignLanguages'],
     ['campo desconhecido', [questionFile(1, { licenca: 'ok' })], 'licenca'],
   ])('recusa %s', async (_, questions, message) => {
-    await expect(read(paperFile(questions))).rejects.toThrow(message);
+    const files = { 'grande.png': Buffer.concat([PNG, Buffer.alloc(1_000_000 - PNG.length + 1)]) };
+    await expect(read(paperFile(questions), files)).rejects.toThrow(message);
   });
 });

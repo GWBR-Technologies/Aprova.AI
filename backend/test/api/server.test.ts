@@ -17,6 +17,8 @@ import { makeUpdateStudyProfileHandler } from '../../src/application/commands/up
 import { AccountDeleting, Unauthenticated } from '../../src/application/errors.ts';
 import { makeGetEssayThemeListHandler } from '../../src/application/queries/get-essay-theme-list.handler.ts';
 import { makeGetEssayThemeHandler } from '../../src/application/queries/get-essay-theme.handler.ts';
+import { makeGetContentAssetHandler } from '../../src/application/queries/get-content-asset.handler.ts';
+import { makeGetContentChangesHandler } from '../../src/application/queries/get-content-changes.handler.ts';
 import { makeGetConsentsHandler } from '../../src/application/queries/get-consents.handler.ts';
 import { makeGetEssayHandler } from '../../src/application/queries/get-essay.handler.ts';
 import { makeGetEssayListHandler } from '../../src/application/queries/get-essay-list.handler.ts';
@@ -27,11 +29,13 @@ import { makeGetMockExamHistoryHandler } from '../../src/application/queries/get
 import { makeGetMockExamResultHandler } from '../../src/application/queries/get-mock-exam-result.handler.ts';
 import { makeGetPerformanceSummaryHandler } from '../../src/application/queries/get-performance-summary.handler.ts';
 import { makeGetPracticeQuestionsHandler } from '../../src/application/queries/get-practice-questions.handler.ts';
+import { makeGetQuestionProgressHandler } from '../../src/application/queries/get-question-progress.handler.ts';
 import { makeGetStudyProfileHandler } from '../../src/application/queries/get-study-profile.handler.ts';
 import { makeGetStudyScheduleHandler } from '../../src/application/queries/get-study-schedule.handler.ts';
 import { makeGetTopicListHandler } from '../../src/application/queries/get-topic-list.handler.ts';
 import { quotaPeriod } from '../../src/domain/essay/quota-period.ts';
 import { localDay } from '../../src/domain/study/local-day.ts';
+import { unconfiguredContentImages } from '../../src/infrastructure/storage/unconfigured.content-image.adapter.ts';
 import { unconfiguredEssayImages } from '../../src/infrastructure/storage/unconfigured.essay-image.adapter.ts';
 import { seedPaper } from '../support/content-memory-store.ts';
 import { exampleResult } from '../support/essay-ai.ts';
@@ -79,7 +83,8 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore(), storage =
       getConsents: makeGetConsentsHandler({ consents: store.consents, now: () => new Date(), versions: { essay_ai: TEST_CONSENT_VERSION } }),
       getEssay: makeGetEssayHandler({ reads: store.reads }),
       getEssayList: makeGetEssayListHandler({ reads: store.reads, now: () => new Date() }),
-      getPerformanceSummary: makeGetPerformanceSummaryHandler({ reads: store.reads }),
+      getPerformanceSummary: makeGetPerformanceSummaryHandler({ reads: { accuracy: async () => [], mockExams: async () => [], essays: async () => [], focusSince: async () => [] }, now: () => new Date(), dayOf: localDay }),
+      getQuestionProgress: makeGetQuestionProgressHandler({ reads: store.questionProgressReads, now: () => new Date() }),
       getMockExamHistory: makeGetMockExamHistoryHandler({ reads: store.reads, now: () => new Date() }),
       getMockExamResult: makeGetMockExamResultHandler({ reads: store.reads }),
       getStudyProfile: makeGetStudyProfileHandler({ reads: store.studyReads, now: () => new Date() }),
@@ -90,6 +95,8 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore(), storage =
       getExamPaperList: makeGetExamPaperListHandler({ reads: store.contentReads, now: () => new Date() }),
       getExamPaperQuestions: makeGetExamPaperQuestionsHandler({ reads: store.contentReads }),
       getPracticeQuestions: makeGetPracticeQuestionsHandler({ reads: store.contentReads, now: () => new Date() }),
+      getContentChanges: makeGetContentChangesHandler({ reads: { current: async () => ({ revision: 0, asOf: new Date() }), changes: async () => { throw new Error('nada publicado'); } } }),
+      getContentAsset: makeGetContentAssetHandler({ reads: store.contentReads, images: unconfiguredContentImages() }),
       getTopicList: makeGetTopicListHandler({ reads: store.contentReads, now: () => new Date() }),
     },
     ...overrides,
@@ -695,9 +702,12 @@ describe('consultas de leitura', () => {
     expect((await app.inject({ url: '/v1/me/essays' })).statusCode).toBe(401);
   });
 
-  it('GetPerformanceSummary devolve 404 enquanto não há projeção', async () => {
+  it('GetPerformanceSummary responde zerado sem dados e exige token de acesso', async () => {
     const app = await buildServer(deps());
-    expect((await app.inject({ url: '/v1/me/performance', headers: auth })).statusCode).toBe(404);
+    const res = await app.inject({ url: '/v1/me/performance', headers: auth });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ questions: { total: { answered: 0, correct: 0 }, strongestSubject: null }, reviewDueCount: 0 });
+    expect((await app.inject({ url: '/v1/me/performance' })).statusCode).toBe(401);
   });
 
   it('pagina o histórico de simulados pelo cursor before', async () => {

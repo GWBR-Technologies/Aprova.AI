@@ -18,6 +18,8 @@ import { makeSubmitEssayHandler } from '../application/commands/submit-essay.han
 import { makeUpdateStudyProfileHandler } from '../application/commands/update-study-profile.handler.ts';
 import { CONSENT_VERSIONS } from '../application/consent-versions.ts';
 import { EssayQuotaExceeded, PremiumRequired } from '../application/errors.ts';
+import { makeGetContentAssetHandler } from '../application/queries/get-content-asset.handler.ts';
+import { makeGetContentChangesHandler } from '../application/queries/get-content-changes.handler.ts';
 import { makeGetConsentsHandler } from '../application/queries/get-consents.handler.ts';
 import { makeGetEntitlementsHandler } from '../application/queries/get-entitlements.handler.ts';
 import { makeGetEssayThemeListHandler } from '../application/queries/get-essay-theme-list.handler.ts';
@@ -31,6 +33,7 @@ import { makeGetMockExamHistoryHandler } from '../application/queries/get-mock-e
 import { makeGetMockExamResultHandler } from '../application/queries/get-mock-exam-result.handler.ts';
 import { makeGetPerformanceSummaryHandler } from '../application/queries/get-performance-summary.handler.ts';
 import { makeGetPracticeQuestionsHandler } from '../application/queries/get-practice-questions.handler.ts';
+import { makeGetQuestionProgressHandler } from '../application/queries/get-question-progress.handler.ts';
 import { makeGetStudyProfileHandler } from '../application/queries/get-study-profile.handler.ts';
 import { makeGetStudyScheduleHandler } from '../application/queries/get-study-schedule.handler.ts';
 import { makeGetTopicListHandler } from '../application/queries/get-topic-list.handler.ts';
@@ -39,17 +42,20 @@ import { jwtAccessTokens } from '../infrastructure/auth/jwt.access-token.adapter
 import { oidcIdentityProvider } from '../infrastructure/auth/oidc.identity-provider.adapter.ts';
 import { createLogger } from '../infrastructure/observability/logger.ts';
 import { createMetrics, startMetricsServer } from '../infrastructure/observability/metrics.ts';
+import { contentChangesStore } from '../infrastructure/persistence/content-changes.repository.ts';
 import { contentReadStore } from '../infrastructure/persistence/content-read-models.repository.ts';
 import { consentRepository } from '../infrastructure/persistence/consent.repository.ts';
 import { createDatabase } from '../infrastructure/persistence/database.ts';
 import { entitlementRepository } from '../infrastructure/persistence/entitlement.repository.ts';
+import { performanceReadStore } from '../infrastructure/persistence/performance.repository.ts';
+import { questionProgressReadStore } from '../infrastructure/persistence/question-progress.repository.ts';
 import { readStore } from '../infrastructure/persistence/read-models.repository.ts';
 import { studyReadStore } from '../infrastructure/persistence/study-read-models.repository.ts';
 import { drizzleUnitOfWork } from '../infrastructure/persistence/unit-of-work.ts';
-import { unconfiguredEssayImages } from '../infrastructure/storage/unconfigured.essay-image.adapter.ts';
 import { createProducerConnection } from '../infrastructure/queue/connections.ts';
 import { intEnv, optionalEnv, requireEnv } from './env.ts';
 import { onShutdown } from './shutdown.ts';
+import { cachedContentImagesFromEnv, essayImagesFromEnv, storageClientFromEnv } from './storage.ts';
 
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -77,7 +83,8 @@ const essayRules = {
   consentVersion: CONSENT_VERSIONS.essay_ai,
 };
 const maxImageBytes = intEnv('ESSAY_IMAGE_MAX_BYTES', 8 * 1024 * 1024);
-const images = unconfiguredEssayImages();
+const storageClient = storageClientFromEnv();
+const images = essayImagesFromEnv(storageClient, logger);
 const accessTokens = jwtAccessTokens({
   secret: requireEnv('JWT_SECRET'),
   issuer: requireEnv('JWT_ISSUER'),
@@ -135,7 +142,8 @@ const app = await buildServer({
     getEntitlements: makeGetEntitlementsHandler({ entitlements: entitlementRepository(db), now, monthlyLimit }),
     getEssay: makeGetEssayHandler({ reads }),
     getEssayList: makeGetEssayListHandler({ reads, now }),
-    getPerformanceSummary: makeGetPerformanceSummaryHandler({ reads }),
+    getPerformanceSummary: makeGetPerformanceSummaryHandler({ reads: performanceReadStore(db), now, dayOf: localDay }),
+    getQuestionProgress: makeGetQuestionProgressHandler({ reads: questionProgressReadStore(db), now }),
     getMockExamHistory: makeGetMockExamHistoryHandler({ reads, now }),
     getMockExamResult: makeGetMockExamResultHandler({ reads }),
     getStudyProfile: makeGetStudyProfileHandler({ reads: studyReads, now }),
@@ -146,6 +154,8 @@ const app = await buildServer({
     getExamPaperList: makeGetExamPaperListHandler({ reads: contentReads, now }),
     getExamPaperQuestions: makeGetExamPaperQuestionsHandler({ reads: contentReads }),
     getPracticeQuestions: makeGetPracticeQuestionsHandler({ reads: contentReads, now }),
+    getContentChanges: makeGetContentChangesHandler({ reads: contentChangesStore(db) }),
+    getContentAsset: makeGetContentAssetHandler({ reads: contentReads, images: cachedContentImagesFromEnv(storageClient, logger) }),
     getTopicList: makeGetTopicListHandler({ reads: contentReads, now }),
   },
 });

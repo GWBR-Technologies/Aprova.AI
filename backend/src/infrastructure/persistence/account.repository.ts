@@ -5,6 +5,7 @@ import type { AccountDeletionRepository, AccountRepository } from '../../applica
 import { sha256 } from './canonical-json.ts';
 import type { Executor } from './database.ts';
 import { accountDeletions, essayView, mockExamView, performanceSummary, users } from './schema.ts';
+import { questionProgress } from './schema-content.ts';
 import { focusDaily, studyProfileView, studyScheduleView } from './schema-study.ts';
 
 /** O mesmo valor de sha256(userId), calculado no banco. */
@@ -12,7 +13,7 @@ export const accountHashOf = (id: PgColumn) => sql`sha256(convert_to(${id}::text
 
 export function accountRepository(db: Executor): AccountRepository {
   const eraseReadModels = async (userId: string) => {
-    for (const view of [essayView, mockExamView, performanceSummary, studyProfileView, studyScheduleView, focusDaily]) {
+    for (const view of [essayView, mockExamView, performanceSummary, studyProfileView, studyScheduleView, focusDaily, questionProgress]) {
       await db.delete(view).where(eq(view.userId, userId));
     }
   };

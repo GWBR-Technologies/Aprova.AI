@@ -1,7 +1,9 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
@@ -170,6 +172,7 @@ export const practiceAnswers = write.table(
       columns: [t.questionId, t.answerKeyVersion],
       foreignColumns: [answerKeys.questionId, answerKeys.version],
     }),
+    index('practice_answers_user').on(t.userId, t.questionId),
   ],
 );
 
@@ -180,9 +183,26 @@ export const essayThemeView = read.table(
   (t) => [index('essay_theme_view_list').on(t.exam, t.year.desc())],
 );
 
+// Revisão do acervo de provas publicado, numa linha só. O bloqueio dela põe as publicações em fila, então
+// quem recebeu uma revisão já recebeu tudo o que mudou até ela.
+export const contentRevision = read.table(
+  'content_revision',
+  { id: integer('id').primaryKey(), revision: bigint('revision', { mode: 'number' }).notNull(), asOf: timestamptz('as_of').notNull() },
+  (t) => [check('content_revision_single_row', sql`${t.id} = 1`)],
+);
+
+/** Revisão em que o item mudou pela última vez. */
+const revisionColumn = () => bigint('revision', { mode: 'number' }).notNull();
+
 export const examPaperView = read.table(
   'exam_paper_view',
-  { id: uuid('id').primaryKey(), ...paperColumns(), aggregateVersion: integer('aggregate_version').notNull(), asOf: timestamptz('as_of').notNull() },
+  {
+    id: uuid('id').primaryKey(),
+    ...paperColumns(),
+    aggregateVersion: integer('aggregate_version').notNull(),
+    revision: revisionColumn(),
+    asOf: timestamptz('as_of').notNull(),
+  },
   (t) => [index('exam_paper_view_list').on(t.exam, t.year.desc())],
 );
 
@@ -200,7 +220,49 @@ export const questionView = read.table(
     correctOption: text('correct_option').$type<OptionId>(), // nulo: questão anulada
     answerKeyVersion: integer('answer_key_version').notNull(),
     sortKey: text('sort_key').notNull(), // ordem do treino e cursor da paginação
+    requiresConnection: boolean('requires_connection').notNull(), // imagem no enunciado ou nas alternativas
+    revision: revisionColumn(),
     asOf: timestamptz('as_of').notNull(),
   },
   (t) => [index('question_view_paper').on(t.paperId), index('question_view_practice').on(t.exam, t.sortKey)],
+);
+
+// Questões que já foram publicadas e saíram, para o app apagar a cópia dele.
+export const questionRemovalView = read.table('question_removal_view', {
+  questionId: uuid('question_id').primaryKey(),
+  paperId: uuid('paper_id').notNull(),
+  revision: revisionColumn(),
+});
+
+// Quais imagens cada prova ou tema publicado usa. Uma imagem sem linha aqui não é servida.
+export const contentAssetView = read.table(
+  'content_asset_view',
+  {
+    assetId: text('asset_id').notNull(), // SHA-256 do arquivo, em hexadecimal
+    ownerId: uuid('owner_id').notNull(), // prova ou tema
+  },
+  (t) => [primaryKey({ columns: [t.assetId, t.ownerId] }), index('content_asset_view_owner').on(t.ownerId)],
+);
+
+// Estado de cada questão que o aluno já respondeu, refeito a partir de todas as respostas (§11.1 do guia).
+// Área e matéria são copiadas: as contagens continuam depois que a prova é retirada.
+export const questionProgress = read.table(
+  'question_progress',
+  {
+    userId: uuid('user_id').notNull(),
+    questionId: uuid('question_id').notNull(),
+    exam: text('exam').$type<ExamId>().notNull(),
+    area: text('area').$type<StudyArea>().notNull(),
+    subject: text('subject'),
+    selectedOption: text('selected_option').$type<OptionId>().notNull(), // da última resposta
+    answeredAt: timestamptz('answered_at').notNull(),
+    correct: boolean('correct'), // nulo: questão anulada, que não conta
+    streak: integer('streak').notNull(),
+    timesWrong: integer('times_wrong').notNull(),
+    lastWrongAt: timestamptz('last_wrong_at'),
+    dueOn: date('due_on', { mode: 'string' }), // em America/Sao_Paulo; nulo: fora da fila de revisão
+    answerKeyVersion: integer('answer_key_version').notNull(),
+    asOf: timestamptz('as_of').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.questionId] }), index('question_progress_question').on(t.questionId)],
 );

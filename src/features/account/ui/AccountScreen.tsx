@@ -47,7 +47,8 @@ function StudyGroup({ userId, preview }: { userId: string; preview: boolean }) {
       <ListRow label="Métodos de foco" onPress={() => router.push('/metodos-estudo')} />
       <ListRow label="Vestibular principal" value={exam ? examNames[exam] : undefined} onPress={() => router.push('/onboarding')} />
       <ListRow label="Objetivo de nota" value={goal == null ? undefined : `${goal} pontos`} onPress={() => router.push('/objetivo-nota')} />
-      <ListRow label="Cronograma de estudo" onPress={() => router.push('/cronograma')} last={!preview} />
+      <ListRow label="Cronograma de estudo" onPress={() => router.push('/cronograma')} />
+      <ListRow label="Lembretes e avisos" onPress={() => router.push('/avisos')} last={!preview} />
       {preview ? <ListRow label="Conquistas" onPress={() => router.push('/conquistas')} last /> : null}
     </Group>
   );

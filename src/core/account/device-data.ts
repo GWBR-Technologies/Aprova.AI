@@ -1,6 +1,8 @@
 import { forgetGoogleAccount } from '@/core/api/provider-sign-in';
 import { clearExamAssets } from '@/core/content/assets';
 import { discardAllCommands } from '@/core/outbox/instance';
+import { cancelLocalNotifications } from '@/core/reminders/notifications';
+import { saveTimerAlertEnabled } from '@/core/reminders/timer-alert';
 import { deleteAllPhotos } from '@/core/storage/essay-photos';
 import { clearAttempt } from '@/core/storage/mock-attempt';
 
@@ -10,5 +12,7 @@ export async function wipeDeviceData(userId: string): Promise<void> {
   deleteAllPhotos(userId);
   clearAttempt(userId);
   clearExamAssets();
+  await cancelLocalNotifications().catch(() => undefined);
+  await saveTimerAlertEnabled(userId, false).catch(() => undefined);
   await forgetGoogleAccount().catch(() => undefined);
 }

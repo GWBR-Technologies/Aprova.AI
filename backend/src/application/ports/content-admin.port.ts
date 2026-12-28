@@ -64,8 +64,8 @@ export type EssayThemeDraft = DraftHeader & {
 
 export type ContentDraft = ExamPaperDraft | EssayThemeDraft;
 
-/** Conteúdo já validado; `hash` muda com qualquer alteração, inclusive nas imagens. */
-export type LoadedContent = { draft: ContentDraft; hash: string };
+/** Conteúdo já validado; `hash` muda com qualquer alteração, inclusive nas imagens. `images` é por `assetId`. */
+export type LoadedContent = { draft: ContentDraft; hash: string; images: ReadonlyMap<string, Uint8Array> };
 
 export type StoredDraft = {
   content: ContentDraft;
@@ -88,7 +88,11 @@ type Saved = { id: string; aggregateVersion: number };
 export type PaperToPublish = Omit<ExamPaperRecord, 'id' | 'status' | 'aggregateVersion'> & { booklet: string; retrievedAt: Date };
 export type QuestionToPublish = DraftQuestion & { answerKey: DraftAnswerKey; topicId: string | null };
 
+export type StudyTopic = { subject: string; name: string };
+
 export interface ContentLibrary {
+  /** Devolve quantos ainda não existiam. */
+  addTopics(topics: StudyTopic[]): Promise<number>;
   topicId(subject: string, name: string): Promise<string | null>;
   /** Caderno da prova que já existe com a mesma identidade. */
   bookletOf(paper: ExamPaperDraft): Promise<string | null>;
