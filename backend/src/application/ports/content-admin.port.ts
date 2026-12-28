@@ -64,8 +64,8 @@ export type EssayThemeDraft = DraftHeader & {
 
 export type ContentDraft = ExamPaperDraft | EssayThemeDraft;
 
-/** Conteúdo já validado; `hash` muda com qualquer alteração, inclusive nas imagens. */
-export type LoadedContent = { draft: ContentDraft; hash: string };
+/** Conteúdo já validado; `hash` muda com qualquer alteração, inclusive nas imagens. `images` é por `assetId`. */
+export type LoadedContent = { draft: ContentDraft; hash: string; images: ReadonlyMap<string, Uint8Array> };
 
 export type StoredDraft = {
   content: ContentDraft;

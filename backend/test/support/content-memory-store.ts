@@ -21,6 +21,8 @@ export type ContentState = {
   questions: Map<string, StoredQuestion>;
   examPaperView: Map<string, ExamPaperViewRow>;
   questionView: Map<string, QuestionViewRow>;
+  /** Imagens liberadas, por prova ou tema. */
+  assetView: Map<string, string[]>;
 };
 
 /** O gabarito vigente é o dos campos da questão; as versões anteriores só valem como existentes. */
@@ -33,6 +35,7 @@ export const emptyContentState = (): ContentState => ({
   questions: new Map(),
   examPaperView: new Map(),
   questionView: new Map(),
+  assetView: new Map(),
 });
 
 /** Tema inventado, só para teste: não vem de prova nenhuma. */
@@ -132,16 +135,18 @@ export function bindContent(s: ContentState, now: () => Date): Pick<Tx, 'essayTh
       },
     },
     contentReadModels: {
-      async upsertEssayThemeView(theme) {
+      async upsertEssayThemeView(theme, assetIds) {
         if ((s.essayThemeView.get(theme.id)?.aggregateVersion ?? 0) >= theme.aggregateVersion) return false;
         s.essayThemeView.set(theme.id, { ...theme, asOf: now() });
+        s.assetView.set(theme.id, assetIds);
         return true;
       },
-      async replaceExamPaperView(paper, questions) {
+      async replaceExamPaperView(paper, questions, assetIds) {
         if ((s.examPaperView.get(paper.id)?.aggregateVersion ?? 0) >= paper.aggregateVersion) return false;
         s.examPaperView.set(paper.id, { ...paper, asOf: now() });
         for (const q of [...s.questionView.values()]) if (q.paperId === paper.id) s.questionView.delete(q.id);
         for (const q of questions) s.questionView.set(q.id, { ...q, asOf: now() });
+        s.assetView.set(paper.id, assetIds);
         return true;
       },
     },
@@ -182,6 +187,9 @@ export const contentReadStoreOf = (state: () => ContentState): ContentReadStore 
       .filter((q) => q.exam === exam && q.correctOption !== null && (subject === null || q.subject === subject))
       .flatMap(({ topicId, subject: s, topicName: name, asOf }) => (topicId && s && name ? [{ topicId, subject: s, name, asOf }] : []));
     return [...new Map(rows.map((r) => [r.topicId, r])).values()].sort((a, b) => byText(a.subject, b.subject) || byText(a.name, b.name));
+  },
+  async isAssetPublished(assetId) {
+    return [...state().assetView.values()].some((ids) => ids.includes(assetId));
   },
 });
 

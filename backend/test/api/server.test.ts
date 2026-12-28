@@ -17,6 +17,7 @@ import { makeUpdateStudyProfileHandler } from '../../src/application/commands/up
 import { AccountDeleting, Unauthenticated } from '../../src/application/errors.ts';
 import { makeGetEssayThemeListHandler } from '../../src/application/queries/get-essay-theme-list.handler.ts';
 import { makeGetEssayThemeHandler } from '../../src/application/queries/get-essay-theme.handler.ts';
+import { makeGetContentAssetHandler } from '../../src/application/queries/get-content-asset.handler.ts';
 import { makeGetConsentsHandler } from '../../src/application/queries/get-consents.handler.ts';
 import { makeGetEssayHandler } from '../../src/application/queries/get-essay.handler.ts';
 import { makeGetEssayListHandler } from '../../src/application/queries/get-essay-list.handler.ts';
@@ -32,6 +33,7 @@ import { makeGetStudyScheduleHandler } from '../../src/application/queries/get-s
 import { makeGetTopicListHandler } from '../../src/application/queries/get-topic-list.handler.ts';
 import { quotaPeriod } from '../../src/domain/essay/quota-period.ts';
 import { localDay } from '../../src/domain/study/local-day.ts';
+import { unconfiguredContentImages } from '../../src/infrastructure/storage/unconfigured.content-image.adapter.ts';
 import { unconfiguredEssayImages } from '../../src/infrastructure/storage/unconfigured.essay-image.adapter.ts';
 import { seedPaper } from '../support/content-memory-store.ts';
 import { exampleResult } from '../support/essay-ai.ts';
@@ -90,6 +92,7 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore(), storage =
       getExamPaperList: makeGetExamPaperListHandler({ reads: store.contentReads, now: () => new Date() }),
       getExamPaperQuestions: makeGetExamPaperQuestionsHandler({ reads: store.contentReads }),
       getPracticeQuestions: makeGetPracticeQuestionsHandler({ reads: store.contentReads, now: () => new Date() }),
+      getContentAsset: makeGetContentAssetHandler({ reads: store.contentReads, images: unconfiguredContentImages() }),
       getTopicList: makeGetTopicListHandler({ reads: store.contentReads, now: () => new Date() }),
     },
     ...overrides,
