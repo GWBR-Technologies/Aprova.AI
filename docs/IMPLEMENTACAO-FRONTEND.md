@@ -989,3 +989,9 @@ Segue `docs/specs/desempenho-e-revisao.md`.
 
 Limitações: num aparelho novo, o treino só pula o já respondido depois que o progresso for baixado uma vez, pelo Estudo ou pela revisão; a resposta de um simulado só entra na fila depois que o servidor o corrigir.
 
+### 18.10 Acessibilidade
+
+Revisão de todas as telas publicadas pelas regras do §11.3. O layout foi conferido num navegador em 393×852 com o texto em dobro, e o que se sobrepunha ou era cortado foi corrigido (`docs/DESIGN.md`, §8). Alvos de toque, rótulos e contraste dos tokens estavam dentro das regras; o app não tem animação própria.
+
+Não conferido: TalkBack, VoiceOver, os tamanhos de acessibilidade do iOS acima de 200% e o “reduzir movimento” em aparelho. A verificação do §11.4 continua pendente.
+

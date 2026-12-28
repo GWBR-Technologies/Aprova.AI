@@ -105,6 +105,8 @@ Os estados de um comando (`queued-locally`, `sending`, `received`, `processing`,
 - Nenhum estado depende só de cor, ícone, animação ou gesto: todo estado traz rótulo de texto.
 - Rótulos e papéis acessíveis, `accessibilityState` (`disabled`, `busy`) e anúncio das mudanças assíncronas com `AccessibilityInfo.announceForAccessibility`, sem repetir.
 - Foco visível na web e ordem de leitura coerente.
+- **Fonte ampliada:** o texto segue o tamanho do aparelho. Limitam o crescimento só os rótulos das abas (1,3), o título do cabeçalho (1,6) e os números grandes, `display` e `timer` (1,3). A partir de 1,3 (`useLargeText`), o que fica lado a lado passa a ficar um embaixo do outro.
+- **Movimento:** o app não tem animação própria; as transições de tela seguem o ajuste do aparelho.
 - Pendente: conferência com TalkBack e VoiceOver em aparelho real (guia Front-End, §11.4).
 
 ## 9. Divergências do canvas em relação à arquitetura

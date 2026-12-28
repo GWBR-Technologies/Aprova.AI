@@ -258,6 +258,7 @@ function Review({
             <View key={uri} style={styles.page}>
               <Image
                 source={{ uri }}
+                accessible
                 accessibilityLabel={`Foto da página ${index + 1} de ${pages.length}`}
                 style={styles.image}
                 resizeMode="contain"
