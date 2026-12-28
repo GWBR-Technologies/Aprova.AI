@@ -1,7 +1,7 @@
 # Especificação: questões, temas de redação e simulados
 
-**Estado:** em 27/12/2026 foram **aprovados** o acervo de provas anteriores e as nove decisões do §7. Também foi **aprovado** o armazenamento das imagens das provas (§4.4), com a rota que as serve. Os demais contratos do §4 (tipos, rotas e eventos) continuam **propostos** até entrarem em `contracts/`. Seguem em aberto o parecer jurídico sobre o Enem e as autorizações da Fuvest e da Comvest.
-**Data:** 27/12/2026.
+**Estado:** em 27/12/2026 foram **aprovados** o acervo de provas anteriores e as nove decisões do §7. Também foi **aprovado** o armazenamento das imagens das provas (§4.4), com a rota que as serve. Os demais contratos do §4 (tipos, rotas e eventos) continuam **propostos** até entrarem em `contracts/`. Desde 28/12/2026, as **provas do Enem entram como `cleared`** (§3), e a classificação das questões é da equipe (§7). As provas da Fuvest e da Comvest continuam fora.
+**Data:** 27/12/2026, atualizada em 28/12/2026.
 **Documentos relacionados:** [redação por foto](redacao-por-foto.md), [correção de redação](correcao-redacao.md) e [privacidade](privacidade-e-exclusao-de-conta.md).
 
 ## 1. Objetivo e escopo
@@ -27,7 +27,13 @@ A decisão sobre a origem não resolve o direito de usar. Pela [Lei 9.610/1998](
 | Unicamp (Comvest) | **Não conferido:** o site oficial não pôde ser lido. | Ler os termos e, na falta de licença, pedir autorização por escrito. |
 | Textos e imagens de terceiros dentro das provas | As provas citam obras que não são da banca. | Avaliar por item. |
 
-`[PRECISA ESCLARECER: parecer jurídico sobre o uso das provas num app com plano pago]`
+**Enem:** desde 28/12/2026, as provas do Enem entram como `cleared`. A licença é a que o Inep declara no site (tabela acima), e cada questão e tema guarda a prova de origem (`sourceUrl`) e o crédito (`credit`).
+
+As questões com obra de terceiros (tirinha, foto, letra de música, trecho literário) são listadas à parte. Para retirar uma, marca-se `denied` e publica-se uma versão nova da prova.
+
+**Atribuição na tela:** a licença pede o [crédito e o link da licença](https://creativecommons.org/licenses/by-nd/3.0/deed.pt). Onde houver questão ou tema do Enem, a tela mostra o crédito, o nome da licença com o link e o link para a prova oficial. **[padrão]:** no simulado em andamento aparecem o crédito e o nome da licença, e os links ficam no começo e no resultado, para não tirar o aluno da prova.
+
+A Fuvest e a Comvest continuam fora.
 
 Regra proposta: cada questão e cada tema guarda origem e `licenseStatus` (`pending`, `cleared` ou `denied`), e **só `cleared` é publicado**. Um pedido de remoção é atendido retirando o conteúdo, sem apagar as respostas dos alunos.
 
@@ -44,7 +50,7 @@ Conferidos os cadernos e gabaritos de 2022 a 2026, uma cor de caderno por dia e 
 | Questões anuladas | Sete, todas no 2º dia: uma em 2022, 2023, 2024 e 2026, e três em 2025. |
 | Cor do caderno | Cada gabarito vale para uma cor. A carga deve registrar a cor usada e importar o gabarito da mesma cor. |
 
-Como muitas questões dependem de material de terceiros, publicar só o que estiver liberado (§7, decisão 2) tende a deixar provas incompletas, sobretudo as do 1º dia. Prova incompleta serve ao treino, mas não é oferecida como simulado (§4.4). É uma inferência: a contagem por questão só sai da revisão item a item.
+Muitas questões dependem de material de terceiros, sobretudo no 1º dia. Cada uma retirada depois (§3) deixa a prova incompleta, que serve ao treino, mas não é oferecida como simulado (§4.4).
 
 ## 4. Modelo (SDD)
 
@@ -287,16 +293,21 @@ Invariantes:
 | 17 | Imagem de item não publicado ou retirado | `GetContentAsset` | Não é servida. |
 | 18 | Simulado feito sem conexão e prova retirada depois | `CompleteMockExam` | Aceito e corrigido. |
 
-## 7. Decisões de 27/12/2026
+## 7. Decisões
+
+De 27/12/2026, com as mudanças de 28/12/2026 indicadas.
 
 | # | Tema | Decisão |
 | --- | --- | --- |
 | 1 | Explicação e classificação das questões | Lançar sem elas e acrescentar aos poucos, com autor e revisor. |
 | 2 | Textos e imagens de terceiros | Publicar só o que estiver liberado, item a item. |
-| 3 | Licença das provas | Pedir autorização por escrito à Fuvest e à Comvest e parecer jurídico sobre o Enem antes da primeira carga. |
+| 3 | Licença das provas | As provas do Enem entram como `cleared` (§3). Fuvest e Comvest continuam fora até haver autorização. |
 | 4 | Ordem de entrada | Enem, das edições mais recentes para as antigas. |
 | 5 | Resultado do simulado | Acertos, sem nota estimada. |
 | 6 | Língua estrangeira | Perguntar ao começar o simulado. |
 | 7 | Gabarito alterado | Recalcular os simulados concluídos e informar no resultado. |
 | 8 | Carga e revisão | Duas pessoas diferentes. |
 | 9 | Tema sem textos de apoio liberados | Publicar com o link para a prova oficial. |
+| 10 | Matéria e assunto de cada questão | A equipe classifica, a partir de uma lista fechada, inclusive quando cabe mais de um (28/12/2026). |
+
+Na primeira carga, num banco local, a conferência contra a prova oficial é feita por programa e por leitura de amostra, e o revisor registrado é a equipe. Para publicar em produção, vale a decisão 8.
