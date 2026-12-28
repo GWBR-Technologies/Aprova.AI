@@ -28,7 +28,7 @@
     "plugins": [
       "expo-router",
       "expo-sqlite",
-      "expo-secure-store",
+      ["expo-secure-store", { "faceIDPermission": false }],
       "./infra/expo/launch-mode",
       [
         "expo-camera",
