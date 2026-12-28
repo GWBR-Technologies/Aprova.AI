@@ -8,6 +8,9 @@ const mockClearAssets = jest.fn();
 const mockCancelNotifications = jest.fn();
 const mockClearCopies = jest.fn();
 const mockSaveTimerAlert = jest.fn(async (_userId: string, _enabled: boolean) => undefined);
+const mockDisconnectStore = jest.fn();
+
+jest.mock('@/core/billing/store', () => ({ disconnectStore: () => mockDisconnectStore() }));
 
 jest.mock('@/core/reminders/notifications', () => ({ cancelLocalNotifications: () => mockCancelNotifications() }));
 jest.mock('@/core/reminders/timer-alert', () => ({
@@ -22,10 +25,11 @@ jest.mock('@/core/outbox/instance', () => ({ discardAllCommands: (userId: string
 jest.mock('@/core/api/provider-sign-in', () => ({ forgetGoogleAccount: () => mockForgetGoogle() }));
 
 describe('wipeDeviceData', () => {
-  it('descarta a fila, as fotos, o simulado e os avisos do aluno e esquece a conta Google, mesmo se um passo falhar', async () => {
+  it('descarta a fila, as fotos, o simulado e os avisos do aluno e sai da conta Google e da loja, mesmo se um passo falhar', async () => {
     mockDiscardAll.mockRejectedValue(new Error('banco'));
     mockCancelNotifications.mockRejectedValue(new Error('sistema'));
     mockForgetGoogle.mockRejectedValue(new Error('sdk'));
+    mockDisconnectStore.mockRejectedValue(new Error('loja'));
 
     await expect(wipeDeviceData('u1')).resolves.toBeUndefined();
 
@@ -37,5 +41,6 @@ describe('wipeDeviceData', () => {
     expect(mockCancelNotifications).toHaveBeenCalled();
     expect(mockSaveTimerAlert).toHaveBeenCalledWith('u1', false);
     expect(mockForgetGoogle).toHaveBeenCalled();
+    expect(mockDisconnectStore).toHaveBeenCalled();
   });
 });

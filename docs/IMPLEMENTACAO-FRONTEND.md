@@ -1013,7 +1013,7 @@ Não conferido contra o servidor real nem em aparelho.
 
 Segue a especificação de assinatura. A loja faz a cobrança, o RevenueCat avisa o servidor, e **só o servidor diz quem é Premium**: a resposta da loja, sozinha, não libera nada.
 
-- **Identificação.** A biblioteca recebe o id da conta do app, nunca nome nem e-mail, e é ligada na entrada para concluir uma compra interrompida. A troca de conta acontece antes de qualquer operação.
+- **Identificação.** A biblioteca recebe o id da conta do app, nunca nome nem e-mail, e é ligada na entrada para concluir uma compra interrompida. A troca de conta acontece antes de qualquer operação, e a exclusão da conta tira o id da biblioteca neste aparelho, para o cliente apagado não ser recriado.
 - **Preços.** Vêm da oferta atual do RevenueCat, como a loja os escreve. Sem a chave da plataforma, a tela mostra os preços de referência e não vende.
 - **Compra e restauração.** Depois delas, o app envia `POST /v1/commands/refresh-entitlements` pelo outbox, numa fila própria e sem aviso de pendência, e consulta o plano a cada 3 segundos. Passado um minuto, diz que a compra foi registrada e que a liberação continua em segundo plano.
 - **Recusas.** Desistência não mostra erro. Pagamento pendente, assinatura presa a outra conta do app, assinatura que a conta da loja já tem e falha da loja têm texto próprio.

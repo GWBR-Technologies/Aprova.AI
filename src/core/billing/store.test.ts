@@ -2,6 +2,7 @@ import type { PurchasesPackage } from 'react-native-purchases';
 
 const mockConfigure = jest.fn();
 const mockLogIn = jest.fn(async (_userId: string) => undefined);
+const mockLogOut = jest.fn(async () => undefined);
 const mockOfferings = jest.fn<Promise<unknown>, []>();
 const mockPurchase = jest.fn<Promise<unknown>, [unknown]>(async () => undefined);
 const mockRestore = jest.fn<Promise<unknown>, []>();
@@ -11,6 +12,7 @@ jest.mock('react-native-purchases', () => ({
   default: {
     configure: (config: unknown) => mockConfigure(config),
     logIn: (userId: string) => mockLogIn(userId),
+    logOut: () => mockLogOut(),
     getOfferings: () => mockOfferings(),
     purchasePackage: (plan: unknown) => mockPurchase(plan),
     restorePurchases: () => mockRestore(),
@@ -66,6 +68,21 @@ describe('loja', () => {
 
     expect(mockConfigure).toHaveBeenCalledWith({ apiKey: expect.stringMatching(/^(appl|goog)_teste$/), appUserID: 'u1' });
     expect(mockOfferings).not.toHaveBeenCalled();
+  });
+
+  it('depois da conta excluída, sai da biblioteca e entra de novo na conta seguinte', async () => {
+    const { connectStore, disconnectStore } = loadStore();
+
+    await disconnectStore();
+    expect(mockLogOut).not.toHaveBeenCalled();
+
+    await connectStore('u1');
+    await disconnectStore();
+    await connectStore('u2');
+
+    expect(mockLogOut).toHaveBeenCalledTimes(1);
+    expect(mockConfigure).toHaveBeenCalledTimes(1);
+    expect(mockLogIn).toHaveBeenCalledWith('u2');
   });
 
   it('lê os preços da oferta atual, como a loja os escreve', async () => {

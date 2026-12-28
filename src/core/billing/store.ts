@@ -16,15 +16,25 @@ export type StoreOffer = {
 export type PurchaseOutcome = 'purchased' | 'cancelled' | 'pending' | 'other-account' | 'owned' | 'failed';
 export type RestoreOutcome = 'restored' | 'nothing' | 'other-account' | 'failed';
 
+let configured = false;
 let identified: string | null = null;
 
 /** A biblioteca usa o id da conta, e a troca de conta acontece antes de qualquer operação. */
 export async function connectStore(userId: string): Promise<void> {
   const apiKey = storeApiKey();
   if (!apiKey) throw new Error('STORE_NOT_CONFIGURED');
-  if (identified === null) Purchases.configure({ apiKey, appUserID: userId });
-  else if (identified !== userId) await Purchases.logIn(userId);
+  if (!configured) {
+    Purchases.configure({ apiKey, appUserID: userId });
+    configured = true;
+  } else if (identified !== userId) await Purchases.logIn(userId);
   identified = userId;
+}
+
+/** Depois da exclusão da conta, a biblioteca esquece o id, para não recriar o cliente apagado. */
+export async function disconnectStore(): Promise<void> {
+  if (identified === null) return;
+  await Purchases.logOut();
+  identified = null;
 }
 
 /** Os planos da oferta atual do RevenueCat; `null` quando a loja não tem os dois. */
