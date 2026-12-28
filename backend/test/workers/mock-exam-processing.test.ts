@@ -137,11 +137,17 @@ describe('resposta de treino', () => {
     ]);
   });
 
-  it('recusa questão inexistente ou retirada, alternativa ausente e versão de gabarito futura', async () => {
+  it('recusa questão inexistente, alternativa ausente e versão de gabarito futura', async () => {
     const published = seedPaper(store.state.content).questions[0]?.id ?? '';
-    const withdrawn = seedPaper(store.state.content, examplePaper({ status: 'withdrawn' })).questions[0]?.id ?? '';
-    const invalid = [answerTo(randomUUID()), answerTo(withdrawn), answerTo(published, { selectedOption: 'E' }), answerTo(published, { answerKeyVersion: 2 })];
+    const invalid = [answerTo(randomUUID()), answerTo(published, { selectedOption: 'E' }), answerTo(published, { answerKeyVersion: 2 })];
     for (const payload of invalid) await expect(answer(payload)).rejects.toBeInstanceOf(InvalidCommand);
     expect(store.state.questionAnswers).toEqual([]);
+  });
+
+  it('aceita a questão retirada, que o aluno pode ter respondido sem conexão', async () => {
+    const paper = examplePaper({ status: 'withdrawn' });
+    const [question] = seedPaper(store.state.content, paper, [exampleQuestion(paper.id, 1, { published: false })]).questions;
+    await answer(answerTo(question?.id ?? ''));
+    expect(store.state.questionAnswers).toHaveLength(1);
   });
 });

@@ -73,9 +73,8 @@ export function examPaperCatalog(db: Executor): ExamPaperCatalog {
       const [row] = await db
         .select({ options: sql<OptionId[]>`jsonb_path_query_array(${questions.options}, '$[*].id')` })
         .from(questions)
-        .innerJoin(examPapers, eq(examPapers.id, questions.paperId))
         .innerJoin(answerKeys, and(eq(answerKeys.questionId, questions.id), eq(answerKeys.version, answerKeyVersion)))
-        .where(and(eq(questions.id, questionId), eq(questions.published, true), eq(examPapers.status, 'published')));
+        .where(eq(questions.id, questionId));
       return row?.options ?? null;
     },
   };

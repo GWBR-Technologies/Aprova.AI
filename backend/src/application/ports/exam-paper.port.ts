@@ -47,6 +47,9 @@ export interface ExamPaperCatalog {
    * nova das provas delas seja publicada até o fim da transação.
    */
   lockAnswered(questionIds: string[]): Promise<AnsweredQuestion[]>;
-  /** Alternativas de uma questão publicada; null se a questão ou a versão do gabarito não existir. */
+  /**
+   * Alternativas da questão; null se ela ou a versão do gabarito não existir. Vale também para a retirada: as
+   * questões ficam no app, e o aluno pode ter respondido sem conexão antes de saber da retirada.
+   */
   answerableOptions(questionId: string, answerKeyVersion: number): Promise<OptionId[] | null>;
 }

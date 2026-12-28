@@ -130,8 +130,7 @@ export function bindContent(s: ContentState, now: () => Date): Pick<Tx, 'essayTh
       },
       async answerableOptions(questionId, answerKeyVersion) {
         const question = s.questions.get(questionId);
-        if (!question?.published || answerKeyVersion > question.answerKeyVersion) return null;
-        return s.examPapers.get(question.paperId)?.status === 'published' ? question.options.map((o) => o.id) : null;
+        return question && answerKeyVersion <= question.answerKeyVersion ? question.options.map((o) => o.id) : null;
       },
     },
     essayThemes: {
