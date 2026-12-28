@@ -6,7 +6,13 @@ import type { ExamId, StudyArea } from '@contracts/queries/get-study-profile.que
 export type EssayThemeViewRow = EssayThemeRecord & { asOf: Date };
 export type ExamPaperViewRow = ExamPaperRecord & { asOf: Date };
 /** `sortKey` é a ordem do treino e o cursor da paginação. */
-export type ProjectedQuestion = QuestionRecord & { exam: ExamId; year: number; stage: string; sortKey: string };
+export type ProjectedQuestion = QuestionRecord & {
+  exam: ExamId;
+  year: number;
+  stage: string;
+  sortKey: string;
+  requiresConnection: boolean; // imagem no enunciado ou nas alternativas
+};
 export type QuestionViewRow = ProjectedQuestion & { asOf: Date };
 export type TopicRow = { topicId: string; subject: string; name: string; asOf: Date };
 
@@ -15,7 +21,10 @@ export type PracticeFilter = { exam: ExamId; area: StudyArea | null; topicId: st
 /** Só aplica quando a versão do agregado é maior que a já projetada. `assetIds` são as imagens que o item passa a liberar. */
 export interface ContentReadModelWriter {
   upsertEssayThemeView(theme: EssayThemeRecord, assetIds: string[]): Promise<boolean>;
-  /** Troca a prova e todas as questões dela de uma vez. */
+  /**
+   * Troca a prova e todas as questões dela de uma vez e avança a revisão do acervo. Só recebe a revisão nova
+   * o que mudou; a questão que saiu fica registrada como retirada.
+   */
   replaceExamPaperView(paper: ExamPaperRecord, questions: ProjectedQuestion[], assetIds: string[]): Promise<boolean>;
 }
 
