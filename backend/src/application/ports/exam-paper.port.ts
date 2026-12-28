@@ -1,7 +1,7 @@
 import type { ContentStatus } from './essay-theme.port.ts';
 
 import type { ContentBlock, ExamPaper, ForeignLanguage, OptionId, Question } from '@contracts/queries/get-exam-paper-questions.query.ts';
-import type { StudyArea } from '@contracts/queries/get-study-profile.query.ts';
+import type { ExamId, StudyArea } from '@contracts/queries/get-study-profile.query.ts';
 
 export type ExamPaperRecord = Omit<ExamPaper, 'paperId'> & {
   id: string;
@@ -31,6 +31,8 @@ export type GradableQuestion = CurrentAnswerKey & {
   published: boolean; // false: saiu da prova numa versão nova
 };
 
+export type AnsweredQuestion = CurrentAnswerKey & { id: string; exam: ExamId; area: StudyArea; subject: string | null };
+
 export interface ExamPaperCatalog {
   /** Devolve também a prova retirada. */
   find(id: string): Promise<ExamPaperRecord | null>;
@@ -40,6 +42,11 @@ export interface ExamPaperCatalog {
   publishedQuestions(paperId: string): Promise<QuestionRecord[]>;
   /** Todas as questões que a prova já teve, com o gabarito vigente. */
   gradableQuestions(paperId: string): Promise<GradableQuestion[]>;
+  /**
+   * Questões já respondidas, mesmo as que saíram do acervo, com o gabarito vigente. Impede que uma versão
+   * nova das provas delas seja publicada até o fim da transação.
+   */
+  lockAnswered(questionIds: string[]): Promise<AnsweredQuestion[]>;
   /** Alternativas de uma questão publicada; null se a questão ou a versão do gabarito não existir. */
   answerableOptions(questionId: string, answerKeyVersion: number): Promise<OptionId[] | null>;
 }

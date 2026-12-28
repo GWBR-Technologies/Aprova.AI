@@ -14,6 +14,7 @@ import { examPaperCatalog } from './exam-paper.repository.ts';
 import { outboxRepository } from './outbox.repository.ts';
 import { processedEventsRepository } from './processed-events.repository.ts';
 import { pushTokenRepository } from './push-token.repository.ts';
+import { answerHistory, questionProgressWriter } from './question-progress.repository.ts';
 import { readModelWriter } from './read-models.repository.ts';
 import { studyProfileRepository, studyScheduleRepository } from './study-plan.repository.ts';
 import { studyReadModelWriter } from './study-read-models.repository.ts';
@@ -44,6 +45,8 @@ function bind(db: Executor): Tx {
     essayThemes: essayThemeCatalog(db),
     examPapers: examPaperCatalog(db),
     contentReadModels: contentReadModelWriter(db),
+    answerHistory: answerHistory(db),
+    questionProgress: questionProgressWriter(db),
   };
 }
 

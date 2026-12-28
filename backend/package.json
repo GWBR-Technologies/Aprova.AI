@@ -22,6 +22,7 @@
     "content:withdraw": "node src/bootstrap/content.ts withdraw",
     "accounts:export-deletions": "node src/bootstrap/account-deletions.ts export",
     "accounts:reapply-deletions": "node src/bootstrap/account-deletions.ts reapply",
+    "progress:rebuild": "node src/bootstrap/question-progress.ts",
     "premium:test": "node src/bootstrap/test-premium.ts"
   },
   "dependencies": {
