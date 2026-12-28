@@ -19,6 +19,7 @@ import { Colors, Radius, Spacing, Vestibulares } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
 import { formatDayMonth } from '@/hooks/format-day-month';
 import { useIsOnline } from '@/hooks/use-is-online';
+import { useLargeText } from '@/hooks/use-large-text';
 
 import { useReviewQueue, type ReviewItem } from '../queries/use-progress.query';
 
@@ -105,6 +106,8 @@ function Item({ item, onPress }: { item: ReviewItem; onPress: () => void }) {
   const detail = `${Vestibulares[item.exam].label} ${item.year} · errada em ${formatDayMonth(item.review.lastWrongAt)}`;
   const repeated = item.review.timesWrong > 1;
   const status = repeated ? 'ERROU DE NOVO' : 'PENDENTE';
+  const large = useLargeText();
+  const chip = <Chip label={status} tone={repeated ? 'accent' : 'neutral'} />;
 
   return (
     <Card padding={13} onPress={onPress} accessibilityLabel={`${title}, ${detail}, ${status.toLocaleLowerCase('pt-BR')}`}>
@@ -117,8 +120,9 @@ function Item({ item, onPress }: { item: ReviewItem; onPress: () => void }) {
           <AppText variant="caption" tone="muted">
             {detail}
           </AppText>
+          {large ? chip : null}
         </View>
-        <Chip label={status} tone={repeated ? 'accent' : 'neutral'} />
+        {large ? null : chip}
       </View>
     </Card>
   );

@@ -25,6 +25,7 @@ import { useSessionState } from '@/core/api/use-session';
 import { formatDayMonth } from '@/hooks/format-day-month';
 import { formatDuration } from '@/hooks/format-duration';
 import { useIsOnline } from '@/hooks/use-is-online';
+import { useLargeText } from '@/hooks/use-large-text';
 
 import { usePerformance } from '../queries/use-performance.query';
 
@@ -137,9 +138,10 @@ function Title({ children }: { children: string }) {
 }
 
 function Accuracy({ name, totals }: { name: string; totals: AccuracyTotals }) {
+  const large = useLargeText();
   return (
     <View style={styles.entry} accessible accessibilityLabel={`${name}: ${totals.answered === 0 ? 'sem respostas' : `${hits(totals)} certas`}`}>
-      <View style={styles.line}>
+      <View style={[styles.line, large && styles.stacked]}>
         <AppText variant="label">{name}</AppText>
         <AppText variant="caption" tone="muted">
           {hits(totals)}
@@ -152,7 +154,7 @@ function Accuracy({ name, totals }: { name: string; totals: AccuracyTotals }) {
 
 function Highlight({ label, subject }: { label: string; subject: SubjectAccuracy }) {
   return (
-    <View accessible style={styles.flex}>
+    <View accessible style={styles.grow}>
       <AppText variant="tiny" tone="muted">
         {label}
       </AppText>
@@ -166,6 +168,7 @@ function Highlight({ label, subject }: { label: string; subject: SubjectAccuracy
 
 function Questions({ questions }: { questions: PerformanceSummaryView['questions'] }) {
   const { total, byArea, bySubject, strongestSubject, weakestSubject } = questions;
+  const large = useLargeText();
   return (
     <>
       <Title>Questões</Title>
@@ -185,7 +188,7 @@ function Questions({ questions }: { questions: PerformanceSummaryView['questions
         </Card>
       )}
       {strongestSubject && weakestSubject ? (
-        <Card style={styles.pair}>
+        <Card style={[styles.pair, large && styles.stacked]}>
           <Highlight label="Matéria mais forte" subject={strongestSubject} />
           <Highlight label="Matéria mais fraca" subject={weakestSubject} />
         </Card>
@@ -226,6 +229,7 @@ function MockExams({ mockExams }: { mockExams: PerformanceSummaryView['mockExams
 const maxTotal = (score: EssayScore) => score.criteria.reduce((sum, criterion) => sum + criterion.maxScore, 0);
 
 function Essays({ essays }: { essays: PerformanceSummaryView['essays'] }) {
+  const large = useLargeText();
   return (
     <>
       <Title>Redações</Title>
@@ -250,8 +254,8 @@ function Essays({ essays }: { essays: PerformanceSummaryView['essays'] }) {
                     Por competência, na mais recente
                   </AppText>
                   {recent[0].criteria.map((criterion) => (
-                    <View key={criterion.id} style={styles.line} accessible>
-                      <AppText variant="caption" style={styles.flex}>
+                    <View key={criterion.id} style={[styles.line, large && styles.stacked]} accessible>
+                      <AppText variant="caption" style={large ? undefined : styles.flex}>
                         {criterion.name}
                       </AppText>
                       <AppText variant="caption" tone="muted">{`${criterion.score} de ${criterion.maxScore}`}</AppText>
@@ -297,8 +301,10 @@ function Focus({ focus }: { focus: PerformanceSummaryView['focus'] }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  grow: { flexGrow: 1, flexShrink: 1 },
   card: { gap: Spacing.three },
   entry: { gap: Spacing.one },
   line: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two },
+  stacked: { flexDirection: 'column', gap: Spacing.half },
   pair: { flexDirection: 'row', gap: Spacing.three },
 });
