@@ -12,7 +12,7 @@ As mensagens entre aspas são o texto exato que o app mostra. Se o texto for dif
 - **Internet:** comece com Wi-Fi. Os passos marcados como "sem internet" pedem para desligar o Wi-Fi e os dados móveis, e depois ligar de novo.
 - **Permissões:** o app pede acesso à câmera, para fotografar a redação, e pode pedir permissão para avisos. Aceite quando o passo pedir e recuse quando o passo pedir para recusar.
 - **Servidor:** as telas que buscam dados precisam do servidor de teste. Se ele estiver fora do ar, o app mostra uma mensagem de erro. Isso é um resultado a anotar, não um erro do seu teste.
-- **Fora deste roteiro:** assistente de texto e de voz, conquistas, compartilhar, paywall, revisão de erros e revisão de conteúdo. Essas telas só existem no build de desenvolvimento e ainda não têm dados reais. A assinatura do Premium também não está disponível neste app, então não há compra para testar.
+- **Fora deste roteiro:** assistente de texto e de voz, conquistas, compartilhar, paywall e revisão de conteúdo. Essas telas só existem no build de desenvolvimento e ainda não têm dados reais. A revisão de erros faz parte do roteiro (seção 9). A assinatura do Premium também não está disponível neste app, então não há compra para testar.
 
 ## 1. Entrada e conta
 
@@ -29,7 +29,7 @@ As mensagens entre aspas são o texto exato que o app mostra. Se o texto for dif
 
 | Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
 | --- | --- | --- | --- | --- |
-| 2.1 | Abra a aba Início, no centro da barra de baixo. | Aparece uma saudação que muda conforme a hora: "Bom dia", "Boa tarde" ou "Boa noite". Há o cartão "Iniciar sessão de foco" (Pomodoro, 52/17 ou Flowtime), o cartão "Redação" e o aviso "Sem dados de estudo". O aviso aparece sempre neste build, é esperado. | ☐ Ok ☐ Falhou | |
+| 2.1 | Abra a aba Início, no centro da barra de baixo. | Aparece uma saudação que muda conforme a hora: "Bom dia", "Boa tarde" ou "Boa noite". Há os cartões "Iniciar sessão de foco" (Pomodoro, 52/17 ou Flowtime), "Redação" e "Desempenho". | ☐ Ok ☐ Falhou | |
 | 2.2 | Toque em "Iniciar sessão de foco". | Abre a tela "Métodos de estudo". | ☐ Ok ☐ Falhou | |
 | 2.3 | Volte e toque no cartão "Redação". | Abre a aba Redação. | ☐ Ok ☐ Falhou | |
 | 2.4 | Volte ao Início e toque no ícone de pessoa, no canto superior direito. | Abre a aba Perfil. | ☐ Ok ☐ Falhou | |
@@ -44,9 +44,9 @@ As mensagens entre aspas são o texto exato que o app mostra. Se o texto for dif
 | 3.3 | Toque em "Começar o treino". | Abre a tela de questões, com o enunciado e as alternativas. O botão "Confirmar resposta" fica desativado. | ☐ Ok ☐ Falhou | |
 | 3.4 | Escolha uma alternativa e toque em "Confirmar resposta". | Aparece "Resposta correta." (verde) ou "Resposta incorreta. A certa é a X." (vermelho), com a letra da alternativa certa. | ☐ Ok ☐ Falhou | |
 | 3.5 | Toque em "Abrir a prova oficial". | Abre o endereço da prova oficial no navegador do aparelho. | ☐ Ok ☐ Falhou | |
-| 3.6 | Toque em "Próxima questão" e continue até o fim das questões do filtro. | Aparece "Fim das questões", com o texto "Você viu todas as questões publicadas para este filtro." Se o filtro não tiver questões, aparece "Nenhuma questão publicada". | ☐ Ok ☐ Falhou | |
+| 3.6 | Toque em "Próxima questão" e continue até o fim das questões do filtro. | Aparece "Fim das questões", com o texto "Você viu todas as questões disponíveis para este filtro." Se o filtro não tiver questões, aparece "Nenhuma questão publicada". | ☐ Ok ☐ Falhou | |
 | 3.7 | Volte a Estudo e toque em um tema da seção "Por tema". | Abre o treino só com as questões daquele tema. | ☐ Ok ☐ Falhou | |
-| 3.8 | (Sem internet) Desligue a internet e abra a aba Estudo. Depois toque em "Começar o treino". | Aparece "Sem conexão. Os temas aparecem quando a internet voltar." em "Por tema". Ao começar o treino, aparece "Sem conexão. As questões carregam quando a internet voltar." | ☐ Ok ☐ Falhou | |
+| 3.8 | (Sem internet) Desligue a internet e abra a aba Estudo. Depois toque em "Começar o treino". | Aparece a faixa "Sem conexão. Suas ações serão enviadas quando houver internet.". Em "Por tema", aparece "Alguns temas precisam de internet e estão escondidos.". No treino, as questões guardadas no aparelho aparecem. Se não houver nenhuma, aparece "Sem questões sem conexão", com "As questões que faltam precisam de internet.". | ☐ Ok ☐ Falhou | |
 | 3.9 | (Com a internet ligada de novo) Responda uma questão, desligue a internet e responda a próxima. | A correção aparece na hora e nenhuma mensagem de erro aparece. Quando a internet voltar, a resposta é enviada sozinha. Se aparecer "Não foi possível guardar esta resposta no seu histórico.", anote. | ☐ Ok ☐ Falhou | |
 
 ## 4. Simulados
@@ -56,7 +56,7 @@ As mensagens entre aspas são o texto exato que o app mostra. Se o texto for dif
 | 4.1 | Abra a aba Simulados. | Aparecem o título "Simulados", a seção "Provas" e a seção "Seus resultados". Se não houver provas, aparece "Ainda não há provas publicadas neste vestibular." | ☐ Ok ☐ Falhou | |
 | 4.2 | Toque em "Fazer este simulado" em uma prova. | Abre a tela da prova. Se houver mais de uma língua estrangeira, aparece a seção "Língua estrangeira". O botão "Começar o simulado" fica desativado com a dica "Escolha a língua estrangeira." até você escolher uma. | ☐ Ok ☐ Falhou | |
 | 4.3 | Escolha a língua, se a prova pedir, e toque em "Começar o simulado". | Se a prova tiver imagens, aparece "Baixando imagens: X de Y". Depois abre a primeira questão e o cronômetro começa. | ☐ Ok ☐ Falhou | |
-| 4.4 | (Sem internet) Desligue a internet e toque em "Fazer este simulado" em outra prova. | Aparece "Sem conexão. Para começar, a prova precisa ser baixada com internet." | ☐ Ok ☐ Falhou | |
+| 4.4 | (Sem internet) Desligue a internet, volte à aba Simulados e abra uma prova que tenha imagens. | Na tela da prova, o botão "Começar o simulado" fica desativado, com a dica "Esta prova tem imagens e só começa com internet.". Na lista, aparece "Algumas provas precisam de internet e estão escondidas.". | ☐ Ok ☐ Falhou | |
 | 4.5 | Na prova, responda algumas questões e use "Próxima" e "Anterior". Toque em "Todas as questões". | A barra "Questões respondidas" anda conforme você responde. A lista mostra cada questão como respondida ou em branco. | ☐ Ok ☐ Falhou | |
 | 4.6 | Toque na seta de voltar e depois na aba Simulados. | Aparece a faixa "EM ANDAMENTO" com o botão "Continuar o simulado". Ao tocar nele, as respostas que você marcou continuam lá. | ☐ Ok ☐ Falhou | |
 | 4.7 | Com um simulado em andamento, toque em "Fazer este simulado" em outra prova. | Aparece "Você já tem um simulado em andamento", com "Continuar o simulado" e "Descartar e escolher outro". | ☐ Ok ☐ Falhou | |
