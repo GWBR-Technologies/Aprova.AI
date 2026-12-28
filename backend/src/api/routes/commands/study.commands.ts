@@ -6,6 +6,7 @@ import type { makeCompleteMockExamHandler } from '../../../application/commands/
 import type { makeRecordRoutineProgressHandler } from '../../../application/commands/record-routine-progress.handler.ts';
 import type { makeSaveStudyScheduleHandler } from '../../../application/commands/save-study-schedule.handler.ts';
 import type { makeUpdateStudyProfileHandler } from '../../../application/commands/update-study-profile.handler.ts';
+import { instantSchema } from '../../schemas.ts';
 import { registerCommand } from './command-route.ts';
 
 import type { AnswerQuestionPayload } from '@contracts/commands/answer-question.command.ts';
@@ -42,8 +43,8 @@ const completeMockExamSchema = z
     mockExamId: z.uuid(),
     paperId: z.uuid(),
     foreignLanguage: z.enum(['en', 'es']).nullable(),
-    startedAt: z.iso.datetime({ offset: true }),
-    finishedAt: z.iso.datetime({ offset: true }),
+    startedAt: instantSchema,
+    finishedAt: instantSchema,
     answers: z
       .array(z.object({ questionId: z.uuid().toLowerCase(), selectedOption: optionSchema.nullable() }))
       .max(MAX_ANSWERS)
@@ -105,7 +106,7 @@ const saveStudyScheduleSchema = z.object({
 
 const recordRoutineProgressSchema = z.object({
   method: z.enum(['pomodoro', '52-17', 'flowtime']),
-  startedAt: z.iso.datetime({ offset: true }),
+  startedAt: instantSchema,
   focusSeconds: z.number().int().min(1).max(DAY_SECONDS),
   breakSeconds: z.number().int().min(0).max(DAY_SECONDS),
   completed: z.boolean(),

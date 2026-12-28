@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import type { CommandResult } from '../../../application/commands/accept-command.ts';
 import { parseInput } from '../../errors.ts';
+import { instantSchema } from '../../schemas.ts';
 
 import type { CommandEnvelope } from '@contracts/commands/command-envelope.ts';
 
@@ -13,7 +14,7 @@ type CommandHandler<P> = (userId: string, cmd: CommandEnvelope<P>) => Promise<Co
 const envelopeOf = <P>(payload: z.ZodType<P>) =>
   z.object({
     commandId: z.uuidv4(),
-    issuedAt: z.iso.datetime({ offset: true }),
+    issuedAt: instantSchema,
     payload,
   });
 
