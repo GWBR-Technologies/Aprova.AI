@@ -7,7 +7,8 @@ type Option<T extends string> = { id: T; label: string };
 
 export type FilterPillsProps<T extends string> = {
   options: readonly Option<T>[];
-  value: T;
+  /** `null` enquanto nada foi escolhido. */
+  value: T | null;
   onChange: (id: T) => void;
 };
 

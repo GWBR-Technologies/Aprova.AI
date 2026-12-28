@@ -25,7 +25,7 @@ export function ContentReviewScreen() {
     <Screen
       gap={0}
       header={<ScreenHeader title={c.tema} subtitle={c.materia} icon={BookOpen} />}
-      footer={<Button label="Praticar questões deste tema" variant="accent" onPress={() => router.push('/questao')} />}>
+      footer={<Button label="Praticar questões deste tema" variant="accent" onPress={() => router.navigate('/estudo')} />}>
       <Card tone="primary" padding={12}>
         <View style={styles.audio}>
           <Pressable

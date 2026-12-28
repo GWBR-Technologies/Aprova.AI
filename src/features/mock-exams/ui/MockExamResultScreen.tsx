@@ -1,137 +1,160 @@
 import { useRouter } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { useEffect } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+
+import type { MockExamResult } from '@contracts/queries/get-mock-exam-result.query';
 
 import { AppText } from '@/components/AppText';
+import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
-import { IconChip } from '@/components/IconChip';
-import { Ring } from '@/components/Ring';
+import { ProgressBar } from '@/components/ProgressBar';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { StatBox } from '@/components/StatBox';
-import { CircleCheck, TriangleAlert } from '@/components/icons';
-import { Colors } from '@/constants/theme';
-import { resultadoSimulado as r } from '@/mocks/simulados';
+import { StudyAreaLabels } from '@/constants/study-areas';
+import { Colors, Spacing } from '@/constants/theme';
+import { useSessionState } from '@/core/api/use-session';
+import { useOutboxOfResource } from '@/core/outbox/use-resource-row';
 
-function duracao(segundos: number) {
-  const h = Math.floor(segundos / 3600);
-  const m = Math.floor((segundos % 3600) / 60);
-  return `${h}h${String(m).padStart(2, '0')}`;
+import { formatDuration, LanguageLabels, paperTitle } from '../queries/attempt.mapper';
+import { useMockExamResult } from '../queries/use-mock-exams.query';
+
+export function MockExamResultScreen({ mockExamId }: { mockExamId: string }) {
+  const session = useSessionState();
+  if (session.status !== 'signedIn') return null;
+  return <Result userId={session.userId} mockExamId={mockExamId} />;
 }
 
-function minutosPorQuestao(segundos: number, total: number) {
-  const media = Math.round(segundos / total);
-  return `${Math.floor(media / 60)}min${String(media % 60).padStart(2, '0')}`;
-}
-
-export function MockExamResultScreen() {
+function Result({ userId, mockExamId }: { userId: string; mockExamId: string }) {
   const router = useRouter();
-  const erradas = r.total - r.acertos;
+  const query = useMockExamResult(userId, mockExamId);
+  const outbox = useOutboxOfResource(userId, mockExamId);
+  const view = query.data;
+  const { refetch } = query;
+
+  // O envio saiu do aparelho: já vale perguntar pelo resultado.
+  useEffect(() => {
+    if (outbox?.state === 'received') void refetch();
+  }, [outbox?.state, refetch]);
+
+  const back = (
+    <Button
+      label="Voltar aos simulados"
+      variant="outline"
+      onPress={() => (router.canGoBack() ? router.back() : router.replace('/simulados'))}
+    />
+  );
+  const header = <ScreenHeader title={view?.result ? paperTitle(view.result.paper) : 'Resultado do simulado'} />;
+
+  if (view?.status === 'completed' && view.result) {
+    return (
+      <Screen header={header} footer={back}>
+        <Completed result={view.result} />
+      </Screen>
+    );
+  }
+
+  const waiting = outbox?.state === 'queued-locally' || outbox?.state === 'sending';
 
   return (
-    <Screen
-      gap={0}
-      header={<ScreenHeader title={r.titulo} />}
-      footer={
-        <View style={styles.footer}>
-          <View style={styles.flex}>
-            <Button label="Revisar erros" variant="accent" onPress={() => router.push('/fila-revisao')} />
-          </View>
-          <View style={styles.flex}>
-            <Button label="Voltar" variant="outline" onPress={() => router.back()} />
-          </View>
-        </View>
-      }>
-      <Card tone="primary" padding={20}>
-        <AppText variant="display" color={Colors.onPrimary} align="center">
-          {r.acertos}/{r.total}
-        </AppText>
-        <AppText variant="caption" color={Colors.onPrimaryMuted} align="center">
-          questões corretas
-        </AppText>
-        <View style={styles.heroStats}>
-          <View style={styles.heroStat}>
-            <AppText variant="number" color={Colors.onPrimary}>
-              {duracao(r.tempoGastoSeg)}
-            </AppText>
-            <AppText variant="tiny" color={Colors.onPrimaryMuted}>
-              de {duracao(r.tempoTotalSeg)} de prova
-            </AppText>
-          </View>
-        </View>
-      </Card>
-
-      <View style={styles.statRow}>
-        <StatBox value={minutosPorQuestao(r.tempoGastoSeg, r.total)} label="por questão" />
-        <StatBox value={`${Math.round((r.acertos / r.total) * 100)}%`} label="acerto geral" valueColor={Colors.successText} />
-        <StatBox value={String(erradas)} label="para revisar" />
-      </View>
-
-      <AppText variant="subsection" style={styles.section}>
-        Desempenho por área
-      </AppText>
-      <View style={styles.rings}>
-        {r.areas.map((area) => {
-          const fracao = area.acertos / area.total;
-          return (
-            <View key={area.nome} style={styles.ringItem} accessible accessibilityLabel={`${area.nome}: ${area.acertos} de ${area.total}, ${Math.round(fracao * 100)}%`}>
-              <Ring size={78} stroke={9} progress={fracao} color={Colors.success}>
-                <AppText variant="bodyStrong">{Math.round(fracao * 100)}%</AppText>
-              </Ring>
-              <AppText variant="label">{area.nome}</AppText>
-              <AppText variant="tiny" tone="muted">
-                {area.acertos}/{area.total}
-              </AppText>
-            </View>
-          );
-        })}
-      </View>
-
-      {r.focar ? (
+    <Screen header={header} footer={back}>
+      {outbox?.state === 'failed' ? (
+        <Banner tone="error" announce message="O envio deste simulado foi recusado, e ele não será corrigido." />
+      ) : view?.status === 'failed' ? (
+        <Banner tone="error" announce message="Não foi possível corrigir este simulado." />
+      ) : waiting ? (
+        <Banner tone="info" message="Simulado guardado no aparelho. Ele é enviado e corrigido quando houver conexão." />
+      ) : view !== undefined ? (
         <>
-          <AppText variant="subsection" style={styles.section}>
-            Onde focar
-          </AppText>
-          <Card padding={13}>
-            <View style={styles.focus}>
-              <IconChip icon={TriangleAlert} background={Colors.accentTint} color={Colors.warning} />
-              <View style={styles.flex}>
-                <AppText variant="bodyStrong">{r.focar.tema}</AppText>
-                <AppText variant="caption" tone="muted">
-                  {r.focar.erros} questões erradas nesta prova
-                </AppText>
-              </View>
-            </View>
-          </Card>
+          <Banner tone="info" message="Corrigindo suas respostas. Você pode sair desta tela e voltar depois." />
+          <ActivityIndicator accessibilityLabel="Corrigindo" />
+          <Button label="Atualizar" variant="tonal" loading={query.isFetching} onPress={() => void refetch()} />
         </>
-      ) : null}
-
-      <Card tone="success" padding={13} style={styles.queue}>
-        <View style={styles.focus}>
-          <CircleCheck size={20} color={Colors.success} strokeWidth={2} />
-          <View style={styles.flex}>
-            <AppText variant="bodyStrong" color={Colors.successText}>
-              {erradas} questões erradas adicionadas à fila
-            </AppText>
-            <AppText variant="caption" tone="muted">
-              Prontas para revisar quando você quiser
-            </AppText>
-          </View>
-        </View>
-      </Card>
+      ) : query.isError ? (
+        <Banner tone="error" announce message="Não foi possível abrir este resultado. Verifique a conexão e tente de novo.">
+          <Button label="Tentar de novo" variant="outline" onPress={() => void refetch()} />
+        </Banner>
+      ) : query.isPaused ? (
+        <Banner tone="warning" message="Sem conexão. O resultado aparece quando a internet voltar." />
+      ) : (
+        <ActivityIndicator accessibilityLabel="Carregando o resultado" />
+      )}
     </Screen>
   );
 }
 
+function Completed({ result }: { result: MockExamResult }) {
+  return (
+    <>
+      {result.recalculated ? (
+        <Banner tone="info" message="O gabarito oficial mudou, e este resultado foi recalculado." />
+      ) : null}
+      <Card tone="primary" padding={20}>
+        <AppText variant="display" color={Colors.onPrimary} align="center">
+          {result.correct} de {result.total}
+        </AppText>
+        <AppText variant="caption" color={Colors.onPrimaryMuted} align="center">
+          questões certas · {formatDuration(result.durationSeconds)} de {formatDuration(result.paper.durationMinutes * 60)}
+        </AppText>
+        {result.foreignLanguage ? (
+          <AppText variant="caption" color={Colors.onPrimaryMuted} align="center">
+            Língua estrangeira: {LanguageLabels[result.foreignLanguage]}
+          </AppText>
+        ) : null}
+      </Card>
+      <AppText variant="caption" tone="muted">
+        O resultado mostra acertos. Não é a nota oficial nem uma estimativa dela.
+      </AppText>
+
+      <AppText variant="subsection">Por área</AppText>
+      {result.byArea.map((area) => (
+        <View key={area.area} style={styles.area}>
+          <View style={styles.row}>
+            <AppText variant="bodyStrong">{StudyAreaLabels[area.area]}</AppText>
+            <AppText variant="caption" tone="muted">
+              {area.correct} de {area.total}
+            </AppText>
+          </View>
+          <ProgressBar
+            value={area.total ? area.correct / area.total : 0}
+            color={Colors.success}
+            height={6}
+            label={`${StudyAreaLabels[area.area]}: ${area.correct} de ${area.total}`}
+          />
+        </View>
+      ))}
+
+      {result.annulled.length > 0 ? (
+        <>
+          <AppText variant="subsection">Questões anuladas</AppText>
+          <AppText tone="muted">
+            {result.annulled.map((item) => item.number).join(', ')}.{' '}
+            {result.paper.exam === 'fuvest' ? 'Contam como acerto.' : 'Ficaram fora do total.'}
+          </AppText>
+        </>
+      ) : null}
+
+      {result.wrong.length > 0 ? (
+        <>
+          <AppText variant="subsection">Erradas e em branco</AppText>
+          <Card style={styles.list}>
+            {result.wrong.map((item) => (
+              <View key={item.questionId} style={styles.row}>
+                <AppText variant="bodyStrong">Questão {item.number}</AppText>
+                <AppText variant="caption" tone="muted">
+                  {item.selectedOption ? `você marcou ${item.selectedOption}` : 'em branco'} · certa: {item.correctOption}
+                </AppText>
+              </View>
+            ))}
+          </Card>
+        </>
+      ) : null}
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  footer: { flexDirection: 'row', gap: 10 },
-  heroStats: { flexDirection: 'row', justifyContent: 'center', marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: Colors.onPrimaryOverlay },
-  heroStat: { alignItems: 'center' },
-  statRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
-  section: { marginTop: 24, marginBottom: 12 },
-  rings: { flexDirection: 'row', justifyContent: 'space-around' },
-  ringItem: { alignItems: 'center', gap: 4 },
-  focus: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  queue: { marginTop: 14 },
+  area: { gap: Spacing.one },
+  list: { gap: Spacing.two },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
 });

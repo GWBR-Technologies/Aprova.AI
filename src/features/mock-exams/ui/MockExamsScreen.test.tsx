@@ -1,41 +1,126 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
+
+import type { ExamPaperListView } from '@contracts/queries/get-exam-paper-list.query';
+import type { MockExamHistoryView } from '@contracts/queries/get-mock-exam-history.query';
+
+import type { MockAttempt } from '@/core/storage/mock-attempt';
 
 import { MockExamsScreen } from './MockExamsScreen';
 
 const mockPush = jest.fn();
+const mockApiGet = jest.fn<Promise<unknown>, [string]>();
+const mockLoadAttempt = jest.fn<Promise<MockAttempt | null>, [string]>();
 
-jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockPush, back: jest.fn(), replace: jest.fn(), canGoBack: () => true }),
-}));
+jest.mock('expo-router', () => {
+  const { useEffect } = jest.requireActual<typeof import('react')>('react');
+  return {
+    useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
+    useRouter: () => ({ push: mockPush, back: jest.fn(), replace: jest.fn(), canGoBack: () => true }),
+  };
+});
+jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedIn', userId: 'user-1' }) }));
+jest.mock('@/core/api/http', () => ({ apiGet: (path: string) => mockApiGet(path) }));
+jest.mock('@/core/outbox/instance', () => ({ listOutbox: async () => [] }));
+jest.mock('@/core/study/profile', () => ({ useStudyProfile: () => ({ data: { targetExam: 'fuvest' } }) }));
+jest.mock('@/core/storage/mock-attempt', () => ({ loadAttempt: (userId: string) => mockLoadAttempt(userId) }));
 jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
 
+const paper = {
+  paperId: 'paper-1',
+  exam: 'fuvest' as const,
+  year: 2030,
+  application: 'regular',
+  stage: '1ª fase',
+  durationMinutes: 300,
+  questionCount: 80,
+  version: 1,
+};
+
+function answer(papers: ExamPaperListView['items'], history: MockExamHistoryView['items'] = []) {
+  mockApiGet.mockImplementation(async (path) =>
+    path.startsWith('/v1/exam-papers')
+      ? { items: papers, asOf: '2030-11-01T12:00:00Z' }
+      : { items: history, nextBefore: null, asOf: '2030-11-01T12:00:00Z' },
+  );
+}
+
+let client: QueryClient;
+
+async function renderScreen() {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  await render(
+    <QueryClientProvider client={client}>
+      <MockExamsScreen />
+    </QueryClientProvider>,
+  );
+}
+
 describe('MockExamsScreen', () => {
-  it('fora da prévia avisa que não há simulados e não mostra provas', async () => {
-    await render(<MockExamsScreen />);
-
-    expect(screen.getByText('Simulados indisponíveis')).toBeOnTheScreen();
-    expect(screen.queryByText(/Enem 20\d\d/)).not.toBeOnTheScreen();
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockLoadAttempt.mockResolvedValue(null);
+    answer([]);
   });
 
-  it('na prévia lista as provas de exemplo', async () => {
-    await render(<MockExamsScreen preview />);
+  afterEach(() => client.clear());
 
-    expect(screen.getByText('Enem 2023 · 1º dia')).toBeOnTheScreen();
+  it('sem prova publicada diz isso, sem provas nem resultados de exemplo', async () => {
+    await renderScreen();
+
+    expect(await screen.findByText('Ainda não há provas publicadas neste vestibular.')).toBeOnTheScreen();
+    expect(await screen.findByText('Os simulados que você concluir aparecem aqui.')).toBeOnTheScreen();
+    expect(screen.queryByText('EM ANDAMENTO')).not.toBeOnTheScreen();
+    expect(mockApiGet).toHaveBeenCalledWith('/v1/exam-papers?exam=fuvest');
   });
 
-  it('pergunta a língua estrangeira antes de começar a prova que tem inglês e espanhol', async () => {
-    mockPush.mockClear();
-    await render(<MockExamsScreen preview />);
-    const [semLingua, comLingua] = screen.getAllByRole('button', { name: 'Iniciar simulado' });
+  it('lista as provas do vestibular do perfil e abre a escolhida', async () => {
+    answer([paper]);
+    await renderScreen();
 
-    await fireEvent.press(comLingua);
-    expect(screen.getByText('Qual língua estrangeira você vai fazer?')).toBeOnTheScreen();
-    expect(mockPush).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole('button', { name: 'Espanhol' }));
-    expect(mockPush).toHaveBeenCalledWith('/questao');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Fazer o simulado Fuvest 2030 · 1ª fase' }));
 
-    mockPush.mockClear();
-    await fireEvent.press(semLingua);
-    expect(mockPush).toHaveBeenCalledWith('/questao');
+    expect(screen.getByText('80 questões · 5h')).toBeOnTheScreen();
+    expect(mockPush).toHaveBeenCalledWith('/simulado/paper-1');
+  });
+
+  it('mostra o simulado em andamento e o resultado em acertos', async () => {
+    mockLoadAttempt.mockResolvedValue({
+      mockExamId: 'mock-9',
+      paper,
+      questions: [],
+      foreignLanguage: null,
+      startedAt: '2030-11-01T12:00:00Z',
+      answers: { q1: 'A' },
+      index: 0,
+    });
+    answer(
+      [],
+      [
+        {
+          mockExamId: 'mock-1',
+          status: 'completed',
+          createdAt: '2030-11-01T12:00:00Z',
+          result: {
+            paper,
+            foreignLanguage: null,
+            correct: 51,
+            total: 80,
+            byArea: [],
+            annulled: [],
+            wrong: [],
+            durationSeconds: 100,
+            recalculated: false,
+          },
+        },
+      ],
+    );
+    await renderScreen();
+
+    await fireEvent.press(await screen.findByRole('button', { name: /51 de 80 acertos/ }));
+    expect(mockPush).toHaveBeenCalledWith('/simulado/resultado/mock-1');
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Continuar o simulado' }));
+    expect(mockPush).toHaveBeenCalledWith('/simulado/andamento');
   });
 });

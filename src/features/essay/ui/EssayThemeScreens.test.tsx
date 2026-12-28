@@ -12,6 +12,8 @@ jest.mock('expo-speech', () => ({ speak: jest.fn(), stop: jest.fn() }));
 jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
 jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedIn', userId: 'u1' }) }));
 jest.mock('@/core/api/http', () => ({ apiGet: (path: string) => mockApiGet(path) }));
+// Sem o arquivo da imagem, a tela mostra a descrição publicada.
+jest.mock('@/core/content/assets', () => ({ useContentAssets: () => ({ abc: null }) }));
 
 const theme = {
   themeId: 't1',
@@ -92,7 +94,7 @@ describe('EssayThemeScreen', () => {
     await open(<EssayThemeScreen themeId="t1" onPhotograph={onPhotograph} />);
 
     expect(screen.getByText('Instrução de teste.')).toBeOnTheScreen();
-    expect(screen.getByText('Imagem: gráfico de teste')).toBeOnTheScreen();
+    expect(screen.getByText('Imagem indisponível. Descrição: gráfico de teste')).toBeOnTheScreen();
     expect(screen.getByText('Crédito de teste')).toBeOnTheScreen();
     expect(screen.getByText(/não podem ser exibidos aqui/)).toBeOnTheScreen();
 
