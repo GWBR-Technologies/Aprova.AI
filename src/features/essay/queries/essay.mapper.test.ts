@@ -10,6 +10,7 @@ function entitlements(plan: 'FREE' | 'PREMIUM', used: number | null): Entitlemen
     plan,
     asOf,
     essayQuota: used === null ? null : { limit: 5, used, resetsAt: '2026-11-01T03:00:00Z' },
+    subscription: null,
   };
 }
 

@@ -35,7 +35,7 @@ const proposal = {
   version: 1,
   asOf: '',
 };
-const premium = { plan: 'PREMIUM', essayQuota: { limit: 5, used: 1, resetsAt: '2026-11-01T03:00:00Z' }, asOf: '' };
+const premium = { plan: 'PREMIUM', essayQuota: { limit: 5, used: 1, resetsAt: '2026-11-01T03:00:00Z' }, subscription: null, asOf: '' };
 
 let themes: unknown[] = [theme];
 let entitlements: unknown = premium;
@@ -81,7 +81,7 @@ describe('EssayThemeListScreen', () => {
   });
 
   it('sem Premium não lista temas para envio', async () => {
-    entitlements = { plan: 'FREE', essayQuota: null, asOf: '' };
+    entitlements = { plan: 'FREE', essayQuota: null, subscription: null, asOf: '' };
     await open(<EssayThemeListScreen onSelect={jest.fn()} />);
 
     expect(screen.getByText(/recurso Premium/)).toBeOnTheScreen();

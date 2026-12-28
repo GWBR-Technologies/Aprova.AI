@@ -36,8 +36,9 @@ const premium: EntitlementsView = {
   plan: 'PREMIUM',
   asOf: '2026-10-31T12:00:00Z',
   essayQuota: { limit: 5, used: 1, resetsAt: '2026-11-01T03:00:00Z' },
+  subscription: null,
 };
-const free: EntitlementsView = { plan: 'FREE', asOf: '2026-10-31T12:00:00Z', essayQuota: null };
+const free: EntitlementsView = { plan: 'FREE', asOf: '2026-10-31T12:00:00Z', essayQuota: null, subscription: null };
 const profile: StudyProfileView = {
   targetExam: 'fuvest',
   examHorizon: null,
