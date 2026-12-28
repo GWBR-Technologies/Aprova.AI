@@ -1,13 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
-
 import type { EssayView } from '@contracts/queries/get-essay.query';
 
 import { ApiRequestError } from '@/core/api/errors';
 import { apiGet } from '@/core/api/http';
 import { nextPollInterval } from '@/core/events/poll-interval';
-import { getOutboxRowByResource, observeOutbox } from '@/core/outbox/instance';
-import type { OutboxRow } from '@/core/outbox/outbox';
+import { getOutboxRowByResource } from '@/core/outbox/instance';
+import { useOutboxOfResource } from '@/core/outbox/use-resource-row';
 
 import { deriveEssayScreenState, type EssayScreenState } from './essay.mapper';
 import { essayQueryKey } from './query-keys';
@@ -37,35 +35,6 @@ export function useEssay(userId: string, essayId: string) {
       return nextPollInterval(query.state.dataUpdateCount + query.state.errorUpdateCount);
     },
   });
-}
-
-/** Linha do outbox para o recurso, atualizada a cada mudança de estado do envio. */
-export function useOutboxOfResource(userId: string, essayId: string): OutboxRow | null {
-  const [row, setRow] = useState<OutboxRow | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    let unobserve: (() => void) | null = null;
-
-    const refresh = () =>
-      getOutboxRowByResource(userId, essayId).then((found) => {
-        if (active) setRow(found);
-      });
-
-    refresh().then(() => {
-      if (!active) return;
-      getOutboxRowByResource(userId, essayId).then((found) => {
-        if (found && active) unobserve = observeOutbox(found.commandId, () => void refresh());
-      });
-    });
-
-    return () => {
-      active = false;
-      unobserve?.();
-    };
-  }, [userId, essayId]);
-
-  return row;
 }
 
 /** Combina outbox e consulta no estado único da tela de acompanhamento. */

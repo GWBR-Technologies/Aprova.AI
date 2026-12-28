@@ -36,6 +36,10 @@ export function apiGet<T>(path: string) {
   return api().get<T>(path);
 }
 
+export function apiGetBytes(path: string) {
+  return api().getBytes(path);
+}
+
 export function apiPost<T>(path: string, body?: unknown) {
   return api().post<T>(path, body);
 }
