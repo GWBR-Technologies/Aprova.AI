@@ -384,6 +384,7 @@ function bind(s: State, now: () => Date): Tx {
       },
     },
     users: {
+      find: async (provider, subject) => s.users.get(`${provider}|${subject}`) ?? null,
       async findOrCreate(provider, subject) {
         const key = `${provider}|${subject}`;
         const existing = s.users.get(key);

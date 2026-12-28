@@ -16,7 +16,7 @@ import { makeSaveStudyScheduleHandler } from '../../src/application/commands/sav
 import { makeSubmitEssayHandler } from '../../src/application/commands/submit-essay.handler.ts';
 import { makeSubmitFeedbackHandler } from '../../src/application/commands/submit-feedback.handler.ts';
 import { makeUpdateStudyProfileHandler } from '../../src/application/commands/update-study-profile.handler.ts';
-import { AccountDeleting, Unauthenticated } from '../../src/application/errors.ts';
+import { AccountDeleting, AccountNotFound, Unauthenticated } from '../../src/application/errors.ts';
 import { makeGetEssayThemeListHandler } from '../../src/application/queries/get-essay-theme-list.handler.ts';
 import { makeGetEssayThemeHandler } from '../../src/application/queries/get-essay-theme.handler.ts';
 import { makeGetContentAssetHandler } from '../../src/application/queries/get-content-asset.handler.ts';
@@ -46,6 +46,7 @@ import { answerTo, mockExamOf } from '../support/exam-commands.ts';
 import { memoryStore, TEST_CONSENT_VERSION, TEST_ESSAY_RULES } from '../support/memory-store.ts';
 
 import type { ApiError } from '@contracts/api-error.ts';
+import type { LoginRequest } from '@contracts/auth/auth.ts';
 import type { ConsentsView } from '@contracts/queries/get-consents.query.ts';
 import type { EssayListView } from '@contracts/queries/get-essay-list.query.ts';
 import type { EssayUploadTicket } from '@contracts/uploads/essay-upload.ts';
@@ -176,6 +177,21 @@ describe('autenticação', () => {
     const res = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { provider: 'google', idToken: 'x' } });
     expect(res.statusCode).toBe(409);
     expect(res.json<ApiError>()).toMatchObject({ code: 'ACCOUNT_DELETING', message: expect.stringContaining('em andamento') });
+  });
+
+  it('o login que não cria conta chega ao handler e recebe 404 com o motivo', async () => {
+    const received: LoginRequest[] = [];
+    const login = async (request: LoginRequest) => {
+      received.push(request);
+      throw new AccountNotFound();
+    };
+    const app = await buildServer(deps({ auth: { ...deps().auth, login } }));
+    const payload = { provider: 'google', idToken: 'x', createIfMissing: false };
+    const res = await app.inject({ method: 'POST', url: '/v1/auth/login', payload });
+
+    expect(received).toEqual([payload]);
+    expect(res.statusCode).toBe(404);
+    expect(res.json<ApiError>()).toMatchObject({ code: 'ACCOUNT_NOT_FOUND', message: expect.stringContaining('mesmo login') });
   });
 
   it('traduz refresh recusado em 401 e logout em 204', async () => {
