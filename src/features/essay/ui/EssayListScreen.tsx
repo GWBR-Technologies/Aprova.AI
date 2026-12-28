@@ -9,6 +9,7 @@ import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
+import { OfflineNotice } from '@/components/OfflineNotice';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { ChevronRight, FileText, Plus } from '@/components/icons';
@@ -17,6 +18,7 @@ import { useSessionState } from '@/core/api/use-session';
 import { listOutbox } from '@/core/outbox/instance';
 import type { OutboxRow } from '@/core/outbox/outbox';
 import { formatDayMonth } from '@/hooks/format-day-month';
+import { useIsOnline } from '@/hooks/use-is-online';
 
 import { useEssayList } from '../queries/use-essay-list.query';
 import { useEssayScreenState } from '../queries/use-essay.query';
@@ -53,6 +55,7 @@ function List({ userId, onNewEssay, onOpenEssay, preview = false, onOpenResultPr
   const [rows, setRows] = useState<OutboxRow[] | null>(null);
   const history = useEssayList(userId);
   const { refetch } = history;
+  const online = useIsOnline();
 
   useFocusEffect(
     useCallback(() => {
@@ -68,10 +71,13 @@ function List({ userId, onNewEssay, onOpenEssay, preview = false, onOpenResultPr
     }, [userId, refetch]),
   );
 
-  const entries = mergeEntries(rows ?? [], history.data?.pages.flatMap((page) => page.items) ?? []);
+  // Sem conexão, só o que ainda está na fila do aparelho: o histórico e os resultados são do servidor.
+  const entries = online
+    ? mergeEntries(rows ?? [], history.data?.pages.flatMap((page) => page.items) ?? [])
+    : mergeEntries((rows ?? []).filter((row) => row.state !== 'received'), []);
   const loading = rows === null || (history.isPending && history.fetchStatus === 'fetching');
   // Sem resposta do servidor a lista pode estar incompleta: a tela diz isso em vez de "nenhuma".
-  const onlyLocal = !history.data && !loading;
+  const onlyLocal = online && !history.data && !loading;
 
   return (
     <Screen
@@ -80,11 +86,18 @@ function List({ userId, onNewEssay, onOpenEssay, preview = false, onOpenResultPr
           title="Redação"
           icon={FileText}
           leading="none"
-          right={<Button size="sm" variant="accent" icon={Plus} label="Nova" accessibilityLabel="Nova redação" onPress={onNewEssay} />}
+          right={
+            online ? (
+              <Button size="sm" variant="accent" icon={Plus} label="Nova" accessibilityLabel="Nova redação" onPress={onNewEssay} />
+            ) : undefined
+          }
         />
       }
     >
-      {history.isError ? (
+      {!online ? (
+        <OfflineNotice message="O histórico, os resultados e uma redação nova precisam de internet. O que está na fila aparece aqui e é enviado depois." />
+      ) : null}
+      {history.isError && online ? (
         <Banner tone="error" announce message="Não foi possível carregar o histórico. Verifique a conexão e tente de novo.">
           <Button label="Tentar de novo" variant="outline" onPress={() => void refetch()} />
         </Banner>
@@ -104,7 +117,7 @@ function List({ userId, onNewEssay, onOpenEssay, preview = false, onOpenResultPr
               <SentEssayItem key={entry.essayId} essay={entry.sent} onOpen={onOpenEssay} />
             ) : null,
           )}
-          {history.hasNextPage ? (
+          {history.hasNextPage && online ? (
             <Button
               label="Ver mais antigas"
               variant="outline"
@@ -115,7 +128,7 @@ function List({ userId, onNewEssay, onOpenEssay, preview = false, onOpenResultPr
         </View>
       ) : loading ? (
         <ActivityIndicator accessibilityLabel="Carregando suas redações" />
-      ) : history.data ? (
+      ) : history.data && online ? (
         <EmptyState icon={FileText} title="Nenhuma redação por aqui" message="Você ainda não enviou redações.">
           <Button label="Enviar primeira redação" variant="accent" onPress={onNewEssay} />
         </EmptyState>

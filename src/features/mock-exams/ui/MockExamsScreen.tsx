@@ -11,12 +11,14 @@ import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Chip } from '@/components/Chip';
 import { FilterPills } from '@/components/FilterPills';
+import { OfflineNotice } from '@/components/OfflineNotice';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { ChevronRight, Clock } from '@/components/icons';
 import { Colors, Spacing, Vestibulares } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
 import { useStudyProfile } from '@/core/study/profile';
+import { useIsOnline } from '@/hooks/use-is-online';
 
 import { formatDuration, paperTitle } from '../queries/attempt.mapper';
 import { resultRows } from '../queries/history.mapper';
@@ -50,6 +52,7 @@ function MockExams({ userId }: { userId: string }) {
   const attempt = useAttempt(userId).data;
   const history = useMockExamHistory(userId);
   const local = useLocalMockExams(userId);
+  const online = useIsOnline();
 
   // A aba continua montada enquanto o aluno faz a prova: ao voltar, relê o que mudou.
   useFocusEffect(
@@ -60,7 +63,10 @@ function MockExams({ userId }: { userId: string }) {
     }, [queryClient, userId]),
   );
 
-  const results = resultRows(history.data?.pages.flatMap((page) => page.items) ?? [], local.data ?? []);
+  // Sem conexão, só o que ainda está na fila: os resultados são do servidor.
+  const results = online
+    ? resultRows(history.data?.pages.flatMap((page) => page.items) ?? [], local.data ?? [])
+    : resultRows([], (local.data ?? []).filter((item) => item.state !== 'received'));
 
   return (
     <Screen header={header}>
@@ -111,7 +117,8 @@ function MockExams({ userId }: { userId: string }) {
       )}
 
       <AppText variant="subsection">Seus resultados</AppText>
-      {history.isError ? (
+      {!online ? <OfflineNotice message="Os resultados já corrigidos aparecem com internet." /> : null}
+      {history.isError && online ? (
         <Banner tone="error" message="Não foi possível carregar seus resultados.">
           <Button label="Recarregar resultados" variant="outline" onPress={() => void history.refetch()} />
         </Banner>
@@ -133,10 +140,10 @@ function MockExams({ userId }: { userId: string }) {
           </View>
         </Card>
       ))}
-      {results.length === 0 && history.data ? (
+      {results.length === 0 && history.data && online ? (
         <AppText tone="muted">Os simulados que você concluir aparecem aqui.</AppText>
       ) : null}
-      {history.hasNextPage ? (
+      {history.hasNextPage && online ? (
         <Button
           label="Ver resultados anteriores"
           variant="outline"

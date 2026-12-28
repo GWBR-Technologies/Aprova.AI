@@ -3,7 +3,9 @@ import { StyleSheet, View } from 'react-native';
 import type { FocusMethod } from '@contracts/commands/record-routine-progress.command';
 
 import { AppText } from '@/components/AppText';
+import { OfflineNotice } from '@/components/OfflineNotice';
 import { Colors, Spacing } from '@/constants/theme';
+import { useIsOnline } from '@/hooks/use-is-online';
 
 import { formatDuration } from '../queries/focus-summary';
 import { useFocusSummary } from '../queries/use-focus-summary.query';
@@ -11,7 +13,11 @@ import { useFocusSummary } from '../queries/use-focus-summary.query';
 /** Totais de hoje do método, informados pelo servidor. */
 export function FocusStats({ userId, method, unit }: { userId: string; method: FocusMethod; unit: string }) {
   const summary = useFocusSummary(userId);
+  const online = useIsOnline();
   const totals = summary.data?.byMethod[method];
+
+  // Os totais vêm do servidor: sem conexão, a sessão continua sendo salva no aparelho.
+  if (!online) return <OfflineNotice message="Os totais de hoje aparecem com internet." />;
 
   if (!totals && summary.isError) {
     return (

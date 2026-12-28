@@ -21,10 +21,12 @@ jest.mock('expo-router', () => {
 });
 jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedIn', userId: 'user-1' }) }));
 jest.mock('@/core/api/http', () => ({ apiGet: (path: string) => mockApiGet(path) }));
-jest.mock('@/core/outbox/instance', () => ({ listOutbox: async () => [] }));
+const mockListOutbox = jest.fn<Promise<unknown[]>, []>();
+jest.mock('@/core/outbox/instance', () => ({ listOutbox: () => mockListOutbox() }));
 jest.mock('@/core/study/profile', () => ({ useStudyProfile: () => ({ data: { targetExam: 'fuvest' } }) }));
 jest.mock('@/core/storage/mock-attempt', () => ({ loadAttempt: (userId: string) => mockLoadAttempt(userId) }));
-jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
+let mockOnline = true;
+jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => mockOnline }));
 
 const paper = {
   paperId: 'paper-1',
@@ -59,11 +61,25 @@ async function renderScreen() {
 describe('MockExamsScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockOnline = true;
+    mockListOutbox.mockResolvedValue([]);
     mockLoadAttempt.mockResolvedValue(null);
     answer([]);
   });
 
   afterEach(() => client.clear());
+
+  it('sem conexão, mostra só os simulados que ainda estão na fila', async () => {
+    mockOnline = false;
+    const row = (resourceId: string, state: string) => ({ route: 'complete-mock-exam', resourceId, state, createdAt: Date.UTC(2030, 10, 1) });
+    mockListOutbox.mockResolvedValue([row('mock-1', 'queued-locally'), row('mock-2', 'received')]);
+    await renderScreen();
+
+    expect(await screen.findByRole('button', { name: /Aguardando envio/ })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /Corrigindo/ })).not.toBeOnTheScreen();
+    expect(screen.getByText('Os resultados já corrigidos aparecem com internet.')).toBeOnTheScreen();
+    expect(screen.queryByText('Os simulados que você concluir aparecem aqui.')).not.toBeOnTheScreen();
+  });
 
   it('sem prova publicada diz isso, sem provas nem resultados de exemplo', async () => {
     await renderScreen();

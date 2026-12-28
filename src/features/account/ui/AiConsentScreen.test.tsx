@@ -11,7 +11,8 @@ const mockList = jest.fn();
 const mockDiscard = jest.fn();
 const mockHold = jest.fn();
 
-jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
+let mockOnline = true;
+jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => mockOnline }));
 jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedIn', userId: 'u1' }) }));
 jest.mock('@/core/api/http', () => ({ apiGet: (path: string) => mockApiGet(path) }));
 jest.mock('@/core/outbox/commands', () => ({
@@ -38,6 +39,7 @@ const view = (granted: boolean) => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockOnline = true;
   mockApiGet.mockResolvedValue(view(true));
   mockPending.mockResolvedValue([]);
   mockList.mockResolvedValue([]);
@@ -77,6 +79,14 @@ describe('AiConsentScreen', () => {
     expect(screen.getByText('Autorizado em 20/12')).toBeOnTheScreen();
     expect(screen.getByText(/novas redações ficam bloqueadas até um novo aceite, e as que aguardam correção são interrompidas/)).toBeOnTheScreen();
     expect(screen.queryByText(/apag|exclu/i)).not.toBeOnTheScreen();
+  });
+
+  it('sem conexão, não mostra a situação nem o botão de revogar', async () => {
+    mockOnline = false;
+    await open();
+
+    expect(screen.getByText('A autorização de uso de IA aparece com internet.')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Revogar autorização' })).not.toBeOnTheScreen();
   });
 
   it('pede confirmação antes de revogar', async () => {

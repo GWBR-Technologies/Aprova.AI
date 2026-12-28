@@ -25,7 +25,8 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), navigate: jest.fn(), back: mockBack, replace: jest.fn(), canGoBack: () => true }),
 }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => '3f2b8c1e-5d4a-4b6f-9a7e-1c2d3e4f5a6b' }));
-jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
+let mockOnline = true;
+jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => mockOnline }));
 jest.mock('@/core/reminders/timer-alert', () => ({
   scheduleTimerAlert: (seconds: number, next: string) => mockScheduleAlert(seconds, next),
   readTimerAlertEnabled: async () => mockAlertsOn,
@@ -88,6 +89,7 @@ beforeEach(() => {
   jest.useFakeTimers({ now: new Date('2026-10-31T15:00:00Z') });
   jest.clearAllMocks();
   mockAlertsOn = false;
+  mockOnline = true;
   mockApiGet.mockImplementation(async (path) => (path === '/v1/me/study-profile' ? profile : summary));
 });
 
@@ -104,6 +106,15 @@ describe('totais de hoje', () => {
     expect(screen.getByLabelText('1h15 foco hoje')).toBeOnTheScreen();
     expect(screen.getByLabelText('50min maior sessão')).toBeOnTheScreen();
     expect(screen.queryByText(/XP|Estudando:/)).not.toBeOnTheScreen();
+  });
+
+  it('sem conexão, esconde os totais do servidor e segue gravando', async () => {
+    mockOnline = false;
+    await show(<PomodoroScreen />);
+
+    expect(screen.getByText('Os totais de hoje aparecem com internet.')).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/sessões hoje/)).not.toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Iniciar' })).toBeEnabled();
   });
 
   it('avisa quando o resumo não carrega', async () => {

@@ -18,7 +18,8 @@ jest.mock('expo-router', () => {
 jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedIn', userId: 'user-1' }) }));
 jest.mock('@/core/api/http', () => ({ apiGet: (path: string) => mockApiGet(path) }));
 jest.mock('@/core/outbox/instance', () => ({ listOutbox: (userId: string) => mockListOutbox(userId) }));
-jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
+let mockOnline = true;
+jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => mockOnline }));
 jest.mock('../queries/use-essay.query', () => ({ useEssayScreenState: () => ({ kind: 'queued-locally', reason: 'offline' }) }));
 
 const props = { onNewEssay: jest.fn(), onOpenEssay: jest.fn(), onOpenResultPreview: jest.fn() };
@@ -50,6 +51,7 @@ async function renderList(preview = false) {
 describe('EssayListScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockOnline = true;
     mockListOutbox.mockResolvedValue([]);
     mockApiGet.mockResolvedValue(page([]));
   });
@@ -64,6 +66,28 @@ describe('EssayListScreen', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Nova redação' }));
     expect(props.onNewEssay).toHaveBeenCalledTimes(1);
+  });
+
+  it('sem conexão, mostra só o que ainda está na fila, sem histórico nem redação nova', async () => {
+    mockOnline = false;
+    mockListOutbox.mockResolvedValue([
+      local('essay-3', Date.UTC(2026, 9, 30, 15)),
+      { ...local('essay-4', Date.UTC(2026, 9, 29, 15)), state: 'received' },
+    ]);
+    await renderList();
+
+    expect(await screen.findAllByRole('button', { name: /^Redação de / })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /^Redação de 30\/10/ })).toBeOnTheScreen();
+    expect(screen.getByText(/precisam de internet. O que está na fila aparece aqui/)).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Nova redação' })).not.toBeOnTheScreen();
+  });
+
+  it('sem conexão e sem fila, não afirma que não há redações', async () => {
+    mockOnline = false;
+    await renderList();
+
+    expect(await screen.findByText(/precisam de internet/)).toBeOnTheScreen();
+    expect(screen.queryByText('Nenhuma redação por aqui')).not.toBeOnTheScreen();
   });
 
   it('junta o histórico do servidor com o que ainda está no aparelho, sem repetir', async () => {

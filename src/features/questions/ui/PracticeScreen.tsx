@@ -20,6 +20,7 @@ import { StudyAreaLabels } from '@/constants/study-areas';
 import { Spacing, Vestibulares } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
 import { useContentAssets } from '@/core/content/assets';
+import { useIsOnline } from '@/hooks/use-is-online';
 import { useReadAloud } from '@/hooks/use-read-aloud';
 
 import { answerQuestion } from '../commands/answer-question.command';
@@ -114,6 +115,7 @@ function Question({
   const [selected, setSelected] = useState<OptionId | null>(null);
   const [answered, setAnswered] = useState(false);
   const [notSaved, setNotSaved] = useState(false);
+  const online = useIsOnline();
   const blocks = [...question.statement, ...question.options.flatMap((option) => option.content), ...(question.explanation ?? [])];
   const images = useContentAssets(
     blocks.flatMap((block) => (block.kind === 'image' ? [block.assetId] : [])),
@@ -188,7 +190,9 @@ function Question({
       <AppText variant="caption" tone="muted">
         {question.credit}
       </AppText>
-      <Button label="Abrir a prova oficial" variant="outline" onPress={() => void Linking.openURL(question.sourceUrl)} />
+      {online ? (
+        <Button label="Abrir a prova oficial" variant="outline" onPress={() => void Linking.openURL(question.sourceUrl)} />
+      ) : null}
     </Screen>
   );
 }

@@ -21,7 +21,8 @@ jest.mock('@/core/api/http', () => ({ apiGet: (path: string) => mockApiGet(path)
 jest.mock('@/core/outbox/instance', () => ({ enqueueCommand: (input: Enqueued) => mockEnqueue(input) }));
 jest.mock('@/core/content/assets', () => ({ useContentAssets: () => ({}) }));
 jest.mock('@/hooks/use-read-aloud', () => ({ useReadAloud: () => ({ speaking: false, toggle: jest.fn() }) }));
-jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
+let mockOnline = true;
+jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => mockOnline }));
 
 const question = (questionId: string, number: number, explanation: PracticeQuestion['explanation'] = null): PracticeQuestion => ({
   questionId,
@@ -67,6 +68,7 @@ const option = (letter: string) => screen.getByRole('radio', { name: new RegExp(
 describe('PracticeScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockOnline = true;
     mockEnqueue.mockResolvedValue(undefined);
   });
 

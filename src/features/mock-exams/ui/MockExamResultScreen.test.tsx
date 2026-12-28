@@ -22,7 +22,8 @@ jest.mock('@/core/outbox/instance', () => ({
   observeOutbox: () => () => undefined,
 }));
 jest.mock('@/core/storage/mock-attempt', () => ({}));
-jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
+let mockOnline = true;
+jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => mockOnline }));
 
 const completed: MockExamView = {
   mockExamId: 'mock-1',
@@ -68,6 +69,7 @@ async function renderScreen() {
 describe('MockExamResultScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockOnline = true;
     mockApiGet.mockResolvedValue(completed);
     mockRow.mockResolvedValue(null);
   });
@@ -88,6 +90,14 @@ describe('MockExamResultScreen', () => {
     expect(screen.getByText('7. Ficaram fora do total.')).toBeOnTheScreen();
     expect(screen.getByText(/foi recalculado/)).toBeOnTheScreen();
     expect(screen.queryByText(/pontos|TRI/)).not.toBeOnTheScreen();
+  });
+
+  it('sem conexão, não mostra o resultado do servidor', async () => {
+    mockOnline = false;
+    await renderScreen();
+
+    expect(await screen.findByText('O resultado deste simulado aparece com internet.')).toBeOnTheScreen();
+    expect(screen.queryByText('58 de 89')).not.toBeOnTheScreen();
   });
 
   it('antes do envio, avisa que o simulado está guardado no aparelho', async () => {

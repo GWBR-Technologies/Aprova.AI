@@ -9,6 +9,7 @@ import { Banner } from '@/components/Banner';
 import { DeveloperCredit } from '@/components/Brand';
 import { Button } from '@/components/Button';
 import { ListRow } from '@/components/ListRow';
+import { OfflineNotice } from '@/components/OfflineNotice';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Settings } from '@/components/icons';
@@ -19,6 +20,7 @@ import { registeredPushToken } from '@/core/events/push-registration';
 import { useSessionState } from '@/core/api/use-session';
 import { countPendingCommands, discardAllCommands } from '@/core/outbox/instance';
 import { useStudyProfile } from '@/core/study/profile';
+import { useIsOnline } from '@/hooks/use-is-online';
 
 import { PlanCard } from './PlanCard';
 
@@ -75,6 +77,7 @@ function AccountGroup({ userId }: { userId: string }) {
 export function AccountScreen({ preview = false }: { preview?: boolean }) {
   const router = useRouter();
   const state = useSessionState();
+  const online = useIsOnline();
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -111,7 +114,7 @@ export function AccountScreen({ preview = false }: { preview?: boolean }) {
 
   return (
     <Screen header={<ScreenHeader title="Configurações" icon={Settings} leading="none" />}>
-      {state.status === 'signedIn' ? (
+      {state.status === 'signedIn' && online ? (
         <PlanCard userId={state.userId} onSeePlans={preview ? () => router.push('/paywall') : undefined} />
       ) : null}
 
@@ -119,7 +122,8 @@ export function AccountScreen({ preview = false }: { preview?: boolean }) {
 
       {error ? <Banner tone="error" announce message={error} /> : null}
       <Button label="Sair da conta" variant="outline" loading={signingOut} onPress={() => void handleSignOut()} />
-      {state.status === 'signedIn' ? <AccountGroup userId={state.userId} /> : null}
+      {!online ? <OfflineNotice message="Plano, uso de IA e exclusão da conta precisam de internet." /> : null}
+      {state.status === 'signedIn' && online ? <AccountGroup userId={state.userId} /> : null}
       {/* Termos e política de privacidade dependem do texto do produto e do jurídico. */}
       <DeveloperCredit />
     </Screen>

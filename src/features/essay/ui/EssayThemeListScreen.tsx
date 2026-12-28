@@ -7,11 +7,13 @@ import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
+import { OfflineNotice } from '@/components/OfflineNotice';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { ChevronRight, FileText } from '@/components/icons';
 import { Colors, Spacing } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
+import { useIsOnline } from '@/hooks/use-is-online';
 
 import type { EssayQuotaModel } from '../queries/essay.mapper';
 import { useEssayThemeList } from '../queries/use-essay-themes.query';
@@ -24,7 +26,16 @@ export type EssayThemeListScreenProps = { onSelect: (themeId: string) => void };
 
 export function EssayThemeListScreen(props: EssayThemeListScreenProps) {
   const session = useSessionState();
+  const online = useIsOnline();
   if (session.status !== 'signedIn') return null;
+  // Antes do plano, que também vem do servidor.
+  if (!online) {
+    return (
+      <Screen header={header}>
+        <OfflineNotice message="Os temas e o envio de uma redação nova precisam de internet." />
+      </Screen>
+    );
+  }
   return (
     <AccessGate userId={session.userId} header={header}>
       {(quota) => <ThemeList quota={quota} {...props} />}

@@ -29,7 +29,8 @@ jest.mock('@/core/outbox/instance', () => ({
   listOutbox: async () => [],
 }));
 jest.mock('@/core/events/push-registration', () => ({ registeredPushToken: () => 'ExponentPushToken[abc]' }));
-jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
+let mockOnline = true;
+jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => mockOnline }));
 
 const premium: EntitlementsView = {
   plan: 'PREMIUM',
@@ -70,6 +71,7 @@ async function renderAccount(preview = false, waitForPlan = true) {
 }
 
 beforeEach(() => {
+  mockOnline = true;
   mockSignOut.mockClear();
   mockCountPending.mockReset();
   mockDiscardAll.mockClear();
@@ -88,6 +90,19 @@ afterEach(() => {
 });
 
 describe('AccountScreen', () => {
+  it('sem conexão, esconde plano, uso de IA e exclusão, e mantém o que funciona no aparelho', async () => {
+    mockOnline = false;
+    await renderAccount(false, false);
+
+    expect(screen.getByText('Plano, uso de IA e exclusão da conta precisam de internet.')).toBeOnTheScreen();
+    expect(screen.queryByText(/^Plano (Premium|gratuito)/)).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /Uso de IA/ })).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Excluir minha conta' })).not.toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Cronograma de estudo' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Sair da conta' })).toBeOnTheScreen();
+    expect(mockApiGet).not.toHaveBeenCalledWith('/v1/me/entitlements');
+  });
+
   it('mostra o plano e a cota que o servidor informou', async () => {
     await renderAccount();
 

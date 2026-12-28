@@ -8,11 +8,13 @@ import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { blocksText, ContentBlocks, type BlockImages } from '@/components/ContentBlocks';
 import { ListenButton } from '@/components/ListenButton';
+import { OfflineNotice } from '@/components/OfflineNotice';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Camera } from '@/components/icons';
 import { Spacing } from '@/constants/theme';
 import { useContentAssets } from '@/core/content/assets';
+import { useIsOnline } from '@/hooks/use-is-online';
 import { useReadAloud } from '@/hooks/use-read-aloud';
 
 import { useEssayTheme } from '../queries/use-essay-themes.query';
@@ -24,6 +26,15 @@ export type EssayThemeScreenProps = { themeId: string; onPhotograph: () => void 
 
 export function EssayThemeScreen({ themeId, onPhotograph }: EssayThemeScreenProps) {
   const theme = useEssayTheme(themeId);
+  const online = useIsOnline();
+
+  if (!online) {
+    return (
+      <Screen header={header}>
+        <OfflineNotice message="A proposta de redação precisa de internet." />
+      </Screen>
+    );
+  }
 
   if (theme.isPending) {
     return (

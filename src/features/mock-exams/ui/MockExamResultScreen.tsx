@@ -8,6 +8,7 @@ import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
+import { OfflineNotice } from '@/components/OfflineNotice';
 import { ProgressBar } from '@/components/ProgressBar';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -15,6 +16,7 @@ import { StudyAreaLabels } from '@/constants/study-areas';
 import { Colors, Spacing } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
 import { useOutboxOfResource } from '@/core/outbox/use-resource-row';
+import { useIsOnline } from '@/hooks/use-is-online';
 
 import { formatDuration, LanguageLabels, paperTitle } from '../queries/attempt.mapper';
 import { useMockExamResult } from '../queries/use-mock-exams.query';
@@ -31,6 +33,7 @@ function Result({ userId, mockExamId }: { userId: string; mockExamId: string }) 
   const outbox = useOutboxOfResource(userId, mockExamId);
   const view = query.data;
   const { refetch } = query;
+  const online = useIsOnline();
 
   // O envio saiu do aparelho: já vale perguntar pelo resultado.
   useEffect(() => {
@@ -44,7 +47,15 @@ function Result({ userId, mockExamId }: { userId: string; mockExamId: string }) 
       onPress={() => (router.canGoBack() ? router.back() : router.replace('/simulados'))}
     />
   );
-  const header = <ScreenHeader title={view?.result ? paperTitle(view.result.paper) : 'Resultado do simulado'} />;
+  const header = <ScreenHeader title={view?.result && online ? paperTitle(view.result.paper) : 'Resultado do simulado'} />;
+  // O resultado é do servidor: sem conexão, a tela só fala do envio que ainda está no aparelho.
+  if (!online && (!outbox || outbox.state === 'received')) {
+    return (
+      <Screen header={header} footer={back}>
+        <OfflineNotice message="O resultado deste simulado aparece com internet." />
+      </Screen>
+    );
+  }
 
   if (view?.status === 'completed' && view.result) {
     return (
