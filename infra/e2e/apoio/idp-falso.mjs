@@ -18,9 +18,9 @@ const providers = {
 
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
-function idToken(provider, sub) {
+function idToken(provider, sub, extras) {
   const now = Math.floor(Date.now() / 1000);
-  const head = `${encode({ alg: 'RS256', kid })}.${encode({ ...providers[provider], sub, iat: now, exp: now + 600 })}`;
+  const head = `${encode({ alg: 'RS256', kid })}.${encode({ ...providers[provider], ...extras, sub, iat: now, exp: now + 600 })}`;
   return `${head}.${createSign('RSA-SHA256').update(head).sign(privateKey).toString('base64url')}`;
 }
 
@@ -30,7 +30,9 @@ function handle(request, response) {
   if (url.pathname === '/oauth2/v3/certs' || url.pathname === '/auth/keys') return json(200, jwks);
   const provider = url.searchParams.get('provider');
   const sub = url.searchParams.get('sub');
-  if (url.pathname === '/e2e/token' && provider in providers && sub) return json(200, JSON.stringify({ idToken: idToken(provider, sub) }));
+  // A página web usa outra audiência e um nonce.
+  const extras = Object.fromEntries(['aud', 'nonce'].flatMap((nome) => (url.searchParams.has(nome) ? [[nome, url.searchParams.get(nome)]] : [])));
+  if (url.pathname === '/e2e/token' && provider in providers && sub) return json(200, JSON.stringify({ idToken: idToken(provider, sub, extras) }));
   return json(404, '{}');
 }
 
