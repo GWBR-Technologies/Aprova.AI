@@ -42,3 +42,22 @@ export class ApiRequestError extends Error {
     return this.status === undefined ? true : isRetryableStatus(this.status);
   }
 }
+
+/** A requisição não teve resposta do servidor: sem conexão ou tempo esgotado. */
+export function isUnreachable(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.kind !== 'http';
+}
+
+/**
+ * Envio que o próprio app desistiu de repetir (a foto sumiu do aparelho ou o limite de envios foi
+ * atingido). O outbox o marca como `failed` com este código, para a tela explicar o motivo.
+ */
+export class DeliveryRefused extends Error {
+  readonly code: string;
+
+  constructor(code: string) {
+    super(`Envio interrompido (${code})`);
+    this.name = 'DeliveryRefused';
+    this.code = code;
+  }
+}
