@@ -26,6 +26,8 @@ const toneColor: Record<Tone, string> = {
 };
 
 const HEADINGS: readonly TypographyVariant[] = ['title', 'section', 'screenTitle', 'subsection'];
+// Números que já são grandes crescem menos: em dobro, não cabem no anel nem na linha.
+const SCALE_CAPS: Partial<Record<TypographyVariant, number>> = { display: 1.3, timer: 1.3 };
 
 export type AppTextProps = TextProps & {
   variant?: TypographyVariant;
@@ -48,6 +50,7 @@ export function AppText({
   const isHeading = HEADINGS.includes(variant);
   return (
     <Text
+      maxFontSizeMultiplier={SCALE_CAPS[variant]}
       {...rest}
       accessibilityRole={accessibilityRole ?? (isHeading ? 'header' : undefined)}
       style={[

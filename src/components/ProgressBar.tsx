@@ -8,6 +8,8 @@ export function ProgressBar({ value, color = Colors.primary, height = 8, label }
   const clamped = Math.min(1, Math.max(0, value));
   return (
     <View
+      // Sem nome, é só o desenho de um número que o texto ao lado já diz.
+      accessible={label !== undefined}
       accessibilityRole="progressbar"
       accessibilityLabel={label}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}
