@@ -5,10 +5,11 @@ import type { EssayScreenState } from '../queries/essay.mapper';
 import { EssayStatusCard } from './EssayStatusCard';
 
 async function renderCard(state: EssayScreenState, quota: { limit: number; resetsAt: string } | null = null) {
-  const onEditAndResend = jest.fn();
+  const onReview = jest.fn();
+  const onRetake = jest.fn();
   const onDiscard = jest.fn();
-  await render(<EssayStatusCard state={state} quota={quota} onEditAndResend={onEditAndResend} onDiscard={onDiscard} />);
-  return { onEditAndResend, onDiscard };
+  await render(<EssayStatusCard state={state} quota={quota} onReview={onReview} onRetake={onRetake} onDiscard={onDiscard} />);
+  return { onReview, onRetake, onDiscard };
 }
 
 beforeEach(() => {
@@ -28,7 +29,12 @@ describe('EssayStatusCard', () => {
   });
 
   it.each<[EssayScreenState, string]>([
-    [{ kind: 'queued-locally' }, 'Sem conexão no momento. Enviaremos assim que houver internet.'],
+    [{ kind: 'queued-locally', reason: 'waiting' }, 'Guardada neste aparelho. Aguardando o envio.'],
+    [{ kind: 'queued-locally', reason: 'offline' }, 'Sem conexão no momento. Enviaremos assim que houver internet.'],
+    [
+      { kind: 'queued-locally', reason: 'unavailable' },
+      'O envio está indisponível no momento. Suas fotos ficam neste aparelho e vamos tentar de novo.',
+    ],
     [{ kind: 'sending' }, 'Enviando…'],
     [{ kind: 'processing', stalled: false }, 'Estamos corrigindo sua redação. Avisaremos quando terminar.'],
     [{ kind: 'processing', stalled: true }, 'Ainda estamos processando. Avisaremos quando terminar.'],
@@ -39,50 +45,63 @@ describe('EssayStatusCard', () => {
   });
 
   it('não repete o anúncio quando o mesmo estado é renderizado de novo', async () => {
-    const { rerender } = await render(
-      <EssayStatusCard state={{ kind: 'received' }} quota={null} onEditAndResend={jest.fn()} onDiscard={jest.fn()} />,
+    const card = (
+      <EssayStatusCard state={{ kind: 'received' }} quota={null} onReview={jest.fn()} onRetake={jest.fn()} onDiscard={jest.fn()} />
     );
-    await rerender(
-      <EssayStatusCard state={{ kind: 'received' }} quota={null} onEditAndResend={jest.fn()} onDiscard={jest.fn()} />,
-    );
+    const { rerender } = await render(card);
+    await rerender(card);
     expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledTimes(1);
   });
 
-  it('cota esgotada informa quando renova e não oferece reenvio', async () => {
-    await renderCard(
-      { kind: 'failed', reason: 'ESSAY_QUOTA_EXCEEDED' },
-      { limit: 4, resetsAt: '2026-11-01T03:00:00Z' },
-    );
-    expect(screen.getByText('Você usou as 4 correções deste mês. Renova em 01/11.')).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Editar e reenviar' })).not.toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Descartar' })).toBeOnTheScreen();
-  });
-
-  it('Premium necessário não oferece reenvio', async () => {
-    await renderCard({ kind: 'failed', reason: 'PREMIUM_REQUIRED' });
-    expect(screen.getByText('A correção de redação é um recurso Premium.')).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Editar e reenviar' })).not.toBeOnTheScreen();
-  });
-
-  it('falha de correção oferece editar e reenviar e descartar', async () => {
-    const { onEditAndResend, onDiscard } = await renderCard({ kind: 'failed', reason: 'CORRECTION_FAILED' });
-    expect(screen.getByText('Não conseguimos corrigir sua redação. Você pode enviar de novo.')).toBeOnTheScreen();
-
-    await fireEvent.press(screen.getByRole('button', { name: 'Editar e reenviar' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Descartar' }));
-    expect(onEditAndResend).toHaveBeenCalledTimes(1);
+  it('envio na fila pode ser cancelado', async () => {
+    const { onDiscard } = await renderCard({ kind: 'queued-locally', reason: 'unavailable' });
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar envio' }));
     expect(onDiscard).toHaveBeenCalledTimes(1);
   });
 
+  const failed = (reason: Extract<EssayScreenState, { kind: 'failed' }>['reason']): EssayScreenState => ({
+    kind: 'failed',
+    reason,
+    themeId: null,
+  });
+
+  it('cota esgotada informa quando renova e mantém as fotos para rever', async () => {
+    await renderCard(failed('ESSAY_QUOTA_EXCEEDED'), { limit: 5, resetsAt: '2026-11-01T03:00:00Z' });
+    expect(screen.getByText('Você usou as 5 correções deste mês. Renova em 01/11.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Revisar e reenviar' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Descartar' })).toBeOnTheScreen();
+  });
+
+  it('sem o aceite, oferece autorizar e reenviar', async () => {
+    const { onReview } = await renderCard(failed('CONSENT_REQUIRED'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Autorizar e reenviar' }));
+    expect(onReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('folha ilegível pede outra foto', async () => {
+    const { onRetake, onReview, onDiscard } = await renderCard(failed('IMAGE_UNREADABLE'));
+    expect(screen.getByText('Não conseguimos ler a folha. Fotografe de novo, com boa luz.')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Fotografar de novo' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Descartar' }));
+    expect(onRetake).toHaveBeenCalledTimes(1);
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+    expect(onReview).not.toHaveBeenCalled();
+  });
+
+  it('instabilidade não oferece reenvio, que é automático', async () => {
+    await renderCard(failed('SERVICE_UNAVAILABLE'));
+    expect(screen.queryByRole('button', { name: 'Revisar e reenviar' })).not.toBeOnTheScreen();
+  });
+
   it('nunca mostra identificadores nem código técnico na falha', async () => {
-    await renderCard({ kind: 'failed', reason: 'UNKNOWN' });
+    await renderCard(failed('UNKNOWN'));
     expect(screen.queryByText(/HTTP_|NETWORK|UNKNOWN/)).not.toBeOnTheScreen();
   });
 
-  it('concluída avisa que o resultado ainda não é exibido, sem inventar nota', async () => {
-    await renderCard({ kind: 'completed', result: { qualquer: 'coisa' }, asOf: '2026-10-31T12:00:00Z' });
+  it('concluída sem resultado diz que ele não está disponível, sem inventar nota', async () => {
+    await renderCard({ kind: 'completed', result: null, transcript: null, themeId: null });
     expect(screen.getByText('Correção concluída.')).toBeOnTheScreen();
-    expect(screen.getByText(/ainda não exibe o resultado/)).toBeOnTheScreen();
-    expect(screen.queryByText(/qualquer/)).not.toBeOnTheScreen();
+    expect(screen.getByText(/O resultado não está disponível/)).toBeOnTheScreen();
   });
 });
