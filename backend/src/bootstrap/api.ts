@@ -32,6 +32,7 @@ import { makeGetMockExamHistoryHandler } from '../application/queries/get-mock-e
 import { makeGetMockExamResultHandler } from '../application/queries/get-mock-exam-result.handler.ts';
 import { makeGetPerformanceSummaryHandler } from '../application/queries/get-performance-summary.handler.ts';
 import { makeGetPracticeQuestionsHandler } from '../application/queries/get-practice-questions.handler.ts';
+import { makeGetQuestionProgressHandler } from '../application/queries/get-question-progress.handler.ts';
 import { makeGetStudyProfileHandler } from '../application/queries/get-study-profile.handler.ts';
 import { makeGetStudyScheduleHandler } from '../application/queries/get-study-schedule.handler.ts';
 import { makeGetTopicListHandler } from '../application/queries/get-topic-list.handler.ts';
@@ -44,6 +45,8 @@ import { contentReadStore } from '../infrastructure/persistence/content-read-mod
 import { consentRepository } from '../infrastructure/persistence/consent.repository.ts';
 import { createDatabase } from '../infrastructure/persistence/database.ts';
 import { entitlementRepository } from '../infrastructure/persistence/entitlement.repository.ts';
+import { performanceReadStore } from '../infrastructure/persistence/performance.repository.ts';
+import { questionProgressReadStore } from '../infrastructure/persistence/question-progress.repository.ts';
 import { readStore } from '../infrastructure/persistence/read-models.repository.ts';
 import { studyReadStore } from '../infrastructure/persistence/study-read-models.repository.ts';
 import { drizzleUnitOfWork } from '../infrastructure/persistence/unit-of-work.ts';
@@ -137,7 +140,8 @@ const app = await buildServer({
     getEntitlements: makeGetEntitlementsHandler({ entitlements: entitlementRepository(db), now, monthlyLimit }),
     getEssay: makeGetEssayHandler({ reads }),
     getEssayList: makeGetEssayListHandler({ reads, now }),
-    getPerformanceSummary: makeGetPerformanceSummaryHandler({ reads }),
+    getPerformanceSummary: makeGetPerformanceSummaryHandler({ reads: performanceReadStore(db), now, dayOf: localDay }),
+    getQuestionProgress: makeGetQuestionProgressHandler({ reads: questionProgressReadStore(db), now }),
     getMockExamHistory: makeGetMockExamHistoryHandler({ reads, now }),
     getMockExamResult: makeGetMockExamResultHandler({ reads }),
     getStudyProfile: makeGetStudyProfileHandler({ reads: studyReads, now }),
