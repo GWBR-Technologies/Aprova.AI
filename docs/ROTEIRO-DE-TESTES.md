@@ -90,3 +90,50 @@ As mensagens entre aspas são o texto exato que o app mostra. Se o texto for dif
 | 5.17 | (Opcional) Envie uma foto ilegível, por exemplo, tampada ou muito escura. | Aparece "Não conseguimos ler a folha. Fotografe de novo, com boa luz.", com o botão "Fotografar de novo". Os botões "Descartar" e "Cancelar envio" também aparecem. | ☐ Ok ☐ Falhou | |
 | 5.18 | (Opcional, só quando o limite do mês for atingido) Tente enviar outra redação. | Aparece "Você usou as N correções deste mês." e a data de renovação. | ☐ Ok ☐ Falhou | |
 | 5.19 | Vá em Perfil, toque em "Uso de IA na redação" e depois em "Revogar autorização". Confirme em "Revogar". | Aparece "Autorização revogada." Depois, ao fotografar outra redação, o app pede a autorização de novo, na tela "Antes de enviar". | ☐ Ok ☐ Falhou | |
+
+## 6. Perfil
+
+| Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
+| --- | --- | --- | --- | --- |
+| 6.1 | Abra a aba Perfil. | Aparecem o título "Configurações" e o bloco do plano. Se a conta for gratuita, aparece "Plano gratuito". Se for Premium, aparece "Plano Premium", com "Correções de redação neste mês: X de Y usadas". Depois, a lista: "Métodos de foco", "Vestibular principal", "Objetivo de nota", "Cronograma de estudo", "Uso de IA na redação", "Excluir minha conta" e "Sair da conta". | ☐ Ok ☐ Falhou | |
+| 6.2 | Toque em "Objetivo de nota", escolha a prova e a nota e toque em "Salvar objetivo". | Volta ao Perfil, e a linha "Objetivo de nota" mostra "N pontos". Se não salvar, aparece "Não foi possível salvar o objetivo. Tente de novo." | ☐ Ok ☐ Falhou | |
+| 6.3 | Toque em "Cronograma de estudo" e depois em "Adicionar", na seção "Blocos de estudo". | Abre "Novo bloco", com os campos "O que estudar" (exemplo: "Ex.: Matemática · Funções"), "Horário", "Duração", "Dias" e "Vestibular". | ☐ Ok ☐ Falhou | |
+| 6.4 | Toque em "Concluir bloco" sem preencher o nome. | Aparece "Dê um nome ao bloco.". Depois, sem escolher nenhum dia, aparece "Escolha pelo menos um dia.". | ☐ Ok ☐ Falhou | |
+| 6.5 | Preencha o nome, o horário, a duração, os dias e o vestibular, toque em "Concluir bloco" e depois em "Salvar cronograma". | O bloco aparece na lista de "Blocos de estudo". Se o salvamento falhar, aparece "Não foi possível salvar o cronograma. Tente de novo.". | ☐ Ok ☐ Falhou | |
+| 6.6 | Toque no bloco criado, depois em "Remover bloco" e confirme em "Salvar cronograma". | O bloco some da lista. | ☐ Ok ☐ Falhou | |
+| 6.7 | Toque em "Uso de IA na redação". | Aparece "Autorizado em" com a data, ou "Não autorizado", conforme a sua escolha anterior. | ☐ Ok ☐ Falhou | |
+| 6.8 | (Por último, só na conta de teste) Toque em "Excluir minha conta". | Abre a tela "Excluir conta", com a lista "O que você perde", a seção "Assinatura", a seção "O que fica por um tempo" e, no iPhone, "Acesso pela Apple". | ☐ Ok ☐ Falhou | |
+| 6.9 | Na tela "Excluir conta", observe o botão "Excluir minha conta". | Ele fica desativado, com a dica "Confirme que entendeu para continuar.", até você ligar a opção "Entendi que não é possível desfazer". | ☐ Ok ☐ Falhou | |
+| 6.10 | (Sem internet) Desligue a internet e observe o botão "Excluir minha conta". | A dica muda para "A exclusão precisa de conexão com a internet." | ☐ Ok ☐ Falhou | |
+| 6.11 | Com a internet ligada, ligue a opção "Entendi que não é possível desfazer" e toque em "Excluir minha conta". | Aparece "Pedido de exclusão recebido", com "Fechar" e, no iPhone, "Ver instruções". Ao fechar, o app volta para a tela "Bem-vindo", com o aviso "A exclusão da sua conta foi aceita e você saiu dela neste aparelho.". | ☐ Ok ☐ Falhou | |
+
+## 7. Foco
+
+| Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
+| --- | --- | --- | --- | --- |
+| 7.1 | No Início, toque em "Iniciar sessão de foco". | Abre "Métodos de estudo", com três opções: "Pomodoro" (25 min de foco e 5 de pausa), "Método 52/17" (52 min de foco e 17 de pausa) e "Flowtime" (sem tempo fixo). | ☐ Ok ☐ Falhou | |
+| 7.2 | Toque em "Pomodoro". | Abre a tela do cronômetro, com a etiqueta "Foco", o tempo, o botão "Iniciar", "Reiniciar fase", "Pular para a próxima fase" e "Configurar tempos". | ☐ Ok ☐ Falhou | |
+| 7.3 | Toque em "Iniciar" e depois em "Pausar". | O tempo começa a correr e depois para. O botão muda entre "Iniciar" e "Pausar". | ☐ Ok ☐ Falhou | |
+| 7.4 | Toque em "Pular para a próxima fase". | A etiqueta muda para "Pausa curta". Depois de algumas sessões de foco, a pausa passa a ser "Pausa longa". | ☐ Ok ☐ Falhou | |
+| 7.5 | Toque em "Configurar tempos". Use os botões de mais (+) e de menos (−) de cada campo: "Foco", "Pausa curta", "Pausa longa" e "Sessões até pausa longa". Depois toque em "Salvar". | Os valores não passam dos limites: Foco de 5 a 60 min, Pausa curta de 1 a 30 min, Pausa longa de 5 a 45 min e Sessões de 2 a 8. Ao salvar, o cronômetro usa os novos tempos. Se não salvar, aparece "Não foi possível salvar os tempos. Tente de novo.". | ☐ Ok ☐ Falhou | |
+| 7.6 | Volte e toque em "Método 52/17". | Abre a tela com a descrição "Blocos mais longos de foco, com uma pausa mais generosa depois. Bom para quem entra no ritmo aos poucos." e o mesmo cronômetro do Pomodoro. | ☐ Ok ☐ Falhou | |
+| 7.7 | Toque em "Flowtime". Depois toque em "Iniciar" e em "Terminar e descansar". | Antes de começar, aparece "Pronto para começar". Durante o foco, aparece "Foco em andamento". Depois de terminar, aparece "Pausa sugerida", com "Voltar ao foco". Abaixo, aparecem as estatísticas "foco hoje", "maior sessão" e "sessões". | ☐ Ok ☐ Falhou | |
+| 7.8 | Em uma sessão de foco, toque no cartão "Estudando ... Trocar". | O app vai para a aba Estudo, para você trocar a matéria. | ☐ Ok ☐ Falhou | |
+
+## Anexo para a equipe: onde fica cada tela
+
+Este anexo é para a equipe, não para quem testa. Ele liga cada seção do roteiro ao código da ponta `docs/roteiroTestes`, para facilitar a correção de falhas.
+
+| Seção | Rota (`src/app/`) | Tela (`src/features/`) |
+| --- | --- | --- |
+| 1. Entrada e conta | `login.tsx`, `(entrada)/onboarding.tsx` | `account/ui/LoginScreen.tsx`, `account/ui/OnboardingScreen.tsx` |
+| 2. Início | `(tabs)/index.tsx` | `home/ui/HomeScreen.tsx` |
+| 3. Estudo | `(tabs)/estudo.tsx`, `treino.tsx` | `questions/ui/StudyScreen.tsx`, `questions/ui/PracticeScreen.tsx` |
+| 4. Simulados | `(tabs)/simulados.tsx`, `simulado/[paperId].tsx`, `simulado/andamento.tsx`, `simulado/resultado/[mockExamId].tsx` | `mock-exams/ui/MockExamsScreen.tsx`, `MockExamStartScreen.tsx`, `MockExamRunScreen.tsx`, `MockExamResultScreen.tsx` |
+| 5. Redação | `(tabs)/redacao.tsx`, `redacao/nova.tsx`, `redacao/tema/[themeId].tsx`, `redacao/foto.tsx`, `redacao/[essayId].tsx` | `essay/ui/EssayListScreen.tsx`, `EssayThemeListScreen.tsx`, `EssayThemeScreen.tsx`, `EssayPhotoScreen.tsx` (com `PhotoCapture.tsx`, `EssayConsentScreen.tsx` e `AccessGate.tsx`), `EssayStatusScreen.tsx` (com `EssayResultView.tsx`, `PushPrompt.tsx`) |
+| 6. Perfil | `(tabs)/perfil.tsx`, `(conta)/uso-de-ia.tsx`, `(conta)/excluir-conta.tsx`, `(planejamento)/cronograma.tsx`, `(planejamento)/objetivo-nota.tsx` | `account/ui/AccountScreen.tsx`, `AiConsentScreen.tsx`, `DeleteAccountScreen.tsx`, `routine/ui/ScheduleScreen.tsx`, `performance/ui/ScoreGoalScreen.tsx` |
+| 7. Foco | `(foco)/metodos-estudo.tsx`, `(foco)/pomodoro.tsx`, `(foco)/pomodoro-config.tsx`, `(foco)/metodo-5217.tsx`, `(foco)/flowtime.tsx` | `routine/ui/FocusMethodsScreen.tsx`, `PomodoroScreen.tsx`, `PomodoroConfigScreen.tsx`, `LongBlocksScreen.tsx`, `FlowtimeScreen.tsx` (com `FocusTimer.tsx` e `FocusStats.tsx`) |
+
+Telas que só existem no build de desenvolvimento, fora do roteiro (lista em `src/constants/routes.ts`, `DEV_ONLY_ROUTES`): `(questoes)/fila-revisao`, `(questoes)/revisao-conteudo`, `(redacoes)/redacao-resultado`, `(gamificacao)/conquistas`, `(gamificacao)/compartilhar`, `(gamificacao)/paywall`, `(assistente)/assistente-texto` e `(assistente)/assistente-voz`.
+
+Nas telas de Início, Estudo, Perfil, Foco, Cronograma e Objetivo de nota, a prop `preview` é `__DEV__`. No build de teste ela é falsa, então essas telas mostram só dados reais ou o estado vazio.
