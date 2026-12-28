@@ -177,7 +177,8 @@ export type SubmitEssayPayload = {
 | `GetEssayList` | `GET /v1/me/essays?before=&limit=` | `items` com `essayId`, `status`, `failure` e `createdAt`, da mais recente para a mais antiga; `nextBefore` e `asOf`. Mesma paginação de `GetMockExamHistory` |
 | `GetEntitlements` | `GET /v1/me/entitlements` | `plan` (`FREE` ou `PREMIUM`) e `essayQuota` (`limit`, `used`, `resetsAt`) ou `null` quando não há direito, `asOf` |
 | `GetConsents` | `GET /v1/me/consents` | Por finalidade: `requiredVersion`, `granted` (aceite vigente dessa versão) e o último registro, `asOf` |
-| `GetPerformanceSummary` | `GET /v1/me/performance` | Estatísticas de desempenho do read store, `asOf` |
+| `GetPerformanceSummary` | `GET /v1/me/performance` | Questões respondidas e acertos por área e matéria, simulados, redações, foco e `reviewDueCount`, `asOf`; tudo zerado enquanto não há dados. Sem nota estimada |
+| `GetQuestionProgress` | `GET /v1/me/question-progress?after=&limit=` | Por questão já respondida: a última resposta e o estado da revisão, só com identificadores; `nextAfter` e `asOf` |
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados, `asOf` |
 | `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | `status` e `MockExamResult` (acertos, total, por área, anuladas, erros com a resposta certa, tempo gasto e `recalculated`), `asOf` |
 | `GetEssayThemeList` | `GET /v1/essay-themes?exam=` | Temas publicados do vestibular, do mais recente para o mais antigo, `asOf` |
@@ -450,6 +451,7 @@ O acervo tem colunas tipadas, em `schema-content.ts` (migração `0004_content_c
 - `write.practice_answers`: respostas de treino. Substitui `write.question_answers`, que continua no banco sem receber linhas.
 - `read.essay_theme_view`, `read.exam_paper_view` e `read.question_view`. A linha da prova guarda a versão e continua lá depois da retirada, para que um evento atrasado não traga a prova de volta.
 - `read.content_asset_view` (migração `0007_content_assets`): as imagens usadas por cada prova ou tema publicado. A retirada apaga as linhas do item.
+- `read.question_progress` (migração `0008_question_progress`): uma linha por aluno e questão respondida, com a última resposta e o estado da revisão (§11.1). Guarda área e matéria, para as contagens continuarem depois da retirada da prova.
 
 A carga é feita por operador (§9.9). `write.mock_exams` guarda o `CompleteMockExamPayload` em `payload` e o `MockExamResult` em `result`.
 
@@ -632,9 +634,9 @@ CREATE TABLE read.essay_view (
 );
 CREATE INDEX essay_view_user ON read.essay_view (user_id, created_at DESC);
 
-CREATE TABLE read.performance_summary (
+CREATE TABLE read.performance_summary ( -- obsoleta: nunca recebeu linhas
   user_id           uuid PRIMARY KEY,
-  data              jsonb NOT NULL,   -- campos definidos com o produto
+  data              jsonb NOT NULL,
   as_of             timestamptz NOT NULL
 );
 
@@ -650,7 +652,7 @@ CREATE TABLE read.mock_exam_view (
 CREATE INDEX mock_exam_view_user ON read.mock_exam_view (user_id, created_at DESC);
 ```
 
-A projeção de `performance_summary` acumula contadores e não pode depender de `aggregateVersion` único; ela usa `write.processed_events` para ser idempotente (§11).
+`performance_summary` continua no banco, sem uso: o desempenho é montado na consulta, a partir das outras projeções (§11.2). Removê-la fica para uma migração de contração.
 
 ## 6. Idempotência de comandos
 
@@ -1159,12 +1161,20 @@ SET status = EXCLUDED.status, result = $6, failure_code = $7,
 WHERE read.essay_view.aggregate_version < EXCLUDED.aggregate_version;
 ```
 
-- **Acumuladores** (`performance_summary`): registrar `(consumer, event_id)` em `write.processed_events` na mesma transação do incremento.
+- **Acumuladores** (`focus_daily`): registrar `(consumer, event_id)` em `write.processed_events` na mesma transação do incremento.
 
 Perfil, cronograma e foco:
 
 - `study_profile_view` e `study_schedule_view` são linhas por agregado, com `aggregateId` igual ao `userId`.
 - `focus_daily` é um acumulador: registra `('focus-daily', event_id)` em `write.processed_events` na mesma transação da soma. A sessão conta no dia em que começou, em `America/Sao_Paulo`.
+
+Questões respondidas (`question_progress`), com `QuestionAnswered` e `MockExamProcessed`:
+
+- O estado é refeito a partir de **todas** as respostas do aluno àquela questão, do treino e dos simulados corrigidos, em ordem de horário. Nada é somado: evento repetido, atrasado ou fora de ordem chega ao mesmo resultado, sem `processed_events`. Um bloqueio por aluno (`pg_advisory_xact_lock`) impede que dois eventos façam a conta ao mesmo tempo.
+- A resposta vale no horário do aparelho, porque pode ter sido dada sem conexão, e nunca depois do recebimento. Questão em branco no simulado não é resposta.
+- O acerto é pelo gabarito vigente. Ao publicar uma versão da prova, o projetor atualiza área e matéria e refaz as linhas calculadas por um gabarito anterior, uma transação por aluno. A questão anulada não conta e sai da revisão.
+- **Revisão** (`domain/study/question-progress.ts`): a questão errada vence em 1 dia; acertada na data ou depois, volta em 3 e em 7 dias e sai com o terceiro acerto. Acertar antes da data não muda nada, e errar recomeça. Os intervalos ficam em `REVIEW_INTERVAL_DAYS`; ao mudá-los, rode a reconstrução.
+- **Reconstrução:** `npm run progress:rebuild -- --database <banco>` refaz as linhas de todos os alunos, com o sistema no ar. Rode uma vez depois de publicar a `0008`, para incluir o que já tinha sido respondido.
 
 O `as_of` de cada linha é o instante da aplicação; é ele que a API devolve.
 
@@ -1174,7 +1184,9 @@ Handlers de consulta (`application/queries`) leem **apenas** `read.*`, não impo
 
 - `GetEssay`: devolve `404` quando a linha não existe. Logo depois de um `202`, a projeção ainda pode não ter sido aplicada; o app sabe disso e trata o `404` transitório como “em processamento” (guia do Front-End).
 - `GetEssayList`: lista as redações do usuário em `read.essay_view`, paginada por `created_at` (`limit` de 1 a 100, padrão 20). O `result` só sai por `GetEssay`.
-- `GetPerformanceSummary`, `GetMockExamHistory` e `GetMockExamResult`: leitura direta das projeções. Os campos de desempenho ainda dependem do produto.
+- `GetMockExamHistory` e `GetMockExamResult`: leitura direta das projeções.
+- `GetPerformanceSummary`: montado na leitura, a partir de `question_progress`, `mock_exam_view`, `essay_view` e `focus_daily`. Matéria forte e fraca só aparecem com pelo menos duas matérias de 10 questões respondidas e aproveitamento diferente; no empate, vale a mais respondida. Redação de texto insuficiente fica de fora. Os limites são constantes do handler.
+- `GetQuestionProgress`: todas as questões que o aluno já respondeu, em páginas de até 500 por `question_id`. O app monta a fila de revisão com esta lista e o texto que já tem.
 - Acervo (§1.7): leitura de `read.essay_theme_view`, `read.exam_paper_view` e `read.question_view`. A consulta das questões de um simulado não devolve o gabarito.
 
 ### 11.3 Consistência e atraso
@@ -1200,6 +1212,7 @@ Se o projetor atrasa, a consulta devolve um `asOf` antigo e a interface sinaliza
 | `POST /v1/commands/request-account-deletion` | Comando | `202`; o reenvio devolve o mesmo `202`, mesmo depois da exclusão |
 | `GET /v1/essays/{essayId}`, `/v1/me/essays` | Consulta | Com `asOf` |
 | `GET /v1/me/entitlements`, `/v1/me/performance`, `/v1/me/mock-exams`, `/v1/mock-exams/{id}` | Consulta | Com `asOf` |
+| `GET /v1/me/question-progress` | Consulta | Com `asOf`; só identificadores |
 | `GET /v1/me/consents` | Consulta | Lê do write store (§14) |
 | `GET /v1/essay-themes`, `/v1/essay-themes/{themeId}` | Consulta | Com `asOf` |
 | `GET /v1/exam-papers`, `/v1/exam-papers/{paperId}/questions` | Consulta | Sem gabarito |
@@ -1521,7 +1534,6 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 
 | Item | Bloqueio |
 | --- | --- |
-| Projetor de `performance_summary` e conteúdo de `GetPerformanceSummary` (hoje `404` até existir projeção) | Campos de desempenho definidos com o produto |
 | Envio de lembretes do cronograma, XP, sequência e conquistas | Regras não definidas pelo produto |
 | Publicação de questões com imagem | Bucket e credenciais na Oracle (§9.9) e direito de uso de cada item |
 | Chamada real à IA e correção em produção | Comparação com corretores (§10.4) e chave da OpenAI |
@@ -1696,3 +1708,18 @@ Validação em `backend/`, com PostgreSQL 18, Redis 8.2 e um servidor MinIO loca
 - As imagens dos testes são inventadas.
 
 Sem verificação na Oracle: as permissões das duas credenciais e a leitura e a gravação com a API compatível dela. Antes da primeira publicação com imagem, repita `test/integration/content-images.test.ts` contra ela, com uma credencial só de teste. A suíte cria o próprio bucket e não o apaga.
+
+### 21.12 Desempenho e revisão de erros (28/12/2026)
+
+As regras de revisão, a amostra mínima por matéria e a ausência de nota estimada são propostas e esperam aprovação no merge. Não há biblioteca nova nem comando ou evento novo.
+
+A migração `0008_question_progress` cria `read.question_progress` e dois índices, um em `write.practice_answers` e outro em `write.mock_exams`. Depois dela, suba os Workers novos e rode `npm run progress:rebuild` (§11.1). Para desfazer, pare a API e os Workers e volte o código para a versão anterior; nenhuma resposta se perde:
+
+```sql
+BEGIN;
+DROP TABLE "read"."question_progress";
+DROP INDEX "write"."practice_answers_user";
+DROP INDEX "write"."mock_exams_user";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798459608466;
+COMMIT;
+```
