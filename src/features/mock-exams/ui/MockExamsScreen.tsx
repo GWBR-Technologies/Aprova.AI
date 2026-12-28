@@ -64,6 +64,10 @@ function MockExams({ userId }: { userId: string }) {
   );
 
   // Sem conexão, só o que ainda está na fila: os resultados são do servidor.
+  // Sem conexão, some a prova com imagem: ela só começa com internet.
+  const visible = papers.data?.filter((paper) => online || !paper.requiresConnection);
+  const hidden = papers.data && visible && visible.length < papers.data.length;
+
   const results = online
     ? resultRows(history.data?.pages.flatMap((page) => page.items) ?? [], local.data ?? [])
     : resultRows([], (local.data ?? []).filter((item) => item.state !== 'received'));
@@ -88,14 +92,14 @@ function MockExams({ userId }: { userId: string }) {
 
       <AppText variant="subsection">Provas</AppText>
       {papers.isError ? (
-        <Banner tone="error" announce message="Não foi possível carregar as provas. Verifique a conexão e tente de novo.">
+        <Banner tone="error" announce message="Não foi possível ler as provas guardadas no aparelho.">
           <Button label="Tentar de novo" variant="outline" onPress={() => void papers.refetch()} />
         </Banner>
-      ) : papers.data ? (
-        papers.data.items.length === 0 ? (
+      ) : visible ? (
+        papers.data?.length === 0 ? (
           <AppText tone="muted">Ainda não há provas publicadas neste vestibular.</AppText>
         ) : (
-          papers.data.items.map((paper) => (
+          visible.map((paper) => (
             <Card key={paper.paperId} style={styles.card}>
               <AppText variant="subsection">{paperTitle(paper)}</AppText>
               <AppText variant="caption" tone="muted">
@@ -110,11 +114,11 @@ function MockExams({ userId }: { userId: string }) {
             </Card>
           ))
         )
-      ) : papers.isPaused ? (
-        <AppText tone="muted">Sem conexão. As provas aparecem quando a internet voltar.</AppText>
       ) : (
         <ActivityIndicator accessibilityLabel="Carregando as provas" />
       )}
+
+      {hidden ? <OfflineNotice message="Algumas provas precisam de internet e estão escondidas." /> : null}
 
       <AppText variant="subsection">Seus resultados</AppText>
       {!online ? <OfflineNotice message="Os resultados já corrigidos aparecem com internet." /> : null}

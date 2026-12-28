@@ -11,6 +11,7 @@ import { MockExamResultScreen } from './MockExamResultScreen';
 const mockApiGet = jest.fn<Promise<unknown>, [string]>();
 const mockRow = jest.fn<Promise<Partial<OutboxRow> | null>, [string, string]>();
 
+jest.mock('@/core/content/instance', () => ({}));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ replace: jest.fn(), back: jest.fn(), push: jest.fn(), canGoBack: () => true }),
 }));

@@ -1,4 +1,5 @@
 import type { CompleteMockExamPayload } from '@contracts/commands/complete-mock-exam.command';
+import type { PackQuestion } from '@contracts/content/content-pack';
 import type { ExamPaper, ForeignLanguage, Question } from '@contracts/queries/get-exam-paper-questions.query';
 
 import { Vestibulares } from '@/constants/theme';
@@ -17,6 +18,12 @@ export function formatDuration(seconds: number): string {
   const minutes = Math.floor((seconds % 3600) / 60);
   if (hours === 0) return `${minutes}min`;
   return minutes === 0 ? `${hours}h` : `${hours}h${String(minutes).padStart(2, '0')}`;
+}
+
+/** O acervo traz o gabarito para o treino. O simulado guarda a questão sem ele. */
+export function withoutAnswerKey(question: PackQuestion): Question {
+  const { questionId, paperId, number, foreignLanguage, area, subject, topicId, statement, options, sourceUrl, credit } = question;
+  return { questionId, paperId, number, foreignLanguage, area, subject, topicId, statement, options, sourceUrl, credit };
 }
 
 /** Línguas que a prova oferece; vazio quando não há questões de língua estrangeira. */
