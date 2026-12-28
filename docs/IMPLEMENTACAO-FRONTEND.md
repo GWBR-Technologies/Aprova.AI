@@ -461,7 +461,7 @@ CREATE INDEX IF NOT EXISTS outbox_due ON outbox (user_id, state, next_attempt_at
 
 - **Gravar antes de enviar.** O comando é gravado no SQLite e só depois enviado. Se o app for encerrado entre as duas etapas, nada se perde.
 - **Recuperação de queda.** Na inicialização, toda linha em `sending` volta para `queued-locally`. Isso é seguro porque o `commandId` é a chave de idempotência: um reenvio que já havia chegado ao servidor devolve o mesmo `202` sem repetir o efeito.
-- **Ordem.** O envio é sequencial por ordem de `created_at`, em duas filas: a da redação (`record-consent` e `submit-essay`) e a dos demais comandos. Um erro reenviável para só a fila dele (evita reordenar, e um envio de foto indisponível não segura o resto); uma rejeição permanente marca só aquele comando como `failed` e segue para o próximo.
+- **Ordem.** O envio é sequencial por ordem de `created_at`, em três filas: a da redação (`record-consent` e `submit-essay`), a do relato de problemas (`submit-feedback`, que passado o limite diário espera sem segurar o resto) e a dos demais comandos. Um erro reenviável para só a fila dele (evita reordenar, e um envio de foto indisponível não segura o resto); uma rejeição permanente marca só aquele comando como `failed` e segue para o próximo.
 - **Atraso crescente.** `delay = min(2^attempts × 2 s, 5 min)` mais um sorteio de até 20% (jitter), para que muitos aparelhos não reenviem ao mesmo tempo. Se a resposta for `429` com `Retry-After`, vale o maior dos dois.
 - **Gatilhos de envio.** Abertura do app, volta ao primeiro plano (`AppState`), volta da rede (`NetInfo`), logo após gravar um comando e um temporizador para o próximo `next_attempt_at`. Só uma rodada roda por vez.
 - **Privacidade.** Depois de `received`, o campo `body` é apagado. Linhas `failed` mantêm o `body` até o usuário reenviar ou descartar, para que ele não perca o envio. O envio da redação guarda no `body` o comando e o caminho das fotos, nunca os bytes.
@@ -855,7 +855,7 @@ Atualizado em 28/12/2026 (preço do Premium). Verificação: `npm run lint`, `np
 | F0 | Feito | `.gitignore` cobre `.env`; aliases; scripts `lint`, `typecheck` e `test`; dependências de P5, P7 e P8 (sem Sentry, que é P9) |
 | F1 | Feito | `theme.ts` (identidade em `docs/DESIGN.md`), componentes, cliente HTTP com classificação de erro e renovação única, Expo Router |
 | F2 | Código feito, sem verificação | Sessão, refresh rotativo, login Google e Apple. A API de autenticação (B2) está pronta; falta o cliente OAuth do Google para iOS, para configurar o plugin `@react-native-google-signin` com o `iosUrlScheme` e conferir o login em aparelho |
-| F3 | Feito | Outbox em SQLite com testes sobre SQL real (`node:sqlite`). Comandos: `SubmitEssay` (com o envio das páginas), `RecordConsent`, `AnswerQuestion`, `CompleteMockExam`, `UpdateStudyProfile`, `SaveStudySchedule`, `RecordRoutineProgress` e `RegisterPushToken` |
+| F3 | Feito | Outbox em SQLite com testes sobre SQL real (`node:sqlite`). Comandos: `SubmitEssay` (com o envio das páginas), `RecordConsent`, `AnswerQuestion`, `CompleteMockExam`, `UpdateStudyProfile`, `SaveStudySchedule`, `RecordRoutineProgress`, `RegisterPushToken` e `SubmitFeedback` |
 | F4 | Feito para redação, questões, simulados e rotina | `GetEssay`, `GetEssayList` (paginada), `GetEssayThemeList`, `GetEssayTheme`, `GetConsents`, `GetEntitlements`, `GetStudyProfile`, `GetStudySchedule`, `GetFocusSummary`, `GetContentChanges`, `GetContentAsset`, `GetMockExamHistory` e `GetMockExamResult`; assuntos, questões e provas são lidos do acervo local (§18.8); intervalo crescente e parada aos 5 minutos na redação e no simulado. O desempenho lê `GetPerformanceSummary` e a revisão, `GetQuestionProgress` |
 | F5 | Feito para o envio por foto; sem conferência em aparelho | Gate Premium, cota do servidor, escolha do tema, proposta, aceite do uso de IA, envio das páginas pelo outbox, estados do §6.5, rejeições, reenvio e o resultado da correção (nota, competências, ponto forte e a melhorar, comentários, transcrição e motivo da nota zero) |
 | F6 | Código feito, sem verificação | Recebimento, validação do corpo, invalidação e abertura da tela por `aprovaai://`; o pedido de permissão aparece depois de um envio, o token vai pelo outbox e sai no logout. Sem o `projectId` do EAS o app não pede permissão nem registra. Os lembretes dos blocos e os avisos dos cronômetros são locais (§18.7) e não dependem do `projectId` |
@@ -883,6 +883,7 @@ Como o app salva: a tela grava o comando no outbox, espera até 4 segundos pela 
 | `src/core/content/` | `assets.ts`: imagens de provas e temas, guardadas pelo `assetId`; `library.ts` (acervo em SQLite), `bundled.ts` (pacote que vem no app), `instance.ts` e `sync.ts` (diferenças) |
 | `src/core/reminders/` | Avisos criados no aparelho: permissão e canal, lembretes semanais dos blocos e aviso de fim de fase |
 | `src/features/essay/` | `commands/`, `queries/` (mapeador, estado de tela, chaves), `events/` e `ui/` |
+| `src/features/feedback/` | Relato de problemas: o comando `submit-feedback` e a tela |
 | `src/features/account/` | Login, perfil com plano e cota do servidor (sair com confirmação quando há envios pendentes), onboarding e planos |
 | `src/features/home/`, `questions/`, `mock-exams/`, `routine/`, `performance/`, `assistant/` | Telas de cada contexto; um contexto não importa outro |
 | `src/mocks/` | Dados de exemplo das telas sem backend, usados só em desenvolvimento. É uma camada nova, ainda fora da tabela do §10.3 da arquitetura: só `src/features/` importa, e ela só importa `src/constants/` |
@@ -997,3 +998,10 @@ Revisão de todas as telas publicadas pelas regras do §11.3. O layout foi confe
 
 Não conferido: TalkBack, VoiceOver, os tamanhos de acessibilidade do iOS acima de 200% e o “reduzir movimento” em aparelho. A verificação do §11.4 continua pendente.
 
+### 18.11 Relato de problemas
+
+O aluno relata um problema numa questão (treino, revisão e cada questão errada ou em branco do resultado do simulado) ou manda um comentário por Configurações. Durante o simulado não há botão. A tela pede o motivo (gabarito, texto, imagem, matéria ou assunto, outro) e um texto de até 500 caracteres, obrigatório em “outro”; o relato sem questão é sempre “outro”.
+
+Vão junto a questão com a versão do gabarito e a alternativa marcada, a tela de origem, a revisão do acervo no aparelho, a versão do app e o sistema. Nada identifica o aluno além da conta. O envio passa pelo outbox, então funciona sem conexão; “Recebemos” só aparece depois do `202`. O limite de 20 por dia é do servidor: acima dele o relato espera na fila própria.
+
+Não conferido contra o servidor real nem em aparelho.
