@@ -1,6 +1,6 @@
 # Especificação: sequência de dias, XP e conquistas
 
-**Estado:** proposta. Nada está aprovado nem implementado. **[padrão]** marca a recomendação.
+**Estado:** proposta, ainda sem aprovação. A sequência começa a ser implementada como recomendada, e XP e conquistas ficam de fora. **[padrão]** marca a recomendação.
 **Data:** 28/12/2026.
 **Documentos relacionados:** [desempenho e revisão](desempenho-e-revisao.md), [questões no app e offline](questoes-no-app-e-offline.md) e [assinatura](assinatura-premium.md).
 
