@@ -16,6 +16,8 @@ import { routeForNotice } from '@/core/events/push-notice';
 import { subscribePushNotices } from '@/core/events/push-listeners';
 import { registerDevice } from '@/core/events/push-registration';
 import { startOutboxTriggers } from '@/core/outbox/triggers';
+import { contentQueryKey } from '@/core/content/library';
+import { startContentSync } from '@/core/content/sync';
 import { cancelLocalNotifications } from '@/core/reminders/notifications';
 import { handleEssayNotice } from '@/features/essay/events/essay-events';
 import { ReminderSync } from '@/features/routine/events/ReminderSync';
@@ -58,6 +60,12 @@ export default function RootLayout() {
       stopPush();
     };
   }, [userId, router]);
+
+  // Correções e retiradas do acervo: ao entrar e a cada volta da conexão.
+  useEffect(() => {
+    if (!userId) return;
+    return startContentSync(() => void queryClient.invalidateQueries({ queryKey: contentQueryKey }));
+  }, [userId]);
 
   // Só na saída confirmada: enquanto a sessão carrega, os lembretes agendados continuam valendo.
   useEffect(() => {
