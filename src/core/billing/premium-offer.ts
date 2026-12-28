@@ -14,8 +14,8 @@ export type PremiumPrices = Record<PlanPeriod, PlanPrice>;
  * compra ligada, a tela passa a mostrar o que a loja informar.
  */
 export const REFERENCE_PRICES: PremiumPrices = {
-  monthly: { amount: 39.99, label: 'R$ 39,99' },
-  annual: { amount: 407.9, label: 'R$ 407,90' },
+  monthly: { amount: 39.99, label: 'R$\u00a039,99' },
+  annual: { amount: 407.9, label: 'R$\u00a0407,90' },
 };
 
 /** Quanto o plano anual sai por mês e quanto economiza em relação a doze mensalidades. */

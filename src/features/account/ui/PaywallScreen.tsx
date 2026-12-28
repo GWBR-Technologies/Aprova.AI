@@ -12,9 +12,10 @@ import { IconChip } from '@/components/IconChip';
 import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
 import { ChartLine, FileText, X, type LucideIcon } from '@/components/icons';
-import { Colors } from '@/constants/theme';
+import { Colors, ScreenPadding, Spacing } from '@/constants/theme';
 import { compareAnnual, REFERENCE_PRICES, type PlanPeriod } from '@/core/billing/premium-offer';
 import { formatReais } from '@/hooks/format-price';
+import { useLargeText } from '@/hooks/use-large-text';
 
 const periods: Record<PlanPeriod, { tag: string; suffix: string; renewal: string }> = {
   monthly: { tag: 'PLANO MENSAL', suffix: '/mês', renewal: 'Renova automaticamente todo mês, até você cancelar.' },
@@ -38,44 +39,50 @@ export function PaywallScreen() {
   const { perMonth, saving, savingPercent } = compareAnnual(prices);
   const current = periods[period];
 
+  // Com a fonte ampliada, o topo e o botão fixos não deixariam espaço para rolar o resto.
+  const large = useLargeText();
+
+  const hero = (
+    <View style={[styles.hero, large && styles.heroInline]}>
+      <View style={styles.close}>
+        <IconButton
+          icon={X}
+          variant="overlay"
+          color={Colors.onPrimary}
+          accessibilityLabel="Fechar"
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+        />
+      </View>
+      <Monogram size={56} />
+      <AppText variant="screenTitle" color={Colors.onPrimary} align="center" style={styles.heroTitle}>
+        Aprova.Ai Premium
+      </AppText>
+      <AppText color={Colors.onPrimaryMuted} align="center">
+        Correção de redação por inteligência artificial
+      </AppText>
+    </View>
+  );
+
+  const footer = (
+    <View style={[styles.footer, large && styles.footerInline]}>
+      {/* Sem pagamento integrado, o botão não finge uma assinatura. */}
+      <Button
+        variant="accent"
+        label="Assinar agora"
+        disabled
+        disabledReason="A assinatura ainda não está disponível."
+        onPress={() => undefined}
+      />
+      <AppText variant="tiny" tone="muted" align="center">
+        A cobrança é feita pela loja de aplicativos, que mostra o valor final antes da compra.
+      </AppText>
+    </View>
+  );
+
   return (
-    <Screen
-      gap={0}
-      header={
-        <View style={styles.hero}>
-          <View style={styles.close}>
-            <IconButton
-              icon={X}
-              variant="overlay"
-              color={Colors.onPrimary}
-              accessibilityLabel="Fechar"
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-            />
-          </View>
-          <Monogram size={56} />
-          <AppText variant="screenTitle" color={Colors.onPrimary} style={styles.heroTitle}>
-            Aprova.Ai Premium
-          </AppText>
-          <AppText color={Colors.onPrimaryMuted} align="center">
-            Correção de redação por inteligência artificial
-          </AppText>
-        </View>
-      }
-      footer={
-        <View style={styles.footer}>
-          {/* Sem pagamento integrado, o botão não finge uma assinatura. */}
-          <Button
-            variant="accent"
-            label="Assinar agora"
-            disabled
-            disabledReason="A assinatura ainda não está disponível."
-            onPress={() => undefined}
-          />
-          <AppText variant="tiny" tone="muted" align="center">
-            A cobrança é feita pela loja de aplicativos, que mostra o valor final antes da compra.
-          </AppText>
-        </View>
-      }>
+    <Screen gap={0} header={large ? undefined : hero} footer={large ? undefined : footer} contentStyle={large && styles.content}>
+      {large ? hero : null}
+
       <View style={styles.benefits}>
         {benefits.map((benefit) => (
           <View key={benefit.title} style={styles.benefit}>
@@ -125,6 +132,8 @@ export function PaywallScreen() {
           {current.renewal}
         </AppText>
       </Card>
+
+      {large ? footer : null}
     </Screen>
   );
 }
@@ -132,11 +141,14 @@ export function PaywallScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   hero: { backgroundColor: Colors.primary, paddingHorizontal: 24, paddingTop: 14, paddingBottom: 26, alignItems: 'center', gap: 8 },
+  heroInline: { marginHorizontal: -ScreenPadding, marginBottom: Spacing.four },
   close: { alignSelf: 'flex-end' },
   heroTitle: { fontSize: 22, lineHeight: 28, marginTop: 6 },
-  benefits: { gap: 14, marginBottom: 22 },
+  content: { paddingTop: 0 },
+  benefits: { gap: 14, marginBottom: 22, marginTop: Spacing.two },
   benefit: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   price: { marginTop: 14, borderColor: Colors.primary, borderWidth: 1.5, gap: 4 },
   priceValue: { marginVertical: 2 },
   footer: { gap: 8 },
+  footerInline: { marginTop: Spacing.four },
 });

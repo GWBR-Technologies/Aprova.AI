@@ -17,7 +17,7 @@ describe('premium-offer', () => {
 
   it('o texto de cada preço corresponde ao valor', () => {
     for (const { amount, label } of Object.values(REFERENCE_PRICES)) {
-      expect(label).toBe(`R$ ${amount.toFixed(2).replace('.', ',')}`);
+      expect(label).toBe(`R$\u00a0${amount.toFixed(2).replace('.', ',')}`);
     }
   });
 });

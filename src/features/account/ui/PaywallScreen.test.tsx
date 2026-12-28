@@ -8,9 +8,14 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), back: mockBack, replace: jest.fn(), canGoBack: () => true }),
 }));
 jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
+let mockLargeText = false;
+jest.mock('@/hooks/use-large-text', () => ({ useLargeText: () => mockLargeText }));
 
 describe('PaywallScreen', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockLargeText = false;
+  });
 
   it('mostra o preço mensal e mantém a assinatura desativada com o motivo', async () => {
     await render(<PaywallScreen />);
@@ -39,6 +44,14 @@ describe('PaywallScreen', () => {
     expect(screen.getByText(/^5 correções por mês em temas do Enem/)).toBeOnTheScreen();
     expect(screen.getByText('Evolução das notas')).toBeOnTheScreen();
     expect(screen.queryByText(/ilimitad|anúncio|\bXP\b|sequência|badge|trilha|revisão humana|corretor/i)).not.toBeOnTheScreen();
+  });
+
+  it('com a fonte ampliada, o topo e o botão continuam na tela, uma vez cada', async () => {
+    mockLargeText = true;
+    await render(<PaywallScreen />);
+
+    expect(screen.getAllByText('Aprova.Ai Premium')).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Assinar agora' })).toHaveLength(1);
   });
 
   it('fecha voltando para a tela anterior', async () => {

@@ -55,7 +55,7 @@ export function PlanCard({ userId, onSeePlans }: PlanCardProps) {
     <Card tone="accent" style={styles.card}>
       <AppText variant="bodyStrong">Plano gratuito</AppText>
       <AppText variant="caption" tone="muted">
-        A correção de redação por IA é um recurso Premium. A oferta do plano ainda não está disponível neste app.
+        A correção de redação por IA é um recurso Premium. A assinatura ainda não está disponível neste app.
       </AppText>
       {onSeePlans ? <Button size="sm" variant="accent" label="Ver planos" onPress={onSeePlans} /> : null}
     </Card>
