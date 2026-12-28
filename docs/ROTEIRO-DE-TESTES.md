@@ -145,7 +145,7 @@ As questões ficam guardadas no aparelho e são atualizadas quando o app é aber
 | 9.6 | Com erros para revisar hoje, toque no botão "Revisar N erros de hoje" na tela "Desempenho". | Abre a tela "Questões para revisar". | ☐ Ok ☐ Falhou | |
 | 9.7 | Na aba Estudo, observe o cartão "Revisão de erros". | O cartão aparece sempre. Mostra "Nada para revisar hoje" ou "N para revisar hoje". Ao tocar, abre a tela "Questões para revisar". | ☐ Ok ☐ Falhou | |
 | 9.8 | Na tela "Questões para revisar", observe as abas de área e as questões. | Cada questão mostra a situação: "PENDENTE" ou "ERROU DE NOVO". Há o botão "Revisar agora", que abre o treino de revisão. | ☐ Ok ☐ Falhou | |
-| 9.9 | Sem nada para revisar hoje, abra "Questões para revisar". | Aparece "Nada para revisar hoje", com "O que você errar volta aqui no dia de revisar.". Se houver questões para os próximos dias, aparece a linha "N questão(ões) volta(m) nos próximos dias.". | ☐ Ok ☐ Falhou | |
+| 9.9 | Sem nada para revisar hoje, abra "Questões para revisar". | Aparece "Nada para revisar hoje", com "O que você errar volta aqui no dia de revisar.". Se houver questões para os próximos dias, aparece a linha "1 questão volta nos próximos dias." ou "2 questões voltam nos próximos dias.", conforme o número. | ☐ Ok ☐ Falhou | |
 | 9.10 | (Sem internet) Desligue a internet e abra "Questões para revisar" e o "Desempenho". | Em "Questões para revisar", aparece "Algumas questões precisam de internet e estão escondidas.". Em "Desempenho", aparece "O desempenho precisa de internet. A revisão de erros funciona sem ela.", com o botão "Revisar erros". A revisão das questões guardadas continua funcionando. | ☐ Ok ☐ Falhou | |
 
 ## 10. Lembretes e avisos
