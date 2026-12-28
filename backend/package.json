@@ -26,6 +26,7 @@
     "accounts:reapply-deletions": "node src/bootstrap/account-deletions.ts reapply",
     "progress:rebuild": "node src/bootstrap/question-progress.ts",
     "premium:test": "node src/bootstrap/test-premium.ts",
+    "essays:compare": "node src/bootstrap/compare-essays.ts",
     "ai:fake": "node test/fake-ai/run.ts"
   },
   "dependencies": {
