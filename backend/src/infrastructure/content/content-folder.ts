@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import { readFile, realpath } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { z } from 'zod';
 
 import type { ContentDraft, LoadedContent } from '../../application/ports/content-admin.port.ts';
+import { contentImageType, MAX_CONTENT_IMAGE_BYTES } from '../../domain/content/image.ts';
 import { canonicalJson, sha256 } from '../persistence/canonical-json.ts';
 
 import type { ContentBlock } from '@contracts/queries/get-exam-paper-questions.query.ts';
@@ -28,25 +29,27 @@ const header = {
 
 const isUnique = (values: unknown[]) => new Set(values).size === values.length;
 
-/** Começo do arquivo de cada formato aceito. */
-const SIGNATURES = ['89504e470d0a1a0a', 'ffd8ff'].map((hex) => Buffer.from(hex, 'hex')); // PNG e JPEG
-
-async function imageId(folder: string, file: string): Promise<string> {
+async function readImage(folder: string, file: string): Promise<{ assetId: string; bytes: Uint8Array }> {
   const target = await realpath(path.join(folder, file)).catch(() => {
     throw new Error('imagem não encontrada');
   });
   if (!target.startsWith(folder + path.sep)) throw new Error('a imagem precisa estar dentro da pasta');
+  const { size } = await stat(target);
+  if (size > MAX_CONTENT_IMAGE_BYTES) throw new Error(`a imagem tem ${size} bytes, e o limite é ${MAX_CONTENT_IMAGE_BYTES}`);
   const bytes = await readFile(target);
-  if (!SIGNATURES.some((s) => bytes.subarray(0, s.length).equals(s))) throw new Error('a imagem precisa ser PNG ou JPEG');
-  return createHash('sha256').update(bytes).digest('hex');
+  if (!contentImageType(bytes)) throw new Error('a imagem precisa ser PNG ou JPEG');
+  return { assetId: createHash('sha256').update(bytes).digest('hex'), bytes };
 }
 
-function contentSchema(folder: string) {
+/** `images` recebe as imagens lidas, uma vez cada uma. */
+function contentSchema(folder: string, images: Map<string, Uint8Array>) {
   const image = z
     .strictObject({ kind: z.literal('image'), file: text(200), description: text(4_000) })
     .transform(async ({ file, description }, ctx) => {
       try {
-        return { kind: 'image' as const, assetId: await imageId(folder, file), description };
+        const { assetId, bytes } = await readImage(folder, file);
+        images.set(assetId, bytes);
+        return { kind: 'image' as const, assetId, description };
       } catch (err) {
         ctx.addIssue({ code: 'custom', message: err instanceof Error ? err.message : 'imagem ilegível', path: ['file'] });
         return z.NEVER;
@@ -131,7 +134,8 @@ const slugOf = (prefix: string, c: { exam: string; year: number; application: st
 export async function readContentFolder(dir: string): Promise<LoadedContent> {
   const folder = await realpath(dir);
   const json: unknown = JSON.parse(await readFile(path.join(folder, 'content.json'), 'utf8'));
-  const parsed = await contentSchema(folder).safeParseAsync(json);
+  const images = new Map<string, Uint8Array>();
+  const parsed = await contentSchema(folder, images).safeParseAsync(json);
   if (!parsed.success) throw new Error(z.prettifyError(parsed.error));
-  return { draft: parsed.data, hash: sha256(canonicalJson(parsed.data)).toString('hex') };
+  return { draft: parsed.data, hash: sha256(canonicalJson(parsed.data)).toString('hex'), images };
 }

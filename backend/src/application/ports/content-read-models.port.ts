@@ -12,11 +12,11 @@ export type TopicRow = { topicId: string; subject: string; name: string; asOf: D
 
 export type PracticeFilter = { exam: ExamId; area: StudyArea | null; topicId: string | null; after: string | null; limit: number };
 
-/** Só aplica quando a versão do agregado é maior que a já projetada. */
+/** Só aplica quando a versão do agregado é maior que a já projetada. `assetIds` são as imagens que o item passa a liberar. */
 export interface ContentReadModelWriter {
-  upsertEssayThemeView(theme: EssayThemeRecord): Promise<boolean>;
+  upsertEssayThemeView(theme: EssayThemeRecord, assetIds: string[]): Promise<boolean>;
   /** Troca a prova e todas as questões dela de uma vez. */
-  replaceExamPaperView(paper: ExamPaperRecord, questions: ProjectedQuestion[]): Promise<boolean>;
+  replaceExamPaperView(paper: ExamPaperRecord, questions: ProjectedQuestion[], assetIds: string[]): Promise<boolean>;
 }
 
 /** Leitura do acervo; devolve só o que está publicado. */
@@ -33,4 +33,6 @@ export interface ContentReadStore {
   practiceQuestions(filter: PracticeFilter): Promise<QuestionViewRow[]>;
   /** Temas de estudo com alguma questão disponível para treino, por matéria e nome. */
   topics(exam: ExamId, subject: string | null): Promise<TopicRow[]>;
+  /** Se a imagem pertence a alguma prova ou algum tema publicado. */
+  isAssetPublished(assetId: string): Promise<boolean>;
 }

@@ -196,6 +196,13 @@ describe('Worker de correção de redação', () => {
     expect(t.quota()).toBe(0);
   });
 
+  it('sem nenhum registro de autorização, como depois de apagar os dados do aluno, não chama a IA', async () => {
+    const t = await setup([validOutput]);
+    t.store.state.consents.length = 0;
+    await t.deliver(0);
+    expect([t.transcription.calls(), t.correction.calls()]).toEqual([0, 0]);
+  });
+
   it('versão nova do texto ou aceite dado de novo depois de revogar não interrompem a correção', async () => {
     const newText = await setup([validOutput]);
     newText.store.acceptAi('user-1', 'versao-anterior');

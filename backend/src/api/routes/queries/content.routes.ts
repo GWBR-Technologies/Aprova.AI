@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
+import type { makeGetContentAssetHandler } from '../../../application/queries/get-content-asset.handler.ts';
 import type { makeGetEssayThemeListHandler } from '../../../application/queries/get-essay-theme-list.handler.ts';
 import type { makeGetEssayThemeHandler } from '../../../application/queries/get-essay-theme.handler.ts';
 import type { makeGetExamPaperListHandler } from '../../../application/queries/get-exam-paper-list.handler.ts';
@@ -19,6 +20,7 @@ export type ContentQueryHandlers = {
   getExamPaperQuestions: ReturnType<typeof makeGetExamPaperQuestionsHandler>;
   getPracticeQuestions: ReturnType<typeof makeGetPracticeQuestionsHandler>;
   getTopicList: ReturnType<typeof makeGetTopicListHandler>;
+  getContentAsset: ReturnType<typeof makeGetContentAssetHandler>;
 };
 
 // O vestibular vai explícito: o do perfil é só o filtro inicial do app.
@@ -26,6 +28,7 @@ const examSchema = z.enum(['enem', 'fuvest', 'unicamp', 'outros']) satisfies z.Z
 const examQuery = z.object({ exam: examSchema });
 const themeParams = z.object({ themeId: z.uuid() });
 const paperParams = z.object({ paperId: z.uuid() });
+const assetParams = z.object({ assetId: z.string().regex(/^[0-9a-f]{64}$/) });
 const topicsQuery = examQuery.extend({ subject: z.string().trim().min(1).max(100).optional() });
 const practiceQuery = examQuery.extend({
   area: (z.enum(['linguagens', 'matematica', 'natureza', 'humanas']) satisfies z.ZodType<StudyArea>).optional(),
@@ -41,4 +44,13 @@ export function registerContentRoutes(app: FastifyInstance, handlers: ContentQue
   app.get('/exam-papers/:paperId/questions', (request) => handlers.getExamPaperQuestions(parseInput(paperParams, request.params).paperId));
   app.get('/questions', (request) => handlers.getPracticeQuestions(parseInput(practiceQuery, request.query)));
   app.get('/topics', (request) => handlers.getTopicList(parseInput(topicsQuery, request.query)));
+  app.get('/content-assets/:assetId', async (request, reply) => {
+    const { assetId } = parseInput(assetParams, request.params);
+    const etag = `"${assetId}"`;
+    const asset = await handlers.getContentAsset(assetId, { cached: request.headers['if-none-match'] === etag });
+    // A imagem de um assetId nunca muda; `private` porque a rota exige login.
+    reply.headers({ etag, 'cache-control': 'private, max-age=31536000, immutable' });
+    if (asset === 'unchanged') return reply.status(304).send();
+    return reply.type(asset.type).send(asset.bytes);
+  });
 }

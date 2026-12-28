@@ -8,13 +8,14 @@ import { makeWithdrawContentHandler } from '../application/content/withdraw-cont
 import { readContentFolder } from '../infrastructure/content/content-folder.ts';
 import { contentAdminUnitOfWork } from '../infrastructure/persistence/content-admin.repository.ts';
 import { withDatabase } from './operator-database.ts';
+import { contentImagesFromEnv, storageClientFromEnv } from './storage.ts';
 
 // Carga do acervo por operador. Não há rota pública para isto.
 const USAGE = `Uso:
   npm run content:check    -- <pasta>
   npm run content:import   -- <pasta> --by <nome> --database <banco>
   npm run content:review   -- <pasta> --by <nome> --database <banco>
-  npm run content:publish  -- <identificador> --database <banco>
+  npm run content:publish  -- <pasta> --database <banco>
   npm run content:withdraw -- <identificador> --database <banco>
 O identificador é o que content:check mostra. --database repete o nome do banco de DATABASE_URL.`;
 
@@ -57,8 +58,9 @@ async function main() {
         return;
       }
       case 'publish': {
-        const report = await makePublishContentHandler(deps)(target);
-        console.log(`Publicado: ${target} (${report.id})`);
+        const loaded = await readContentFolder(target);
+        const report = await makePublishContentHandler({ ...deps, images: contentImagesFromEnv(storageClientFromEnv()) })(loaded);
+        console.log(`Publicado: ${loaded.draft.slug} (${report.id})`);
         if (report.complete !== null) console.log(`Questões: ${report.published}. Oferecida como simulado: ${report.complete ? 'sim' : 'não, está incompleta'}.`);
         if (report.recalculating > 0) console.log(`O gabarito mudou: ${report.recalculating} simulados serão corrigidos de novo.`);
         for (const { item, reasons } of report.held) console.log(`Ficou de fora: ${item} (${reasons.join('; ')})`);
