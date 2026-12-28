@@ -19,6 +19,7 @@ import { makeUpdateStudyProfileHandler } from '../application/commands/update-st
 import { CONSENT_VERSIONS } from '../application/consent-versions.ts';
 import { EssayQuotaExceeded, PremiumRequired } from '../application/errors.ts';
 import { makeGetContentAssetHandler } from '../application/queries/get-content-asset.handler.ts';
+import { makeGetContentChangesHandler } from '../application/queries/get-content-changes.handler.ts';
 import { makeGetConsentsHandler } from '../application/queries/get-consents.handler.ts';
 import { makeGetEntitlementsHandler } from '../application/queries/get-entitlements.handler.ts';
 import { makeGetEssayThemeListHandler } from '../application/queries/get-essay-theme-list.handler.ts';
@@ -41,6 +42,7 @@ import { jwtAccessTokens } from '../infrastructure/auth/jwt.access-token.adapter
 import { oidcIdentityProvider } from '../infrastructure/auth/oidc.identity-provider.adapter.ts';
 import { createLogger } from '../infrastructure/observability/logger.ts';
 import { createMetrics, startMetricsServer } from '../infrastructure/observability/metrics.ts';
+import { contentChangesStore } from '../infrastructure/persistence/content-changes.repository.ts';
 import { contentReadStore } from '../infrastructure/persistence/content-read-models.repository.ts';
 import { consentRepository } from '../infrastructure/persistence/consent.repository.ts';
 import { createDatabase } from '../infrastructure/persistence/database.ts';
@@ -152,6 +154,7 @@ const app = await buildServer({
     getExamPaperList: makeGetExamPaperListHandler({ reads: contentReads, now }),
     getExamPaperQuestions: makeGetExamPaperQuestionsHandler({ reads: contentReads }),
     getPracticeQuestions: makeGetPracticeQuestionsHandler({ reads: contentReads, now }),
+    getContentChanges: makeGetContentChangesHandler({ reads: contentChangesStore(db) }),
     getContentAsset: makeGetContentAssetHandler({ reads: contentReads, images: cachedContentImagesFromEnv(storageClient, logger) }),
     getTopicList: makeGetTopicListHandler({ reads: contentReads, now }),
   },
