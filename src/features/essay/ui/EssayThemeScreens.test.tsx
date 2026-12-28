@@ -35,7 +35,7 @@ const proposal = {
   version: 1,
   asOf: '',
 };
-const premium = { plan: 'PREMIUM', essayQuota: { limit: 5, used: 1, resetsAt: '2026-11-01T03:00:00Z' }, asOf: '' };
+const premium = { plan: 'PREMIUM', essayQuota: { limit: 5, used: 1, resetsAt: '2026-11-01T03:00:00Z' }, subscription: null, asOf: '' };
 
 let themes: unknown[] = [theme];
 let entitlements: unknown = premium;
@@ -81,7 +81,7 @@ describe('EssayThemeListScreen', () => {
   });
 
   it('sem Premium não lista temas para envio', async () => {
-    entitlements = { plan: 'FREE', essayQuota: null, asOf: '' };
+    entitlements = { plan: 'FREE', essayQuota: null, subscription: null, asOf: '' };
     await open(<EssayThemeListScreen onSelect={jest.fn()} />);
 
     expect(screen.getByText(/recurso Premium/)).toBeOnTheScreen();
@@ -121,6 +121,8 @@ describe('EssayThemeScreen', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Abrir a prova oficial' }));
     expect(openURL).toHaveBeenCalledWith('https://provas.example/2022.pdf');
+    await fireEvent.press(screen.getByRole('button', { name: 'Licença CC BY-ND 3.0' }));
+    expect(openURL).toHaveBeenLastCalledWith(expect.stringContaining('creativecommons.org/licenses/by-nd/3.0'));
 
     await fireEvent.press(screen.getByRole('button', { name: 'Fotografar a redação' }));
     expect(onPhotograph).toHaveBeenCalledTimes(1);

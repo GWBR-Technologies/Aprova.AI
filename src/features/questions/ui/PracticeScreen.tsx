@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
-import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import type { OptionId } from '@contracts/queries/get-exam-paper-questions.query';
 
@@ -10,10 +10,12 @@ import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Chip } from '@/components/Chip';
 import { blocksText, ContentBlocks } from '@/components/ContentBlocks';
+import { ContentCredit } from '@/components/ContentCredit';
 import { EmptyState } from '@/components/EmptyState';
 import { ListenButton } from '@/components/ListenButton';
 import { OfflineNotice } from '@/components/OfflineNotice';
 import { QuestionOptions } from '@/components/QuestionOptions';
+import { ReportProblemButton } from '@/components/ReportProblemButton';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Book } from '@/components/icons';
@@ -78,6 +80,7 @@ function Practice({ userId, onClose, review, ...filter }: PracticeScreenProps & 
         question={question.data}
         header={header}
         notice={notice}
+        from={review ? 'review' : 'practice'}
         onNext={next}
       />
     );
@@ -133,18 +136,19 @@ function Question({
   question,
   header,
   notice,
+  from,
   onNext,
 }: {
   userId: string;
   question: LibraryQuestion;
   header: ReactElement;
   notice: ReactElement | null;
+  from: 'practice' | 'review';
   onNext: () => void;
 }) {
   const [selected, setSelected] = useState<OptionId | null>(null);
   const [answered, setAnswered] = useState(false);
   const [notSaved, setNotSaved] = useState(false);
-  const online = useIsOnline();
   const client = useQueryClient();
   const blocks = [...question.statement, ...question.options.flatMap((option) => option.content), ...(question.explanation ?? [])];
   const images = useContentAssets(
@@ -220,12 +224,11 @@ function Question({
         </Card>
       ) : null}
 
-      <AppText variant="caption" tone="muted">
-        {question.credit}
-      </AppText>
-      {online ? (
-        <Button label="Abrir a prova oficial" variant="outline" onPress={() => void Linking.openURL(question.sourceUrl)} />
-      ) : null}
+      <ContentCredit exam={question.exam} credit={question.credit} sourceUrl={question.sourceUrl} />
+      <ReportProblemButton
+        from={from}
+        question={{ questionId: question.questionId, answerKeyVersion: question.answerKeyVersion, selectedOption: selected }}
+      />
     </Screen>
   );
 }

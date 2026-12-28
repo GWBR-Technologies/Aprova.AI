@@ -9,6 +9,7 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ navigate: mockNavigate, push: mockPush, back: jest.fn(), replace: jest.fn(), canGoBack: () => true }),
 }));
 jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
+jest.mock('./Streak', () => ({ Streak: () => null }));
 
 describe('HomeScreen', () => {
   beforeEach(() => jest.clearAllMocks());
@@ -37,5 +38,6 @@ describe('HomeScreen', () => {
 
     expect(screen.getByText('Ana Souza')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Abrir desempenho' })).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /conquistas/i })).not.toBeOnTheScreen();
   });
 });

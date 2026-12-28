@@ -29,7 +29,8 @@ jobs:
       - run: npm ci
       # O repositório é público: falha se o pacote de questões ou outro conteúdo de prova estiver rastreado.
       - run: node infra/pacote/conferir.mjs
-      - run: node --test infra/pacote/pacote.test.mjs
+      # Pacote de questões, página de exclusão de conta e plugins do app.
+      - run: node --test "infra/**/*.test.mjs"
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test

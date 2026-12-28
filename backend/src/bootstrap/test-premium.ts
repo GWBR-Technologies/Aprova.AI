@@ -7,7 +7,7 @@ import { requireEnv } from './env.ts';
 import { isDevelopmentOrTest, isLocalDatabase } from './local-only.ts';
 
 // Libera ou remove o Premium de um usuário em desenvolvimento e teste. Não é a fonte do Premium, que
-// continua em aberto (§1.6 do guia): nenhuma rota usa este comando.
+// é a assinatura na loja (§14 do guia): nenhuma rota usa este comando.
 //   npm run premium:test -- grant <userId> <validade em ISO 8601>
 //   npm run premium:test -- revoke <userId>
 const USAGE = 'Uso: test-premium.ts grant <userId> <validade ISO 8601> | revoke <userId>';

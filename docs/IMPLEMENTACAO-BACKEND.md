@@ -134,7 +134,7 @@ Esta é uma regra de produto que atravessa as três equipes.
 
 **Testes exigidos para esta regra** (back-end, com apoio do front-end nas telas): usuário sem Premium; Premium com 0, 4 e 5 usos; duas submissões simultâneas com 4 usos (apenas uma passa); reenvio do mesmo `commandId`; falha permanente devolvendo a cota; virada de mês em `America/Sao_Paulo` (por exemplo 31/10 às 23h59 e 01/11 às 00h00 no horário de Brasília); e perda do Premium durante o processamento.
 
-**Em aberto (§1.8 e §14 do documento de arquitetura).** Como o usuário se torna Premium (assinatura, cobrança, preço, período de teste) ainda não foi decidido. A arquitetura isola isso atrás da `EntitlementPort`: o backend só pergunta “qual é o plano deste usuário agora?”. Enquanto a fonte real não existir, nenhuma equipe deve criar um mecanismo de concessão de Premium por conta própria. A única exceção é o comando de operador para desenvolvimento e teste do §14, que não roda em produção e ainda espera a aprovação do produto.
+**Em aberto (§1.8 e §14 do documento de arquitetura).** O Premium é vendido só pelas lojas, por mês ou por ano, sem teste grátis (decidido em 28/12/2026). A arquitetura isola isso atrás da `EntitlementPort`: o backend só pergunta “qual é o plano deste usuário agora?”. Enquanto a fonte real não existir, nenhuma equipe deve criar um mecanismo de concessão de Premium por conta própria. A única exceção é o comando de operador para desenvolvimento e teste do §14, que não roda em produção e ainda espera a aprovação do produto.
 
 ### 1.7 Contratos entre o app e o backend
 
@@ -179,6 +179,7 @@ export type SubmitEssayPayload = {
 | `GetConsents` | `GET /v1/me/consents` | Por finalidade: `requiredVersion`, `granted` (aceite vigente dessa versão) e o último registro, `asOf` |
 | `GetPerformanceSummary` | `GET /v1/me/performance` | Questões respondidas e acertos por área e matéria, simulados, redações, foco e `reviewDueCount`, `asOf`; tudo zerado enquanto não há dados. Sem nota estimada |
 | `GetQuestionProgress` | `GET /v1/me/question-progress?after=&limit=` | Por questão já respondida: a última resposta e o estado da revisão, só com identificadores; `nextAfter` e `asOf` |
+| `GetStudyStreak` | `GET /v1/me/study-streak` | Dias seguidos de estudo (`current`), recorde (`longest`), o que foi feito hoje e os últimos 7 dias, `asOf`; tudo zerado enquanto não há estudo |
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados, `asOf` |
 | `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | `status` e `MockExamResult` (acertos, total, por área, anuladas, erros com a resposta certa, tempo gasto e `recalculated`), `asOf` |
 | `GetEssayThemeList` | `GET /v1/essay-themes?exam=` | Temas publicados do vestibular, do mais recente para o mais antigo, `asOf` |
@@ -188,6 +189,7 @@ export type SubmitEssayPayload = {
 | `GetContentAsset` | `GET /v1/content-assets/{assetId}` | O arquivo da imagem, PNG ou JPEG, de um item publicado; `304` com `If-None-Match`; `404` depois da retirada (§9.9) |
 | `GetPracticeQuestions` | `GET /v1/questions?exam=&area=&topicId=&after=&limit=` | Questões com gabarito, sem as anuladas; `nextAfter` e `asOf` |
 | `GetTopicList` | `GET /v1/topics?exam=&subject=` | Temas de estudo com alguma questão disponível, `asOf` |
+| `GetTeamFeedback` | `GET /v1/team/feedback?since=&until=&reason=&questionId=&after=&limit=` | Só para a equipe, com chave própria (§12.5): relatos do mais recente para o mais antigo, sem dizer quem é o aluno; `nextAfter` e `asOf` |
 | `GetContentChanges` | `GET /v1/content/changes?since=&schema=&after=&limit=` | Provas, questões e temas que mudaram desde a revisão `since`, com gabarito, e os identificadores retirados; `reset`, `revision`, `nextAfter` e `asOf` (§9.11) |
 
 O `result` da redação é o `EssayResult` de `contracts/queries/essay-result.ts` (§10.4). O estado `received` do app é do **outbox local** (a API respondeu `202`); no servidor, uma redação aceita já está `processing`, e logo depois do `202` a consulta pode devolver `404` porque a projeção é assíncrona. O app trata esse `404` transitório como “em processamento”.
@@ -373,7 +375,7 @@ backend/
     └── bootstrap/          # api.ts, worker.ts, relay.ts, migrate.ts, env.ts, shutdown.ts
 ```
 
-`workers/mock-exam-processing/` corrige os simulados (§9.8).
+`workers/mock-exam-processing/` corrige os simulados (§9.8). `application/billing/`, `infrastructure/billing/` e `workers/billing/` cuidam da assinatura (§14).
 
 ### 4.1 Regras de dependência (resumo do §10.3 da arquitetura)
 
@@ -463,6 +465,7 @@ Perfil, cronograma e foco têm colunas tipadas, em `schema-study.ts` (migração
 - `write.study_schedules` e `write.study_schedule_blocks`: o cronograma e os blocos dele. O `block_id` vem do app e só é único dentro do cronograma do aluno.
 - `write.focus_sessions`: uma linha por sessão, com `id` igual ao `commandId`. Substitui `write.routine_progress`, que continua no banco sem receber linhas; removê-la fica para uma migração de contração.
 - `read.study_profile_view`, `read.study_schedule_view` e `read.focus_daily` (chave: aluno, dia e método).
+- `read.study_daily` (migração `0012_study_daily`): uma linha por aluno e dia com alguma atividade, com as quantidades de questões, foco, simulados e redações (§11.1).
 
 ### 5.1 Esquema `write`
 
@@ -496,6 +499,19 @@ CREATE TABLE write.entitlements (
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE write.subscriptions (
+  user_id        uuid PRIMARY KEY REFERENCES write.users (id),
+  store          text NOT NULL CHECK (store IN ('APP_STORE', 'PLAY_STORE')),
+  purchase_id    text NOT NULL,        -- compra original na loja, a mesma em todas as renovações
+  period         text NOT NULL CHECK (period IN ('MONTHLY', 'ANNUAL')),
+  status         text NOT NULL CHECK (status IN ('active', 'grace', 'on_hold', 'pending', 'paused', 'expired', 'refunded')),
+  period_ends_at timestamptz NOT NULL,
+  grace_ends_at  timestamptz,
+  will_renew     boolean NOT NULL,
+  read_at        timestamptz NOT NULL, -- hora da leitura no provedor, que ordena as leituras
+  UNIQUE (store, purchase_id)          -- uma compra é de uma conta só
+);
+
 CREATE TABLE write.command_log (
   user_id      uuid NOT NULL,
   command_id   uuid NOT NULL,
@@ -522,6 +538,7 @@ CREATE TABLE write.essays (
   prompt_version text,
   model          text,
   failure_code   text,
+  submitted_at   timestamptz,         -- envio no aparelho; nulo antes da migração 0012
   created_at     timestamptz NOT NULL DEFAULT now(),
   updated_at     timestamptz NOT NULL DEFAULT now()
 );
@@ -615,9 +632,28 @@ CREATE TABLE write.consents (          -- migração 0005; só recebe inserçõe
   recorded_at timestamptz NOT NULL
 );
 CREATE INDEX consents_user_purpose ON write.consents (user_id, purpose, id DESC);
+
+CREATE TABLE write.feedback (
+  id                 uuid PRIMARY KEY,           -- commandId do envio
+  user_id            uuid NOT NULL REFERENCES write.users (id),
+  reason             text NOT NULL CHECK (reason IN ('answer_key', 'text', 'image', 'subject', 'other')),
+  message            text,
+  question_id        uuid,                       -- nulo: relato geral
+  answer_key_version integer,
+  selected_option    text,
+  screen             text NOT NULL,
+  content_revision   bigint NOT NULL,            -- revisão do acervo no aparelho
+  app_version        text NOT NULL,
+  platform           text NOT NULL,
+  os_version         text NOT NULL,
+  created_at         timestamptz NOT NULL,       -- hora do aparelho
+  received_at        timestamptz NOT NULL
+);
+CREATE INDEX feedback_received ON write.feedback (received_at, id);
+CREATE INDEX feedback_user ON write.feedback (user_id, received_at);
 ```
 
-Sobre `write.entitlements`: é a tabela que a `EntitlementPort` lê. **Quem a preenche** (webhook de assinatura, painel interno) é decisão em aberto (§1.6); até lá ela só recebe dados de teste em ambiente de desenvolvimento, e nenhuma rota pública concede Premium.
+Sobre `write.entitlements`: é a tabela que a `EntitlementPort` lê, derivada de `write.subscriptions` pela regra do §14. Nenhuma rota concede Premium com base no que o app diz.
 
 ### 5.2 Esquema `read`
 
@@ -814,6 +850,7 @@ O outbox guarda o evento uma vez; o relay decide a quais filas ele vai. A tabela
 | `MockExamRegradeRequested` | `mock-exam-processing` |
 | `MockExamProcessed` | `projections`, `notifications` |
 | `StudyProfileUpdated`, `StudyScheduleSaved` | `projections` |
+| `SubscriptionSyncRequested` | `billing` |
 | `AccountDeletionRequested` | `account-deletion` |
 | `AccountDeleted` | `projections` |
 | Mensagem técnica `MessageDeadLettered` | `dead-letter` |
@@ -880,6 +917,10 @@ A regra é a mesma para `MockExamCompleted` e `write.mock_exams`. O limite de 15
 
 O reconciliador também republica `AccountDeletionRequested` enquanto `write.account_deletions` mostrar uma exclusão sem data de conclusão ou com revogação pendente.
 
+Vale o mesmo para `SubscriptionSyncRequested` sem registro do consumidor `billing` em `processed_events`: o Worker só o grava depois de ler a assinatura, então uma compra não se perde com o provedor fora do ar por mais tempo que as tentativas da fila. No mesmo ciclo, o relay pede a releitura das assinaturas cujo aviso pode ter se perdido (§14).
+
+A falha em um desses cuidados, ou na limpeza abaixo, vai para o log e espera o ciclo seguinte. Ela não impede a publicação do outbox nem os outros cuidados.
+
 **Limpeza periódica.** A cada hora o relay apaga: outbox publicado há 7 dias, sessões vencidas ou revogadas há 30, `command_log` e `processed_events` com mais de 90. Os prazos esperam confirmação. Ela roda no relay porque o papel dos Workers não apaga em `write`. O prazo de `command_log` precisa cobrir o reenvio mais demorado do app: depois dele, um comando repetido seria aceito como novo.
 
 ## 9. Filas BullMQ e Workers
@@ -903,7 +944,7 @@ export const createWorkerConnection = (url: string) =>
 
 ### 9.2 Filas e opções padrão
 
-Filas da arquitetura (§6): `essay-correction`, `mock-exam-processing`, `projections`, `notifications`, `account-deletion` e `dead-letter`. Nomes em kebab-case.
+Filas da arquitetura (§6): `essay-correction`, `mock-exam-processing`, `projections`, `notifications`, `billing`, `account-deletion` e `dead-letter`. Nomes em kebab-case.
 
 ```ts
 const defaultJobOptions = {
@@ -1034,14 +1075,15 @@ Consome `AccountDeletionRequested`:
 
 1. Revoga o acesso no provedor de login, por `AccessRevocationPort`. O código da Apple vale uma vez só: ele é trocado por um token, que é guardado antes de ser usado, e a nova tentativa usa o token. Uma falha aqui não segura os passos seguintes.
 2. Apaga todas as fotos do aluno.
-3. Numa transação, apaga as projeções e executa `write.erase_account`, conclui o registro mínimo e publica `AccountDeleted`.
+3. Apaga o cliente no provedor de assinaturas, se houver um configurado (§14). A assinatura na loja continua: só o aluno a cancela.
+4. Numa transação, apaga as projeções e executa `write.erase_account`, conclui o registro mínimo e publica `AccountDeleted`.
 
 Todo passo pode ser repetido. Só a primeira falha final vai para a `dead-letter`, e o reconciliador continua tentando.
 
 - **Redação na fila.** A partir do pedido, nenhuma redação da conta é enviada à IA: o Worker de correção trata a conta em exclusão como autorização retirada (§7.6). Uma chamada já em andamento termina sem gravar nada do aluno, e o custo dela é gravado sem vínculo.
 - **Projeção atrasada.** `AccountDeleted` faz o projetor apagar de novo as projeções, porque uma tarefa atrasada pode ter regravado uma linha.
-- **Apple.** Enquanto não há a chave da Apple, `unconfiguredAccessRevocation` descarta o código, e o aluno revoga o acesso à mão (TN3194).
-- **Ao ligar a chave da Apple, mude o ponto da troca do código.** Ele vale uma vez e por poucos minutos, e com a fila atrasada venceria antes de o Worker usá-lo. Troque-o na API, durante o pedido, ou guarde o token desde o cadastro, como a TN3194 recomenda.
+- **Apple.** O app manda o código de um login refeito na confirmação. A API o troca por um token ainda no pedido, porque o código vence em poucos minutos e a fila pode atrasar. O Worker revoga o token em `/auth/revoke`. Se a Apple não responder, o código fica guardado e o Worker tenta a troca. Código ou token recusado (`invalid_grant`, `invalid_request`) não é repetido: a conta é excluída, o log registra, e resta ao aluno tirar o acesso nos ajustes da conta Apple (TN3194).
+- **Sem a chave da Apple** (§18), `unconfiguredAccessRevocation` descarta o código, e só há o caminho manual.
 - **Fotos.** Sem armazenamento, `unconfiguredEssayImages` não falha em `removeAllOf`, porque nenhuma foto foi enviada. Por isso, depois que o app começar a receber fotos, nunca retire `PHOTO_BUCKET_NAME` do Worker: a exclusão de conta terminaria sem apagá-las. Com o armazenamento configurado, o Worker falha e tenta de novo se sobrar alguma foto. Uma foto enviada com uma autorização emitida até 10 minutos antes do pedido pode chegar depois do apagamento: só a regra de ciclo de vida do armazenamento a remove.
 - **Tabela nova com dados do aluno:** inclua-a em `write.erase_account` por uma migração que substitua a função. Se ela estiver em `read`, inclua-a em `eraseReadModels`. O teste de integração falha se uma tabela com `user_id` ficar de fora.
 
@@ -1229,6 +1271,15 @@ Questões respondidas (`question_progress`), com `QuestionAnswered` e `MockExamP
 - **Revisão** (`domain/study/question-progress.ts`): a questão errada vence em 1 dia; acertada na data ou depois, volta em 3 e em 7 dias e sai com o terceiro acerto. Acertar antes da data não muda nada, e errar recomeça. Os intervalos ficam em `REVIEW_INTERVAL_DAYS`; ao mudá-los, rode a reconstrução.
 - **Reconstrução:** `npm run progress:rebuild -- --database <banco>` refaz as linhas de todos os alunos, com o sistema no ar. Rode uma vez depois de publicar a `0008`, para incluir o que já tinha sido respondido.
 
+Dias de estudo (`study_daily`), com `QuestionAnswered`, `MockExamProcessed`, `RoutineProgressRecorded` e `EssaySubmitted`:
+
+- O evento só aponta o fato. O projetor descobre o dia dele e refaz esse dia inteiro a partir do write store, com um bloqueio por aluno. Como em `question_progress`, evento repetido ou fora de ordem não muda o resultado, sem `processed_events`.
+- O dia é o de `America/Sao_Paulo`, pelo horário do aparelho e nunca depois do recebimento: a hora da resposta, o fim do simulado, o fim da sessão de foco e o envio da redação (`submitted_at`). O que chega atrasado conta no dia em que foi feito.
+- O fim da sessão de foco é o início mais o foco e as pausas, porque o comando não traz a hora do fim. Uma sessão que passa da meia-noite conta aqui no segundo dia e, em `focus_daily`, no primeiro.
+- As questões do dia são as diferentes, somando treino e simulado corrigido. Questão em branco não conta, e o simulado em branco conta como simulado.
+- A linha guarda quantidades, e não se o dia conta. A meta fica em `STUDY_DAY_GOAL` (`domain/study/study-streak.ts`) e é aplicada na leitura: mudá-la não exige reconstrução, mas muda também a sequência passada.
+- **Reconstrução:** o mesmo `npm run progress:rebuild`. Rode depois de publicar a `0012`, para incluir o estudo anterior a ela.
+
 O `as_of` de cada linha é o instante da aplicação; é ele que a API devolve.
 
 ### 11.2 Consultas
@@ -1240,6 +1291,7 @@ Handlers de consulta (`application/queries`) leem **apenas** `read.*`, não impo
 - `GetMockExamHistory` e `GetMockExamResult`: leitura direta das projeções.
 - `GetPerformanceSummary`: montado na leitura, a partir de `question_progress`, `mock_exam_view`, `essay_view` e `focus_daily`. Matéria forte e fraca só aparecem com pelo menos duas matérias de 10 questões respondidas e aproveitamento diferente; no empate, vale a mais respondida. Redação de texto insuficiente fica de fora. Os limites são constantes do handler.
 - `GetQuestionProgress`: todas as questões que o aluno já respondeu, em páginas de até 500 por `question_id`. O app monta a fila de revisão com esta lista e o texto que já tem.
+- `GetStudyStreak`: lê todos os dias do aluno em `read.study_daily` e calcula a sequência no pedido, porque ela depende de que dia é hoje. Hoje sem estudo ainda não quebra a sequência que terminou ontem. Não há congelamento nem recuperação de dia perdido.
 - Acervo (§1.7): leitura de `read.essay_theme_view`, `read.exam_paper_view` e `read.question_view`. A consulta das questões de um simulado não devolve o gabarito.
 
 ### 11.3 Consistência e atraso
@@ -1258,6 +1310,10 @@ Se o projetor atrasa, a consulta devolve um `asOf` antigo e a interface sinaliza
 | `POST /v1/essay-uploads` | Autorização de envio | `200`; síncrono, não é comando (§7.5) |
 | `POST /v1/commands/submit-essay` | Comando | `202`; as recusas estão no §7.1 |
 | `POST /v1/commands/record-consent` | Comando | `202`; aceite ou revogação (§7.6) |
+| `POST /v1/commands/submit-feedback` | Comando | `202`; relato de problema, sem evento (§12.5) |
+| `GET /v1/team/feedback` | Consulta da equipe | Lê do write store; `404` sem `TEAM_API_KEYS` (§12.5) |
+| `POST /v1/commands/refresh-entitlements` | Comando | `202`; pede a leitura da assinatura, até 10 por hora por conta (§14) |
+| `POST /v1/webhooks/billing` | Aviso do provedor | `200`; `404` sem `REVENUECAT_WEBHOOK_AUTHORIZATION` (§14) |
 | `POST /v1/commands/complete-mock-exam` | Comando | `202` |
 | `POST /v1/commands/update-study-profile` | Comando | `202`; atualização parcial, com pelo menos um campo |
 | `POST /v1/commands/save-study-schedule` | Comando | `202`; substitui o cronograma inteiro |
@@ -1275,6 +1331,7 @@ Se o projetor atrasa, a consulta devolve um `asOf` antigo e a interface sinaliza
 | `GET /v1/me/study-profile` | Consulta | `200` com campos nulos quando não há perfil |
 | `GET /v1/me/study-schedule` | Consulta | `200` com listas vazias quando não há cronograma |
 | `GET /v1/me/focus-summary` | Consulta | Totais de hoje, por método e no geral |
+| `GET /v1/me/study-streak` | Consulta | `200` com tudo zerado quando não há estudo |
 | `GET /healthz` | Operação | Liveness: o processo responde |
 | `GET /readyz` | Operação | Readiness: Postgres e Redis respondem |
 | `GET /metrics` | Operação | Porta interna; **nunca** exposta pelo proxy |
@@ -1299,6 +1356,8 @@ const submitEssayPayloadSchema = (maxPages: number) =>
 
 O limite `maxPages` vem da configuração (`ESSAY_MAX_PAGES`). O `commandId` precisa ser UUID v4 e o `issuedAt` uma data ISO 8601; um relógio do aparelho absurdo (por exemplo anos no futuro) é rejeitado com `VALIDATION_FAILED`, e a decisão de tolerância é do produto.
 
+Duas entradas bem formadas não cabem no banco e também recebem `400`, em vez de erro interno: texto com o caractere nulo, conferido em `parseInput` para todas as rotas, e data fora dos anos 1 a 9999 em UTC. Datas e cursores de página usam `instantSchema` e `cursorSchema` (`src/api/schemas.ts`).
+
 ### 12.3 Erros
 
 Um único tratador de erros traduz erros de domínio para o `ApiError` do §1.7 (mesmo corpo, `correlationId` presente). Erro inesperado devolve `INTERNAL_ERROR` com mensagem genérica e vai para os logs e para o Sentry com o `correlationId`, nunca com o corpo da requisição.
@@ -1310,8 +1369,11 @@ Um único tratador de erros traduz erros de domínio para o `ApiError` do §1.7 
 | `ConsentRequired` | `403` `CONSENT_REQUIRED` |
 | `EssayPagesMissing` | `409` `ESSAY_PAGES_MISSING` com `missingPages` |
 | `EssaySubmissionLimitReached` | `429` `RATE_LIMITED` com `dailyLimit` ou com `failedLimit` e `resetsAt` |
+| `FeedbackLimitReached` | `429` `RATE_LIMITED` com `dailyLimit` |
+| `RefreshLimitReached` | `429` `RATE_LIMITED`, em `refresh-entitlements` |
 | `EssayImagesUnavailable` | `503` `SERVICE_UNAVAILABLE` |
 | `CommandIdConflict` | `409` `COMMAND_ID_CONFLICT` |
+| `AccountNotFound` | `404` `ACCOUNT_NOT_FOUND`, no login com `createIfMissing: false` de uma identidade sem conta |
 | `AccountDeleting` | `409` `ACCOUNT_DELETING`, no login ou na renovação de uma conta em exclusão |
 | Falha de validação | `400` `VALIDATION_FAILED` |
 | Token ausente ou inválido | `401` `UNAUTHENTICATED` |
@@ -1319,11 +1381,40 @@ Um único tratador de erros traduz erros de domínio para o `ApiError` do §1.7 
 
 ### 12.4 Segurança HTTP
 
-- `@fastify/helmet` com os cabeçalhos padrão; `@fastify/cors` **desabilitado** (o app nativo não precisa de CORS); habilitar só se a web for adotada, com lista explícita de origens.
+- `@fastify/helmet` com os cabeçalhos padrão. CORS **desligado**: o app nativo não precisa dele.
+- **Exceção para a página web de exclusão de conta** (`src/api/web-access.ts`): com `ACCOUNT_DELETION_WEB_ORIGIN`, o navegador alcança `POST /v1/auth/login` e `POST /v1/commands/request-account-deletion`, só a partir dessa origem. As outras rotas continuam fechadas, e não há cookies. Sem a variável, nada muda.
 - `@fastify/rate-limit` global e mais restrito em `/v1/auth/*`. Chave de limite: `userId` quando autenticado, IP caso contrário.
 - `trustProxy` ligado, porque a API fica atrás do Caddy; o IP real vem de `X-Forwarded-For` somente do proxy.
 - `bodyLimit` de 64 KiB (as fotos não passam pela API) e tempo limite de requisição.
 - O servidor escuta em `0.0.0.0` apenas dentro da rede do Compose; a única porta pública é a do proxy (guia de DevOps).
+
+### 12.5 Relatos de problemas e consulta da equipe
+
+`SubmitFeedback` guarda o relato em `write.feedback` e não publica evento. O `id` do relato é o `commandId`. Regras, todas em constantes:
+
+- Motivo `other` exige texto; um relato sem questão só pode ser `other`. O texto vai até 500 caracteres, sem os espaços das pontas, e vazio vira nulo.
+- Até 20 relatos por aluno em 24 horas; o seguinte recebe `429`. Dois envios no mesmo instante podem passar um pouco do limite.
+- A questão **não** é conferida no acervo: um relato que esperou a conexão continua valendo se ela tiver saído. Por isso a tabela não tem chave estrangeira para ela.
+- O relay apaga os relatos recebidos há mais de 12 meses, e a exclusão de conta apaga os do aluno.
+
+**Consulta da equipe.** `GET /v1/team/feedback` fica fora do grupo de rotas do aluno: o token do app não vale nela, e a chave da equipe não vale nas outras. A credencial vai em `Authorization: Bearer`. O servidor só conhece o SHA-256 de cada chave, em `TEAM_API_KEYS`, no formato `nome:hash,nome:hash`; um valor malformado impede a API de subir.
+
+- Sem a variável, a rota não existe (`404`). Chave ausente ou errada: `401`. Limite de 30 requisições por minuto.
+- Cada consulta registra no log o nome da chave e os filtros, nunca a chave.
+- `location` diz onde achar a questão. Ela vem do acervo de escrita, que ainda conhece a questão depois da retirada.
+
+Para criar uma chave e o hash dela, na máquina de quem vai usá-la:
+
+```bash
+key=$(openssl rand -base64 32); echo "chave: $key"
+printf %s "$key" | sha256sum | cut -d' ' -f1
+```
+
+**Trocar uma chave:** acrescente o hash novo à variável, com o mesmo nome se quiser, reinicie a API, passe a usar a chave nova e retire o hash antigo, reiniciando de novo. Se uma chave vazar, retire o hash na hora.
+
+No servidor, o mesmo resultado sai de `npm run --silent feedback:list -- --database <banco>`, com os filtros `--since`, `--until`, `--reason`, `--questionId`, `--after` e `--limit`.
+
+O texto livre pode conter qualquer coisa. Ele nunca vai para os logs, mas aparece na saída da rota e do comando: não a guarde em lugar público.
 
 ## 13. Autenticação e identidade
 
@@ -1331,10 +1422,10 @@ Proposta P1: login com Google e com Apple (OIDC) sem senha. Ela não exige envio
 
 ### 13.1 `POST /v1/auth/login`
 
-Recebe `{ provider, idToken }`. A API:
+Recebe `{ provider, idToken, createIfMissing? }`. A API:
 
-1. Valida o `idToken` com `jose` contra as chaves públicas do provedor (`createRemoteJWKSet`), conferindo assinatura, `iss`, `aud` (os identificadores de cliente do app: `GOOGLE_CLIENT_IDS` e `APPLE_CLIENT_ID`), `exp` e, quando usado, o `nonce`. Os endereços de chaves e os valores de `iss` dos provedores devem ser reconfirmados nas documentações do Google e da Apple na implementação.
-2. Encontra ou cria `write.users` por `(provider, provider_sub)`.
+1. Valida o `idToken` com `jose` contra as chaves públicas do provedor (`createRemoteJWKSet`), conferindo assinatura, `iss`, `aud` (os identificadores de cliente do app, `GOOGLE_CLIENT_IDS` e `APPLE_CLIENT_ID`, e o da página web de exclusão na Apple, `APPLE_WEB_CLIENT_ID`), `exp` e, quando usado, o `nonce`. Os endereços de chaves e os valores de `iss` dos provedores devem ser reconfirmados nas documentações do Google e da Apple na implementação.
+2. Encontra ou cria `write.users` por `(provider, provider_sub)`. Com `createIfMissing: false`, só encontra: sem conta, responde `404` `ACCOUNT_NOT_FOUND` e não grava nada. A página web de exclusão usa assim, para não criar uma conta só para apagá-la.
 3. Emite um JWT de acesso e um refresh token opaco aleatório.
 4. Responde `{ accessToken, accessTokenExpiresAt, refreshToken }`.
 
@@ -1368,9 +1459,50 @@ export interface EntitlementPort {
 }
 ```
 
-O adaptador lê `write.entitlements` (`plan = 'PREMIUM'` e `valid_until` nulo ou posterior a `at`); sem linha, é `FREE`. **A fonte que preenche essa tabela é decisão em aberto** (§1.6), e o custo de cada caminho está no §1.8. Nenhum endpoint público concede Premium.
+O adaptador lê `write.entitlements` (`plan = 'PREMIUM'` e `valid_until` nulo ou posterior a `at`); sem linha, é `FREE`. A tabela é preenchida pela sincronização da assinatura, descrita abaixo.
 
-**Premium de teste.** Para testar a redação antes de essa fonte existir, um operador com acesso ao banco usa o comando abaixo (`src/bootstrap/test-premium.ts`). A validade é obrigatória, e o comando recusa rodar se `NODE_ENV` não for `development` ou `test`, inclusive quando a variável está ausente.
+**Da loja para o plano** (`src/domain/billing/subscription.ts`):
+
+| Situação na loja | Plano |
+| --- | --- |
+| Ativa, inclusive com a renovação desligada | `PREMIUM` até o fim do período |
+| Falha de cobrança, em carência | `PREMIUM` até o fim da carência, em leituras que valem 24 horas |
+| Falha de cobrança, depois da carência (retenção) | `FREE`, com `subscription.billingIssue` |
+| Pendente, pausada, expirada ou reembolsada | `FREE` |
+
+O Premium que vem da loja sempre tem validade: sem notícia dela, ele vence sozinho.
+
+**Sincronização** (`src/application/billing/sync-subscription.handler.ts`). Lê o estado atual pela `SubscriptionProviderPort` e grava, na mesma transação, `write.subscriptions` e `write.entitlements`:
+
+- A leitura só vale se for mais nova que a registrada, então avisos repetidos ou fora de ordem não importam.
+- Uma compra pertence a uma conta. Restaurá-la em outra é recusado enquanto a original existir; depois da exclusão da original, a compra fica livre.
+- Compra feita no ambiente de teste da loja só vale para as contas aceitas pela configuração.
+- Se o provedor não conhece mais a assinatura, ela vira expirada. Quem nunca assinou fica como está.
+- Se o provedor falhar, nada muda.
+
+**Provedor: RevenueCat**, pela API v2 e por HTTP, sem SDK (`infrastructure/billing/revenuecat.subscription-provider.adapter.ts`). O cliente lá é a conta do app, pelo `userId`. Só valem as assinaturas da App Store e do Google Play que liberam o direito `premium`.
+
+- `gives_access` decide o acesso, e `status` só diz o motivo. A API não tem situação de reembolso: a compra reembolsada chega sem acesso e vira `expired`.
+- A API não informa quando a carência termina. Cada leitura em carência vale por 24 horas, e a conciliação a renova.
+- `purchase_id` guarda o identificador da assinatura no RevenueCat. O da loja, nessa API, é o da última cobrança e muda a cada renovação.
+- Consultar uma conta que o RevenueCat não conhece não a cria. Por isso a v2, e não a v1: uma leitura atrasada recriaria o cliente apagado na exclusão da conta.
+- Só um `404` do tipo `resource_missing` conta como falta de assinatura. Qualquer outra resposta é falha, com nova tentativa.
+
+**Quem pede a leitura.** Três origens publicam `SubscriptionSyncRequested`, e o Worker da fila `billing` faz a sincronização acima:
+
+| Origem | Quando | Regra |
+| --- | --- | --- |
+| `POST /v1/webhooks/billing` | O RevenueCat avisa uma mudança | Confere o cabeçalho `Authorization` inteiro. Grava o aviso em `processed_events` e o pedido na mesma transação. Do conteúdo, lê só o identificador do aviso e as contas; numa transferência, relê as duas |
+| `RefreshEntitlements` | O app comprou ou restaurou | Até 10 por hora por conta, contados no `command_log` |
+| Conciliação, no relay | A cada 5 minutos, para avisos perdidos | Ativa que vence em até 1 hora ou já passou do fim: releitura a cada hora. Em carência, retenção, pendência ou pausa: a cada 6 horas |
+
+O RevenueCat reenvia um aviso por cerca de 80 minutos e desiste. A conciliação só alcança assinaturas já registradas: se o primeiro aviso de uma compra se perder, quem a recupera é o pedido do app.
+
+**Compra de teste.** Em desenvolvimento e teste, a compra no ambiente de teste das lojas vale para todos. Em produção, só para as contas de `SUBSCRIPTION_TEST_ACCOUNTS`, como a que a revisão da Apple usa. A loja de teste do próprio RevenueCat não é aceita.
+
+**Para ligar:** no painel do RevenueCat, crie o direito `premium` com os produtos das lojas, escolha manter a compra na conta original ao restaurar, crie uma chave v2 com `customer_information:subscriptions:read` e `customer_information:customers:read_write`, e cadastre o aviso para `https://<API>/v1/webhooks/billing` com um valor aleatório no cabeçalho `Authorization`. Depois defina as variáveis do §18. Para trocar o segredo do aviso, mude nos dois lados em seguida: os recusados no intervalo são reenviados.
+
+**Premium de teste.** Para testar a redação sem uma compra, um operador com acesso ao banco usa o comando abaixo (`src/bootstrap/test-premium.ts`). A validade é obrigatória, e o comando recusa rodar se `NODE_ENV` não for `development` ou `test`, inclusive quando a variável está ausente.
 
 O comando também recusa um banco de destino que não seja local (`localhost`, `127.0.0.1` ou `::1`). Em produção o Postgres atende pelo host `postgres`, na rede interna. Dois limites:
 
@@ -1386,7 +1518,7 @@ NODE_ENV=development DATABASE_URL=... npm run premium:test -- revoke <userId>
 
 Resposta (`GetEntitlements`): `plan`, `essayQuota` (`limit`, `used` do período atual, `resetsAt`) ou `null` quando o plano não dá direito, e `asOf` igual ao instante da leitura.
 
-**`GetConsents` também lê do write store**, pela `ConsentReader`, pelo mesmo motivo: o app decide com ela se mostra a tela de consentimento logo depois de um aceite ou de uma revogação.
+**`GetConsents` também lê do write store**, pela `ConsentReader`, pelo mesmo motivo: o app decide com ela se mostra a tela de consentimento logo depois de um aceite ou de uma revogação. **`GetTeamFeedback`** também, porque nenhum evento leva os relatos ao read store.
 
 ## 15. Observabilidade
 
@@ -1406,7 +1538,7 @@ Servidas por `prom-client` em `GET /metrics`, na porta interna `METRICS_PORT` (p
 | `outbox_oldest_pending_age_seconds` | Gauge | — | relay | Relay parado ou Redis fora |
 | `dead_letter_total` | Contador | — | relay | Mensagens publicadas na `dead-letter` (alerta principal) |
 | `push_notifications_total` | Contador | `outcome`: `sent`, `invalid_token`, `retry`, `rejected` (por aparelho), `failed` (requisição inteira: tempo limite, `4xx`, `5xx`) | worker | Avisos por push |
-| `queue_jobs` | Gauge | `queue` (`essay-correction`, `mock-exam-processing`, `projections`, `notifications`, `dead-letter`); `state` (`waiting`, `active`, `delayed`, `failed`) | worker | Profundidade das filas |
+| `queue_jobs` | Gauge | `queue` (`essay-correction`, `mock-exam-processing`, `projections`, `notifications`, `billing`, `account-deletion`, `dead-letter`); `state` (`waiting`, `active`, `delayed`, `failed`) | worker | Profundidade das filas |
 | `queue_oldest_waiting_age_seconds` | Gauge | `queue` | worker | Atraso das filas (idade do job mais antigo à espera) |
 | `ai_requests_total` | Contador | `outcome`: `success`, `rejected` (conteúdo ou requisição recusados), `failed` (tempo limite, `429`, `5xx`, configuração) | worker | Uso e falhas da IA |
 | `ai_tokens_total` | Contador | `kind`: `input`, `cached_input`, `output` | worker | Tokens consumidos |
@@ -1454,6 +1586,7 @@ Executor proposto: Vitest (P7). Os testes de integração leem `TEST_DATABASE_UR
 | API | Cada status e `code` do §1.7; `404` de `GetEssay`; um usuário não lê a redação de outro; tokens inválidos e expirados; limite de taxa |
 | Autenticação | `idToken` com `aud`, `iss` ou `exp` errado é recusado; rotação de refresh; reuso de token revogado revoga a família |
 | Contrato | O esquema `zod` de cada comando é atribuível ao tipo de `contracts/` (falha de `tsc` se divergir) |
+| Assinatura | Adaptador contra um servidor local no formato do RevenueCat; aviso sem credencial, repetido e de transferência; provedor fora do ar; aviso perdido; compra de teste; exclusão da conta |
 | Ponta a ponta do §8.1 | Premium envia redação, `202`, relay, Worker (IA falsa), projeção e `GetEssay` com `completed` |
 
 Toda nova fronteira (comando, consulta, evento, saída da IA) é testada em sucesso, entrada inválida, ausência e falha. O teste de carga (B7) é descrito no guia de DevOps; o backend fornece os cenários: rajada de comandos (latência do `202`), drenagem de fila com IA falsa de latência fixa e concorrência de cota. As metas iniciais (por exemplo, `p95` do `202` abaixo de 300 ms) são propostas a confirmar com a equipe.
@@ -1516,6 +1649,13 @@ Somente nomes: valores nunca entram no repositório, nos logs nem nesta document
 | `REDIS_URL` | BullMQ | Com senha |
 | `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` | Tokens de acesso | Segredo com pelo menos 32 bytes |
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_ID` | Validação do `idToken` | Valores públicos |
+| `ACCOUNT_DELETION_WEB_ORIGIN` | Origem da página web de exclusão de conta (§12.4), só na API | Opcional; `https://` sem barra no fim. Sem ela, nenhum navegador alcança a API |
+| `APPLE_WEB_CLIENT_ID` | Services ID do login da Apple nessa página, só na API | Opcional; valor público. O do Google entra em `GOOGLE_CLIENT_IDS` |
+| `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Revogação do acesso na exclusão de conta (§9.10), **na API e no Worker** | Opcionais, sempre as três. A chave é **segredo**: o arquivo `.p8` do Sign in with Apple em base64, numa linha (`base64 -w0 AuthKey_XXXX.p8`; no Mac, `base64 -i AuthKey_XXXX.p8`). Com elas, o Worker também precisa de `APPLE_CLIENT_ID` |
+| `TEAM_API_KEYS` | Consulta da equipe (§12.5), só na API | Pares `nome:sha256-da-chave` separados por vírgula. Sem ela, a rota não existe |
+| `REVENUECAT_WEBHOOK_AUTHORIZATION` | Avisos do RevenueCat (§14), só na API | **Segredo**, opcional; o valor exato do cabeçalho `Authorization` cadastrado no painel deles. Sem ela, a rota não existe |
+| `REVENUECAT_SECRET_API_KEY`, `REVENUECAT_PROJECT_ID` | Consulta e exclusão do assinante (§14), só no Worker | Opcionais, sempre as duas. A chave é **segredo** e da API v2. Sem elas, a fila `billing` não é consumida |
+| `SUBSCRIPTION_TEST_ACCOUNTS` | Contas cuja compra de teste libera o Premium em produção (§14), só no Worker | Opcional; `userId` separados por vírgula |
 | `OPENAI_API_KEY` | IA | **Segredo**; só no servidor e apenas no ambiente do Worker |
 | `AI_FAKE_URL` | IA simulada (§17.1) | Só em desenvolvimento e testes; o Worker não sobe com ela em produção. `FAKE_AI_PORT` muda a porta do servidor simulado |
 | `AI_MODEL`, `AI_TIMEOUT_MS` | IA | Modelo confirmado na documentação da API; `AI_TIMEOUT_MS` deve ficar abaixo do `stop_grace_period` do Worker (150 s), com folga para gravar o resultado. Vale para cada chamada, e cada redação faz duas: até 60000 cabe a redação inteira |
@@ -1572,7 +1712,7 @@ Os marcos `F#` e `D#` referem-se aos guias do Front-End e do DevOps.
 | --- | --- | --- |
 | Aprovação de P1, P2, P3, P6, P7, P8 e P9 | Responsável pelo produto | B0 em diante |
 | Exceção de `GetEntitlements` (leitura do write store) | Arquiteto responsável | B2 |
-| Fonte do plano Premium e preenchimento de `write.entitlements` | Produto | Premium real em produção |
+| Contas nas lojas e no RevenueCat, com produtos, chaves e aviso cadastrados (§14) | Produto e DevOps | Premium real em produção |
 | Comparação das notas da `enem-v1` com as de corretores (§10.7): quem corrige, o tamanho da amostra autorizada e o critério de aceite | Produto | Ativar a correção em produção |
 | Texto da tela de consentimento | Produto e jurídico | Trocar a versão provisória (§7.6) |
 | Bucket, credencial e regra de ciclo de vida das fotos | DevOps, com a conta do produto | Envio real em produção (§7.5) |
@@ -1644,9 +1784,9 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 | Freio orçamentário (`AI_MONTHLY_BUDGET_USD`) | Aprovação (§10.5) |
 | Sentry (P9) | Marco B6 |
 | Envio real de push | Credenciais do Firebase e da Apple e build de desenvolvimento |
-| Fonte do plano Premium (quem preenche `write.entitlements`) | Produto |
-| Revogação automática do acesso na Apple | Chave privada da Apple no servidor |
-| Página de exclusão de conta na web, exigida pelo Google Play | Produto (login ou canal de atendimento, e hospedagem) |
+| Venda do Premium | Contas nas lojas e no RevenueCat (§14) e compra no app |
+| Revogação automática do acesso na Apple, pronta (§21.21) | Chave privada da Apple no servidor |
+| Página de exclusão de conta na web, exigida pelo Google Play | Hospedagem e identificadores de login da web |
 | Cópia periódica dos registros de exclusão para fora do banco | Agendamento pelo DevOps |
 | Prazos de retenção, inclusive os da limpeza periódica (§8.4) | LGPD |
 
@@ -1773,7 +1913,7 @@ COMMIT;
 
 Validação em `backend/`, com PostgreSQL 18 e Redis 8.2 descartáveis: `typecheck` e `lint` sem erros; 300 testes passando, dos quais 55 de integração. A `0006` foi aplicada, desfeita e reaplicada num banco vazio, com o esquema igual no fim.
 
-Sem verificação: revogação real na Apple e apagamento de fotos num armazenamento real.
+Sem verificação: revogação real na Apple (§21.21) e apagamento de fotos num armazenamento real.
 
 ### 21.9 Armazenamento das fotos (27/12/2026)
 
@@ -1855,3 +1995,96 @@ As consultas `GetExamPaperList`, `GetExamPaperQuestions`, `GetPracticeQuestions`
 O comando do §10.7 está pronto, sem biblioteca nova, contrato novo nem migração. As regras dos dois passos da correção saíram de `worker.ts` para `bootstrap/ai.ts`, e o Worker e o comando usam as mesmas.
 
 Validação em `backend/`, com PostgreSQL 18, Redis 8.2 e um servidor MinIO local: `typecheck` e `lint` sem erros, 431 testes passando e o fluxo do §21.11 repetido. As redações e as notas dos testes são inventadas, então nada aqui diz se a `enem-v1` corrige bem.
+
+### 21.15 Assinatura no servidor (28/12/2026)
+
+Prontos o domínio, a tabela, a regra da loja para o plano e a sincronização pela `SubscriptionProviderPort`. O adaptador veio depois (§21.18). `GetEntitlements` ganhou o campo `subscription`. As regras do §14 são propostas e esperam aprovação no merge. Não há biblioteca nova.
+
+A migração `0010_subscriptions` cria `write.subscriptions` e a inclui em `write.erase_account`. Para desfazer, volte o código para a versão anterior, rode de novo o corpo da função da migração `0006` com `CREATE OR REPLACE FUNCTION` e depois:
+
+```sql
+BEGIN;
+DROP TABLE "write"."subscriptions";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798480402071;
+COMMIT;
+```
+
+As linhas de `write.entitlements` ficam e vencem na própria validade.
+
+### 21.16 Relatos de problemas (28/12/2026)
+
+O botão de relato e a consulta por API são pedido do responsável pelo produto, de 28/12/2026. O limite de 20 por dia, a guarda de 12 meses e o acesso por chave de equipe são propostos e esperam aprovação no merge. Não há biblioteca nova.
+
+A migração `0011_feedback` cria `write.feedback` e a inclui em `write.erase_account`. Para desfazer, volte o código para a versão anterior, rode de novo o corpo da função da migração `0010` com `CREATE OR REPLACE FUNCTION` e depois o script abaixo, que **apaga os relatos**:
+
+```sql
+BEGIN;
+DROP TABLE "write"."feedback";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798480768033;
+COMMIT;
+```
+
+### 21.17 Página web de exclusão de conta (28/12/2026)
+
+O servidor aceita a página com login (§12.4 e §13.1), desligada até haver configuração. Não há migração nem biblioteca nova. Pontos para quem fizer ou configurar a página:
+
+- **A página entra com `createIfMissing: false`** (§13.1). Quem usar um login diferente do app recebe `404` `ACCOUNT_NOT_FOUND`, sem criar conta. Sem esse campo, o login cria uma conta vazia, a página a exclui, e a do app continua. O campo e o código de erro entraram nos contratos e esperam aprovação.
+- O Services ID precisa estar ligado ao identificador principal do app na Apple, para o `sub` ser o mesmo nos dois logins. Sem verificação com contas reais.
+- Na Apple, um código de autorização obtido na página pertence ao Services ID. A revogação (§9.10) só conhece o identificador do app, então a página não deve mandar o código: ele seria recusado, e a conta seria excluída sem revogar o acesso.
+
+### 21.18 RevenueCat (28/12/2026)
+
+O RevenueCat foi aprovado pelo responsável pelo produto em 28/12/2026. O servidor fala com ele por HTTP, sem biblioteca nova. Sem as variáveis do §18, nada muda: a rota de avisos não existe e a fila `billing` não é consumida. Esperam aprovação no merge o limite de 10 pedidos por hora, a validade de 24 horas da leitura em carência e os intervalos da conciliação.
+
+Não há migração. Para voltar o código à versão anterior, apague antes os pedidos pendentes, que ela não conhece:
+
+```sql
+DELETE FROM "write"."outbox" WHERE event_type = 'SubscriptionSyncRequested'
+  OR envelope #>> '{payload,original,type}' = 'SubscriptionSyncRequested';
+```
+
+O formato da API foi conferido na documentação do RevenueCat em 28/12/2026, e os testes usam um servidor local com esse formato e dados inventados. **Sem verificação com uma conta real:**
+
+- a resposta verdadeira da API, inclusive a duração dos produtos (sem ela, o plano mensal ou anual sai do tamanho do período) e como chega uma compra reembolsada;
+- se o identificador da assinatura continua o mesmo nas renovações, o que a documentação sugere, mas não afirma;
+- se uma assinatura ativa pode ser restaurada em outra conta depois de o cliente original ser apagado.
+
+### 21.19 Sequência de dias (28/12/2026)
+
+Prontas a projeção e a consulta `GetStudyStreak` (§11). Não há biblioteca nova nem comando ou evento novo. São propostas e esperam aprovação no merge:
+
+- o que faz um dia contar: 5 questões diferentes, 15 minutos de foco, um simulado concluído ou uma redação enviada;
+- a sequência continua valendo até o fim do dia seguinte ao último estudo, sem congelamento nem recuperação;
+- o que foi feito sem conexão conta no dia em que aconteceu, mesmo que chegue depois, e pode refazer a sequência.
+
+A migração `0012_study_daily` cria `read.study_daily`, a coluna `write.essays.submitted_at` e um índice em `write.focus_sessions`. Depois dela, suba os Workers novos e rode `npm run progress:rebuild` (§11.1). A redação anterior à migração conta no dia em que o servidor a recebeu. A exclusão de conta apaga as linhas da projeção.
+
+Para desfazer, pare a API e os Workers e volte o código para a versão anterior. Só se perde a hora do envio das redações feitas no intervalo:
+
+```sql
+BEGIN;
+DROP TABLE "read"."study_daily";
+DROP INDEX "write"."focus_sessions_user";
+ALTER TABLE "write"."essays" DROP COLUMN "submitted_at";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798482079889;
+COMMIT;
+```
+
+### 21.20 Revisão da rodada 3 (28/12/2026)
+
+A assinatura, os relatos, a página de exclusão e o RevenueCat foram relidos por quem não os escreveu, com a API no ar e os papéis restritos do banco. Corrigidos, cada um com um teste que falhava antes:
+
+- uma falha na releitura das assinaturas ou na limpeza dos relatos interrompia a publicação do outbox inteiro, inclusive de redações e simulados (§8.4);
+- texto com o caractere nulo, data fora do intervalo do Postgres e cursor sem UUID davam erro interno (§12.2).
+
+Não há migração, contrato nem biblioteca nova.
+
+### 21.21 Revogação do acesso na Apple (28/12/2026)
+
+A exclusão de conta revoga o acesso do Sign in with Apple, como a Apple pede (§9.10). O adaptador fala com a API REST por HTTP e assina com o `jose`, que já era usado. Sem as variáveis do §18, nada muda. O contrato já previa o código, e não há migração nem biblioteca nova.
+
+O formato foi conferido na documentação da Apple em 28/12/2026 (Token validation, Token revocation, TN3107 e TN3194), e os testes usam um servidor local que confere a assinatura. **Sem verificação com a Apple de verdade**, porque falta a chave. Ao ligar, exclua uma conta de teste que entrou com a Apple e veja se o app some da lista em Ajustes, na conta Apple do aparelho.
+
+### 21.22 Ambiente local completo (28/12/2026)
+
+`./infra/dev/app.sh` sobe o backend inteiro numa máquina de desenvolvimento, com as provas do Enem, a IA simulada (§21.11), um armazenamento de teste e um emissor de login de teste, e abre o app no simulador. O passo a passo está em [`infra/dev/README.md`](../infra/dev/README.md). Nada muda em `backend/src`: a API confere o token de teste pelo mesmo caminho do de verdade, e só o endereço das chaves públicas é trocado, por um arquivo que fica fora da imagem de produção e recusa rodar nela.

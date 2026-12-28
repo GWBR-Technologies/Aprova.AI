@@ -1,6 +1,6 @@
 # Especificação: questões no app e modo offline
 
-**Estado:** o pedido é do produto, de 28/12/2026: o texto das questões fica no app, as imagens vêm pela API, e o que depende de internet não aparece sem conexão. O desenho abaixo é proposta, e as regras marcadas com **[padrão]** esperam aprovação.
+**Estado:** o pedido é do produto, de 28/12/2026: o texto das questões fica no app, as imagens vêm pela API, e o que depende de internet não aparece sem conexão. Também foi aceito, em 28/12/2026, que sem conexão nenhum simulado do Enem começa. O restante do desenho é proposta, e as regras marcadas com **[padrão]** esperam aprovação.
 **Data:** 28/12/2026.
 **Documentos relacionados:** [questões e simulados](questoes-e-simulados.md), [desempenho e revisão](desempenho-e-revisao.md) e [privacidade](privacidade-e-exclusao-de-conta.md).
 
@@ -174,6 +174,6 @@ Especificados, sem implementação. Usam questões inventadas.
 | Simulado já começado continua sem conexão? | Sim. |
 | Envio de redação nova fica escondido sem conexão? | Sim. |
 | Guardar cópia do cronograma, do perfil e do progresso? | Sim. |
-| Aceitar que sem conexão nenhum simulado do Enem começa? | Sim. Um botão "baixar prova para usar sem internet" pode vir depois, se fizer falta. |
+| Aceitar que sem conexão nenhum simulado do Enem começa? | **Aceito em 28/12/2026.** Um botão "baixar prova para usar sem internet" pode vir depois, se fizer falta. |
 
-`[PRECISA ESCLARECER: direito de uso das provas; o que entra no pacote é distribuído com o app]`
+O que entra no pacote é distribuído com o app. As provas do Enem podem entrar; as da Fuvest, não ([questões e simulados](questoes-e-simulados.md) §3). O arquivo real continua fora do repositório.

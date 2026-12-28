@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Excluir conta · Aprova.Ai</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="estilo.css">
+  <script type="module" src="pagina.js"></script>
+</head>
+<body>
+  <main>
+    <p class="marca">Aprova.Ai</p>
+    <h1>Excluir sua conta do Aprova.Ai</h1>
+    <p id="publicador" class="apoio" hidden></p>
+
+    <p id="aviso" class="aviso" role="status" aria-live="polite" tabindex="-1" hidden></p>
+    <noscript><p class="aviso">Esta página precisa de JavaScript. No app, use Configurações e depois "Excluir minha conta".</p></noscript>
+
+    <section id="entrar" hidden>
+      <p>Entre com a mesma conta que você usa no app. Você não precisa ter o app instalado.</p>
+      <button id="google" type="button" class="secundario" hidden>Entrar com Google</button>
+      <button id="apple" type="button" class="secundario" hidden>Entrar com Apple</button>
+    </section>
+
+    <section id="confirmar" hidden>
+      <p id="identificado"></p>
+      <label><input id="entendi" type="checkbox"> Entendi que não é possível desfazer.</label>
+      <button id="excluir" type="button" class="perigo" disabled>Excluir minha conta</button>
+      <button id="cancelar" type="button" class="secundario">Cancelar</button>
+    </section>
+
+    <h2>Antes de excluir</h2>
+    <p>
+      <strong>Excluir a conta não cancela a assinatura.</strong> Se você assina o Premium, cancele primeiro na loja:
+      <a href="https://play.google.com/store/account/subscriptions" rel="noopener">Google Play</a> ou
+      <a href="https://apps.apple.com/account/subscriptions" rel="noopener">App Store</a>.
+    </p>
+
+    <h2>O que é apagado</h2>
+    <p>Sua conta, perfil de estudo, metas, cronograma, histórico de foco, respostas das questões, simulados, redações com transcrições e notas, fotos ainda no servidor, relatos de problemas que você enviou e o registro para notificações.</p>
+
+    <h2>O que fica por um tempo</h2>
+    <ul>
+      <li>Cópias de segurança cifradas, por cerca de 3 meses.</li>
+      <li>O custo de cada chamada à inteligência artificial, sem vínculo com você.</li>
+      <li>Um registro mínimo, com a data e um código que não identifica você, para refazer a exclusão se uma cópia de segurança for restaurada.</li>
+    </ul>
+    <p>O que está guardado no seu aparelho sai quando você desinstala o app. Se o Aprova.Ai continuar listado nos ajustes da sua conta Apple, <a href="https://support.apple.com/102571" rel="noopener">retire o acesso por lá</a>.</p>
+
+    <p id="duvidas" hidden>Dúvidas: <a id="email"></a></p>
+  </main>
+</body>
+</html>

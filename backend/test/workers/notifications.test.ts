@@ -53,6 +53,7 @@ function setup(steps: (PushOutcome[] | Error)[] = [['sent']]) {
     failureCode: null,
     promptVersion: 'teste-v1',
     model: 'falso',
+    submittedAt: now(),
     createdAt: now(),
   });
   store.state.pushTokens.set('aparelho-1', 'user-1').set('aparelho-alheio', 'user-2');

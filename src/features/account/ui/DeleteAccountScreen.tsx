@@ -12,9 +12,12 @@ import { MinTouchTarget, Spacing } from '@/constants/theme';
 import { ApiRequestError } from '@/core/api/errors';
 import { session } from '@/core/api/http';
 import { useSessionState } from '@/core/api/use-session';
+import { openSubscriptionManagement } from '@/core/billing/subscription';
 import { useIsOnline } from '@/hooks/use-is-online';
 
 import { prepareAccountDeletion, requestAccountDeletion, type DeletionRequest } from '../commands/request-account-deletion.command';
+import { usePlan } from '../queries/use-plan.query';
+import { describeSubscription } from './subscription-text';
 
 const UNDERSTOOD = 'Entendi que não é possível desfazer';
 const APPLE_HELP = 'https://support.apple.com/pt-br/102571';
@@ -56,11 +59,13 @@ function failureMessage(failure: unknown): string {
 export function DeleteAccountScreen({ onClose }: { onClose: () => void }) {
   const state = useSessionState();
   if (state.status !== 'signedIn') return null;
-  return <Confirmation onClose={onClose} />;
+  return <Confirmation userId={state.userId} onClose={onClose} />;
 }
 
-function Confirmation({ onClose }: { onClose: () => void }) {
+function Confirmation({ userId, onClose }: { userId: string; onClose: () => void }) {
   const online = useIsOnline();
+  const plan = usePlan(userId);
+  const subscription = plan.data?.subscription ?? null;
   const [understood, setUnderstood] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,7 +119,17 @@ function Confirmation({ onClose }: { onClose: () => void }) {
       </Card>
 
       <AppText variant="subsection">Assinatura</AppText>
-      <AppText>Se você tiver uma assinatura, a cobrança continua até você cancelá-la na loja de aplicativos.</AppText>
+      <AppText>
+        {subscription ? `${describeSubscription(subscription)} ` : 'Se você tiver uma assinatura, '}
+        {subscription ? 'Excluir a conta não a cancela: ' : ''}a cobrança continua até você cancelá-la na loja de aplicativos.
+      </AppText>
+      {online && (subscription || plan.isError) ? (
+        <Button
+          label="Gerenciar assinatura"
+          variant="outline"
+          onPress={() => void openSubscriptionManagement(subscription?.store)}
+        />
+      ) : null}
 
       <AppText variant="subsection">O que fica por um tempo</AppText>
       <AppText>
