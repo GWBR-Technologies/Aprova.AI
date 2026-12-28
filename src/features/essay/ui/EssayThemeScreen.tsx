@@ -1,4 +1,4 @@
-import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import type { ContentBlock } from '@contracts/queries/get-exam-paper-questions.query';
 import type { EssayThemeView } from '@contracts/queries/get-essay-theme.query';
@@ -7,6 +7,7 @@ import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { blocksText, ContentBlocks, type BlockImages } from '@/components/ContentBlocks';
+import { ContentCredit } from '@/components/ContentCredit';
 import { ListenButton } from '@/components/ListenButton';
 import { OfflineNotice } from '@/components/OfflineNotice';
 import { Screen } from '@/components/Screen';
@@ -63,8 +64,6 @@ function Proposal({ theme, onPhotograph }: { theme: EssayThemeView; onPhotograph
     [...theme.instructions, ...theme.supportTexts].flatMap((block) => (block.kind === 'image' ? [block.assetId] : [])),
     'cache',
   );
-  // O endereço vem do conteúdo publicado: só HTTPS é aberto.
-  const canOpenSource = theme.sourceUrl.startsWith('https://');
 
   return (
     <Screen
@@ -87,12 +86,7 @@ function Proposal({ theme, onPhotograph }: { theme: EssayThemeView; onPhotograph
       {theme.supportTextsOmitted ? (
         <Banner tone="info" message="Há textos de apoio que não podem ser exibidos aqui. Leia-os na prova oficial." />
       ) : null}
-      {canOpenSource ? (
-        <Button label="Abrir a prova oficial" variant="outline" onPress={() => void Linking.openURL(theme.sourceUrl)} />
-      ) : null}
-      <AppText variant="caption" tone="muted">
-        {theme.credit}
-      </AppText>
+      <ContentCredit exam={theme.exam} credit={theme.credit} sourceUrl={theme.sourceUrl} />
       <AppText tone="muted">
         Escreva no papel, sem o seu nome nem outro dado que identifique você, e depois fotografe a folha.
       </AppText>

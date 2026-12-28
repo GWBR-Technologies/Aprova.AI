@@ -29,6 +29,7 @@
       "expo-router",
       "expo-sqlite",
       "expo-secure-store",
+      "./infra/expo/launch-mode",
       [
         "expo-camera",
         {

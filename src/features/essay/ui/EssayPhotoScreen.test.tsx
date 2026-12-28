@@ -72,7 +72,7 @@ beforeEach(() => {
   mockFileSize.mockResolvedValue(500_000);
   mockApiGet.mockImplementation(async (path: string) => {
     if (path === '/v1/me/entitlements') {
-      return { plan: 'PREMIUM', essayQuota: { limit: 5, used, resetsAt: '2026-11-01T03:00:00Z' }, asOf: '' };
+      return { plan: 'PREMIUM', essayQuota: { limit: 5, used, resetsAt: '2026-11-01T03:00:00Z' }, subscription: null, asOf: '' };
     }
     if (path === '/v1/me/consents') return { consents: [{ purpose: 'essay_ai', recorded: null, ...consent }], asOf: '' };
     return { themeId: 't1', title: 'Tema da prova', instructions: [], supportTexts: [] };

@@ -1,4 +1,5 @@
 import { forgetGoogleAccount } from '@/core/api/provider-sign-in';
+import { disconnectStore } from '@/core/billing/store';
 import { clearExamAssets } from '@/core/content/assets';
 import { discardAllCommands } from '@/core/outbox/instance';
 import { cancelLocalNotifications } from '@/core/reminders/notifications';
@@ -17,4 +18,5 @@ export async function wipeDeviceData(userId: string): Promise<void> {
   await cancelLocalNotifications().catch(() => undefined);
   await saveTimerAlertEnabled(userId, false).catch(() => undefined);
   await forgetGoogleAccount().catch(() => undefined);
+  await disconnectStore().catch(() => undefined);
 }

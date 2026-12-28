@@ -121,7 +121,7 @@ function HomePreview() {
         </Pressable>
       </View>
 
-      <Card tone="primary" padding={18} onPress={() => router.push('/conquistas')} accessibilityLabel={`${usuario.streakDias} dias seguidos. Abrir conquistas`}>
+      <Card tone="primary" padding={18}>
         <View style={styles.streakHead}>
           <Flame size={22} color={Colors.accent} fill={Colors.accent} strokeWidth={1.8} />
           <View>

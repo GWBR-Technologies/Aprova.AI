@@ -8,6 +8,7 @@ import { Button } from '@/components/Button';
 import { OfflineNotice } from '@/components/OfflineNotice';
 import { Screen } from '@/components/Screen';
 import { Spacing } from '@/constants/theme';
+import { getDevCredential, isDevLoginAvailable } from '@/core/api/dev-login';
 import { ApiRequestError } from '@/core/api/errors';
 import { session } from '@/core/api/http';
 import {
@@ -28,15 +29,19 @@ function failureMessage(failure: unknown): string {
   return 'Não foi possível entrar. Verifique a conexão e tente de novo.';
 }
 
-const getCredential: Record<IdentityProvider, () => Promise<ProviderCredential | null>> = {
-  google: getGoogleCredential,
-  apple: getAppleCredential,
+/** `test` é o aluno do ambiente local, que entra pelo mesmo login do Google. */
+type SignInOption = IdentityProvider | 'test';
+
+const signInOptions: Record<SignInOption, { provider: IdentityProvider; credential: () => Promise<ProviderCredential | null> }> = {
+  google: { provider: 'google', credential: getGoogleCredential },
+  apple: { provider: 'apple', credential: getAppleCredential },
+  test: { provider: 'google', credential: getDevCredential },
 };
 
 export function LoginScreen() {
   const state = useSessionState();
   const online = useIsOnline();
-  const [pending, setPending] = useState<IdentityProvider | null>(null);
+  const [pending, setPending] = useState<SignInOption | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [appleAvailable, setAppleAvailable] = useState(false);
 
@@ -44,15 +49,16 @@ export function LoginScreen() {
     void isAppleSignInAvailable().then(setAppleAvailable);
   }, []);
 
-  async function signIn(provider: IdentityProvider) {
-    setPending(provider);
+  async function signIn(option: SignInOption) {
+    const { provider, credential: getCredential } = signInOptions[option];
+    setPending(option);
     setError(null);
     try {
-      const credential = await getCredential[provider]();
+      const credential = await getCredential();
       // O usuário cancelou a tela do provedor: não é erro.
       if (credential) await session.signIn(provider, credential.idToken, credential.appleUser);
     } catch (failure) {
-      setError(failureMessage(failure));
+      setError(option === 'test' ? 'O ambiente local não respondeu. Confira se ele está no ar.' : failureMessage(failure));
     } finally {
       setPending(null);
     }
@@ -103,6 +109,21 @@ export function LoginScreen() {
           />
         ) : null}
       </View>
+
+      {isDevLoginAvailable() ? (
+        <View style={styles.actions}>
+          <AppText variant="caption" tone="muted">
+            Ambiente local de desenvolvimento
+          </AppText>
+          <Button
+            label="Entrar como aluno de teste"
+            variant="tonal"
+            loading={pending === 'test'}
+            disabled={pending !== null && pending !== 'test'}
+            onPress={() => void signIn('test')}
+          />
+        </View>
+      ) : null}
 
       {/* Termos de uso e política de privacidade entram aqui quando existirem (LGPD em aberto). */}
       <View style={styles.credit}>

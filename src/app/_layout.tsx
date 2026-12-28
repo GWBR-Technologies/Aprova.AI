@@ -12,6 +12,8 @@ import { wipeDeviceData } from '@/core/account/device-data';
 import { session } from '@/core/api/http';
 import { connectQueryLifecycle, queryClient } from '@/core/api/query-client';
 import { useSessionState } from '@/core/api/use-session';
+import { connectStore } from '@/core/billing/store';
+import { isStoreConfigured } from '@/core/billing/store-config';
 import { routeForNotice } from '@/core/events/push-notice';
 import { subscribePushNotices } from '@/core/events/push-listeners';
 import { registerDevice } from '@/core/events/push-registration';
@@ -65,6 +67,11 @@ export default function RootLayout() {
   useEffect(() => {
     if (!userId) return;
     return startContentSync(() => void queryClient.invalidateQueries({ queryKey: contentQueryKey }));
+  }, [userId]);
+
+  // Ligada desde a entrada, a loja conclui uma compra que o fechamento do app tenha deixado pelo caminho.
+  useEffect(() => {
+    if (userId && isStoreConfigured()) connectStore(userId).catch(() => undefined);
   }, [userId]);
 
   // Só na saída confirmada: enquanto a sessão carrega, os lembretes agendados continuam valendo.
