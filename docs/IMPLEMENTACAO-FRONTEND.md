@@ -1045,3 +1045,13 @@ Para abrir o app completo num computador, com o servidor local de `infra/dev`. O
 
 `core/study/streak.ts` lê `GET /v1/me/study-streak`, guarda a resposta no aparelho e soma a ela o que o servidor ainda não sabia, pela mesma regra: dia de estudo é o de 5 questões diferentes respondidas, 15 minutos de foco (`constants/study-day.ts`), um simulado corrigido ou uma redação enviada, no fuso de São Paulo. O foco conta no dia em que a sessão terminou. Entram as respostas dadas depois da leitura e os comandos ainda na fila; o simulado só conta quando o servidor o corrige. Uma questão refeita no mesmo dia, depois da última cópia, pode contar duas vezes até a próxima leitura com conexão. O Início relê a sequência sempre que volta a ficar em foco.
 
+### 18.16 Ensaio do build nativo
+
+Feito em Linux, numa cópia limpa, em 28/12/2026. Xcode, simulador, aparelho e `assembleDebug` ficaram de fora (o SDK do Android não pôde ser baixado).
+
+- **Instalação.** Use `npm ci --legacy-peer-deps`: o lockfile é gerado assim, e sem a opção o `npm ci` recusa. CI, EAS e o workflow de build já a passam; o `README.md` ainda não diz.
+- **Prebuild.** `npx expo prebuild --clean` passa para iOS e Android, com o identificador `com.gwbrtechnologies.aprovaai`, iOS mínimo 16.4 e só a câmera com texto de permissão próprio.
+- **iPhone físico.** O app declara push e Entrar com a Apple, que a Apple não libera para conta gratuita (regra da Apple, não conferida aqui). No simulador não há assinatura.
+- **Android no tema escuro.** O `userInterfaceStyle` pede `expo-system-ui`, não aprovada; sem ela, janelas do sistema podem aparecer escuras.
+- **iPad.** O `app.json` declara suporte a tablet e o layout só foi validado em 393×852.
+
