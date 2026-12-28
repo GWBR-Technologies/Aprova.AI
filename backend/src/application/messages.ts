@@ -11,6 +11,7 @@ import type { MockExamCompleted, MockExamProcessed, MockExamRegradeRequested } f
 import type { QuestionAnswered } from '@contracts/events/question.event.ts';
 import type { RoutineProgressRecorded } from '@contracts/events/routine.event.ts';
 import type { StudyProfileUpdated, StudyScheduleSaved } from '@contracts/events/study-plan.event.ts';
+import type { SubscriptionSyncRequested } from '@contracts/events/subscription.event.ts';
 
 /** Eventos do catálogo do §5 da arquitetura. */
 export type DomainEvent =
@@ -28,6 +29,7 @@ export type DomainEvent =
   | MockExamCompleted
   | MockExamRegradeRequested
   | MockExamProcessed
+  | SubscriptionSyncRequested
   | AccountDeletionRequested
   | AccountDeleted;
 

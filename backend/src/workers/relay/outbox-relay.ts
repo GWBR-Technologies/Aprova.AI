@@ -1,3 +1,4 @@
+import { reconcileSubscriptions } from '../../application/billing/reconcile-subscriptions.ts';
 import type { OutboxMessage } from '../../application/messages.ts';
 import type { Logger } from '../../application/ports/logger.port.ts';
 import type { QueuePort } from '../../application/ports/queue.port.ts';
@@ -52,7 +53,7 @@ const STALLED_AFTER_MS = 15 * 60_000;
 const CLEANUP_EVERY_MS = 60 * 60_000;
 
 /** Laço do processo relay: publica o outbox, reconcilia jobs perdidos e limpa linhas antigas. */
-export function startRelay(deps: RelayDeps & { logger: Logger }) {
+export function startRelay(deps: RelayDeps & { logger: Logger; newId: () => string }) {
   let stopped = false;
   let timer: NodeJS.Timeout | undefined;
   let failures = 0;
@@ -67,6 +68,8 @@ export function startRelay(deps: RelayDeps & { logger: Logger }) {
       if (nowMs - lastReconcile >= RECONCILE_EVERY_MS) {
         const requeued = await deps.uow.run((tx) => tx.outbox.requeueStalled(new Date(nowMs - STALLED_AFTER_MS)));
         if (requeued > 0) deps.logger.warn({ requeued }, 'Eventos republicados pelo reconciliador');
+        const rechecks = await reconcileSubscriptions(deps);
+        if (rechecks > 0) deps.logger.info({ rechecks }, 'Assinaturas a reler no provedor');
         lastReconcile = nowMs;
       }
       if (nowMs - lastCleanup >= CLEANUP_EVERY_MS) {
