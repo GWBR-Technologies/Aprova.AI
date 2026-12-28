@@ -894,7 +894,7 @@ O endereço dá acesso ao pacote inteiro, com os gabaritos: trate como segredo. 
 
 O Google Play exige um endereço em que a pessoa peça a exclusão sem instalar o app. A página está em `infra/web/excluir-conta/`, é estática, não usa biblioteca e o Caddy a serve em `https://API_DOMAIN/excluir-conta/`, no mesmo endereço da API (por isso a API não libera outra origem no navegador).
 
-- **Login:** redirecionamento para o Google ou a Apple, que devolvem só o `id_token` no fragmento do endereço. Nenhum script de terceiro entra na página, e a política de segurança de conteúdo só aceita arquivos do próprio endereço. Nome e e-mail não são pedidos.
+- **Login:** redirecionamento para o Google ou a Apple, que devolvem o `id_token` no fragmento do endereço (a Apple manda junto um `code`, que a página ignora). Nenhum script de terceiro entra na página, e a política de segurança de conteúdo só aceita arquivos do próprio endereço. O nome não é pedido. O e-mail só é pedido ao Google, que exige `email` ou `profile` junto de `openid`; a página não o mostra nem o guarda.
 - **Pedido:** a página entra com `createIfMissing: false` (quem usa uma conta sem cadastro recebe um aviso e nada é criado) e envia `request-account-deletion`. Os tokens ficam só na memória da aba.
 - **Configuração:** `caddy.env` leva `WEB_GOOGLE_CLIENT_ID`, `WEB_APPLE_CLIENT_ID`, `WEB_PUBLISHER_NAME` e `WEB_SUPPORT_EMAIL`; `api.env` leva `APPLE_WEB_CLIENT_ID`. Sem os identificadores, a página só informa que a exclusão pela web não está disponível.
 

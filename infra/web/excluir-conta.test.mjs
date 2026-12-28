@@ -9,15 +9,17 @@ const token = (conteudo) => `x.${Buffer.from(JSON.stringify(conteudo)).toString(
 const salvo = { provedor: 'google', estado: 'e1', nonce: 'n1' };
 const volta = (campos) => `#${new URLSearchParams(campos)}`;
 
-test('o login pede só o id_token, sem nome nem e-mail', () => {
+test('cada provedor recebe os parâmetros que aceita, sem escopo de nome', () => {
   const dados = { clientId: 'cliente', retorno: 'https://api.exemplo.invalid/excluir-conta/', estado: 'e1', nonce: 'n1' };
   const google = new URL(enderecoDeLogin('google', dados));
   assert.equal(google.origin, 'https://accounts.google.com');
   assert.equal(google.searchParams.get('response_type'), 'id_token');
-  assert.equal(google.searchParams.get('scope'), 'openid');
+  assert.equal(google.searchParams.get('scope'), 'openid email');
   assert.equal(google.searchParams.get('redirect_uri'), dados.retorno);
   assert.equal(google.searchParams.get('nonce'), 'n1');
-  const apple = new URL(enderecoDeLogin('apple', dados));
+  const endereco = enderecoDeLogin('apple', dados);
+  assert.match(endereco, /[?&]response_type=code%20id_token&/);
+  const apple = new URL(endereco);
   assert.equal(apple.origin, 'https://appleid.apple.com');
   assert.equal(apple.searchParams.get('response_mode'), 'fragment');
   assert.equal(apple.searchParams.has('scope'), false);

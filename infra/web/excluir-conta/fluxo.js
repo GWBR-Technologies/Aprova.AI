@@ -6,14 +6,15 @@ export const PROVEDORES = {
   google: {
     nome: 'Google',
     autorizar: 'https://accounts.google.com/o/oauth2/v2/auth',
-    // Só o identificador da conta: nem nome nem e-mail são pedidos.
-    extras: { scope: 'openid', prompt: 'select_account' },
+    // O Google exige openid acompanhado de email ou profile. Vai o mínimo: o e-mail, sem o nome.
+    extras: { scope: 'openid email', prompt: 'select_account' },
   },
   apple: {
     nome: 'Apple',
     autorizar: 'https://appleid.apple.com/auth/authorize',
-    // Sem escopo, a Apple aceita devolver no fragmento.
-    extras: {},
+    // A Apple não aceita pedir só o id_token; o code que volta junto é ignorado.
+    // Sem escopo, ela devolve no fragmento (com escopo, exigiria um POST no servidor).
+    extras: { response_type: 'code id_token' },
   },
 };
 
@@ -29,7 +30,8 @@ export function enderecoDeLogin(provedor, { clientId, retorno, estado, nonce }) 
     ...PROVEDORES[provedor].extras,
   };
   for (const [chave, valor] of Object.entries(parametros)) url.searchParams.set(chave, valor);
-  return url.href;
+  // Espaço como %20, a forma que os dois documentam. Um + literal já sai como %2B.
+  return url.href.replace(/\+/g, '%20');
 }
 
 /** Só para conferir o nonce. A assinatura do token é conferida pela API, nunca aqui. */
