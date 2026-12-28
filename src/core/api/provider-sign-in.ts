@@ -14,28 +14,59 @@ export class SignInUnavailableError extends Error {
   }
 }
 
+function configureGoogle(webClientId: string) {
+  if (googleConfigured) return;
+  GoogleSignin.configure({ webClientId });
+  googleConfigured = true;
+}
+
+export type ProviderCredential = {
+  idToken: string;
+  /** Só na Apple: identifica o aluno para conferir depois se o acesso continua autorizado. */
+  appleUser?: string;
+};
+
 /** `null` quando o usuário cancela a tela do provedor. */
-export async function getGoogleIdToken(): Promise<string | null> {
+export async function getGoogleCredential(): Promise<ProviderCredential | null> {
   if (!googleWebClientId) throw new SignInUnavailableError();
-  if (!googleConfigured) {
-    GoogleSignin.configure({ webClientId: googleWebClientId });
-    googleConfigured = true;
-  }
+  configureGoogle(googleWebClientId);
   const response = await GoogleSignin.signIn();
   if (isCancelledResponse(response)) return null;
-  return response.data.idToken;
+  const { idToken } = response.data;
+  return idToken ? { idToken } : null;
 }
 
 /** `null` quando o usuário cancela a tela do provedor. */
-export async function getAppleIdToken(): Promise<string | null> {
+export async function getAppleCredential(): Promise<ProviderCredential | null> {
   if (!(await isAppleSignInAvailable())) throw new SignInUnavailableError();
   try {
     const credential = await AppleAuthentication.signInAsync({ requestedScopes: [] });
-    return credential.identityToken;
+    const { identityToken, user } = credential;
+    return identityToken ? { idToken: identityToken, appleUser: user } : null;
   } catch (error) {
     if ((error as { code?: string }).code === 'ERR_REQUEST_CANCELED') return null;
     throw error;
   }
+}
+
+/**
+ * Refaz o login da Apple para obter o código com que o servidor revoga o acesso. `null` é o aluno
+ * desistindo; o código é opcional, então uma falha da Apple não impede a exclusão.
+ */
+export async function confirmWithApple(): Promise<{ authorizationCode?: string } | null> {
+  try {
+    const credential = await AppleAuthentication.signInAsync({ requestedScopes: [] });
+    return { authorizationCode: credential.authorizationCode ?? undefined };
+  } catch (error) {
+    return (error as { code?: string }).code === 'ERR_REQUEST_CANCELED' ? null : {};
+  }
+}
+
+/** Tira do aparelho a conta Google lembrada pelo SDK. */
+export async function forgetGoogleAccount(): Promise<void> {
+  if (!googleWebClientId) return;
+  configureGoogle(googleWebClientId);
+  await GoogleSignin.signOut();
 }
 
 /** A Apple só existe no iOS; no Android o botão não é exibido. */
