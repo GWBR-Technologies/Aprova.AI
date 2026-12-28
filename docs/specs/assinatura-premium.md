@@ -1,12 +1,12 @@
 # Especificação: assinatura do Premium
 
-**Estado:** proposta. Nada aqui está aprovado nem implementado. As regras marcadas com **[padrão]** são recomendações.
+**Estado:** em parte aprovada, nada implementado. Aprovados em 28/12/2026: venda só pelas lojas, planos mensal e anual sem teste grátis, preços (§5) e RevenueCat como intermediário (§3). As demais regras marcadas com **[padrão]** são recomendações.
 **Data:** 28/12/2026. Preços, taxas e regras de loja foram conferidos nas páginas citadas em §11 e mudam: reconferir antes de implementar.
 **Documentos relacionados:** [correção de redação](correcao-redacao.md), [privacidade](privacidade-e-exclusao-de-conta.md) e `docs/ARQUITETURA.md` §4 (D9).
 
 ## 1. Objetivo e escopo
 
-Definir como o aluno vira Premium, como deixa de ser e como o servidor fica sabendo. O direito já decidido é a correção de redação por IA, 5 por mês. Fora do escopo: o valor do preço (§5), anúncios, XP e conquistas.
+Definir como o aluno vira Premium, como deixa de ser e como o servidor fica sabendo. O direito já decidido é a correção de redação por IA, 5 por mês. Fora do escopo: anúncios, XP e conquistas.
 
 Hoje o backend só tem a porta `EntitlementPort` e a tabela `write.entitlements`, preenchida apenas por um comando de teste. A tela de planos tem o botão desativado.
 
@@ -20,7 +20,7 @@ Hoje o backend só tem a porta `EntitlementPort` e a tabela `write.entitlements`
 | Alternativa no Brasil | Processador próprio no app (junto com a compra pela loja) ou oferta na web, no iOS 26.5 ou posterior ([Apple](https://developer.apple.com/support/app-distribution-in-brazil/)). Para menores de 18 anos, o processador próprio exige barreira parental e o link para a web não é permitido. | Cobrança alternativa com escolha do usuário, com a taxa reduzida em 4 pontos ([Google](https://support.google.com/googleplay/android-developer/answer/13821247)). |
 | Duração mínima | 7 dias, com valor contínuo e acesso em todos os aparelhos do usuário (3.1.2). | Sem exigência equivalente nas páginas conferidas. |
 
-**[padrão]: vender só pela cobrança das lojas.** As alternativas pedem implementação, suporte e prestação de contas próprios, e boa parte do público de um app de vestibular é menor de idade.
+**Decidido em 28/12/2026: vender só pela cobrança das lojas.** As alternativas pedem implementação, suporte e prestação de contas próprios, e boa parte do público de um app de vestibular é menor de idade.
 
 ### 2.2 Taxas
 
@@ -62,15 +62,17 @@ A tela atual precisa mudar antes de qualquer envio às lojas:
 | Terceiro com dado do aluno | Não. | Sim: identificador da conta e histórico de compras. |
 | Troca depois | — | As assinaturas continuam nas lojas; trocar significa reescrever o adaptador e o acompanhamento. |
 
-**[padrão]: RevenueCat.** Os estados de uma assinatura (carência, retenção, reembolso, troca de plano) são o trecho mais fácil de errar, e errar significa cobrar sem liberar. Com US$ 1,00 a R$ 5,50 (hipótese), a faixa gratuita cobre cerca de 690 assinaturas mensais de R$ 19,90. O servidor continua dono do direito (§6), atrás de uma porta, para a troca ser possível.
+**Aprovado em 28/12/2026: RevenueCat**, com a biblioteca `react-native-purchases`. Os estados de uma assinatura (carência, retenção, reembolso, troca de plano) são o trecho mais fácil de errar, e errar significa cobrar sem liberar. Com US$ 1,00 a R$ 5,50 (hipótese), a faixa gratuita cobre cerca de 340 assinaturas mensais de R$ 39,99. O servidor continua dono do direito (§6), atrás de uma porta, para a troca ser possível.
 
-Os dois caminhos exigem **biblioteca nova, que só entra com aprovação**, e uma versão de desenvolvimento do app (não funcionam no Expo Go).
+A aprovação cobre só a biblioteca `react-native-purchases`: `react-native-purchases-ui` ou outra pedem nova aprovação. Ela exige uma versão de desenvolvimento do app (não funciona no Expo Go). O servidor fala com o RevenueCat por HTTP, sem SDK.
 
-## 4. Regras de produto [padrão]
+## 4. Regras de produto
 
 ### 4.1 Planos
 
-| Regra | Proposta |
+Aprovados em 28/12/2026. As regras de §4.2 a §4.4 continuam **[padrão]**.
+
+| Regra | Definição |
 | --- | --- |
 | Produtos | Um Premium, com cobrança mensal ou anual, no mesmo grupo de assinatura, com os mesmos direitos. |
 | Teste grátis | Nenhum no lançamento. O benefício pago gasta IA, e um teste de 7 dias que atravessa a virada do mês daria até 10 correções. Pode ser ligado depois nas lojas, se a tela ler a oferta de lá. Na Apple cada pessoa usa [uma oferta introdutória por grupo](https://developer.apple.com/help/app-store-connect/manage-subscriptions/set-up-introductory-offers-for-auto-renewable-subscriptions); o Google aceita testes a partir de [3 dias](https://support.google.com/googleplay/android-developer/answer/140504?hl=en). |
@@ -103,26 +105,27 @@ No RevenueCat isso é o comportamento ["Keep with original App User ID"](https:/
 - No Google Play, o pedido pode ser feito à loja nas primeiras 48 horas; depois, [ao desenvolvedor](https://support.google.com/googleplay/answer/15574908?hl=en).
 - O Código de Defesa do Consumidor dá [7 dias de arrependimento](https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm) para contratação fora do estabelecimento (art. 49). **[padrão]:** no Google Play, devolver quando o aluno pedir nesse prazo. `[PRECISA ESCLARECER: como o art. 49 se aplica a assinatura vendida pelas lojas e quem responde pela devolução, com o jurídico]`
 
-## 5. Preço: como decidir
+## 5. Preço
 
-O preço é decisão do produto. Os valores da tela (R$ 19,90 por mês e R$ 178,80 por ano) são ilustrativos.
+Decidido em 28/12/2026: **R$ 39,99 por mês** e anual com **15% de desconto** sobre doze mensalidades.
+
+| Plano | Preço cobrado | Equivalente por mês | Economia no ano |
+| --- | --- | --- | --- |
+| Mensal | R$ 39,99 | R$ 39,99 | — |
+| Anual | R$ 407,90 | cerca de R$ 33,99 | R$ 71,98 |
+
+O valor final depende das faixas de preço das lojas. `[PRECISA ESCLARECER: se as duas lojas aceitam exatamente esses valores; conferir no cadastro dos produtos e, se não aceitarem, aprovar a faixa mais próxima]`
 
 **O que sobra por venda**, antes de impostos e do 1% do intermediário:
 
 | Preço pago | Taxa de 15% | Taxa de 26% (Apple padrão) |
 | --- | --- | --- |
-| R$ 19,90 (mensal) | R$ 16,92 | R$ 14,73 |
-| R$ 178,80 (anual) | R$ 151,98 | R$ 132,31 |
+| R$ 39,99 (mensal) | R$ 33,99 | R$ 29,59 |
+| R$ 407,90 (anual) | R$ 346,72 | R$ 301,85 |
 
-**Custo por assinante:** a IA custa até cerca de US$ 0,10 por mês com a cota inteira, ou US$ 0,30 com o teto de envios com falha ([estimativa](correcao-redacao.md) §10, não medida). O custo variável não é o que define o preço: a disposição do aluno a pagar é.
+**Custo por assinante:** a IA custa até cerca de US$ 0,10 por mês com a cota inteira, ou US$ 0,30 com o teto de envios com falha ([estimativa](correcao-redacao.md) §10, não medida).
 
-**Método proposto:**
-
-1. Perguntar a pelo menos 30 alunos do público-alvo as quatro perguntas de sensibilidade a preço (a partir de que valor é caro, caro demais, barato, barato demais a ponto de desconfiar).
-2. Olhar, no dia da decisão, o que apps de estudo para vestibular cobram.
-3. Escolher um preço mensal dentro da faixa aceita e um anual com desconto que se pague com quem estuda só até a prova, em geral menos de doze meses.
-4. Cadastrar nas lojas. O app lê o preço de lá, então mudar não pede versão nova. Aumento para quem já assina segue regras de cada loja.
-5. Revisar depois de um ciclo de vestibular, com conversão e cancelamento medidos.
+O preço fica cadastrado nas lojas e o app o lê de lá, então mudar não pede versão nova. Enquanto a compra não existir, a tela mostra os valores acima, guardados num único lugar do código. Aumento para quem já assina segue as regras de cada loja. **[padrão]:** revisar o preço depois de um ciclo de vestibular, com conversão e cancelamento medidos.
 
 ## 6. Arquitetura (SDD)
 
@@ -151,7 +154,7 @@ sequenceDiagram
 | Peça | Comportamento |
 | --- | --- |
 | `POST /v1/webhooks/billing` | Público, autenticado pelo cabeçalho secreto configurado no provedor. Grava o identificador do aviso (único) e a mensagem de saída na mesma transação e responde `200`. Não confia no conteúdo do aviso. |
-| `RefreshEntitlements` | `POST /v1/commands/refresh-entitlements`, sem payload, com `commandId`; `202`. Usado depois de comprar ou restaurar, com limite de frequência. |
+| `RefreshEntitlements` | `POST /v1/commands/refresh-entitlements`, sem payload, com `commandId`; `202`. Usado depois de comprar ou restaurar, com limite de frequência (**[padrão]**: 10 por hora por conta, `429` `RATE_LIMITED`). |
 | `SubscriptionSyncRequested` | Evento para a fila nova `billing`. O Worker lê o estado atual no provedor, então a ordem dos avisos não importa. Só grava se a leitura for mais nova que a registrada. |
 | Conciliação | Tarefa periódica que repete a consulta para assinaturas perto de vencer ou recém-vencidas. O provedor tenta reentregar o aviso [por cerca de 80 minutos](https://www.revenuecat.com/docs/integrations/webhooks) e desiste. |
 | `GetEntitlements` | Continua lendo pela `EntitlementPort` e ganha o campo `subscription`. |
@@ -168,7 +171,7 @@ subscription: {
 } | null;
 ```
 
-**No app:** depois da compra, mostra "Confirmando sua assinatura…" e consulta `GetEntitlements` até virar `PREMIUM`; se demorar, avisa que a compra foi registrada e que a liberação continua em segundo plano. Sem conexão, não há compra.
+**No app:** a biblioteca usa o `userId` como identificador da conta, só depois do login, e trocar de conta no aparelho troca o identificador antes de qualquer compra. Sem a chave pública configurada, o botão de assinar continua desativado, sem erro. Depois da compra, mostra "Confirmando sua assinatura…" e consulta `GetEntitlements` até virar `PREMIUM`; se demorar, avisa que a compra foi registrada e que a liberação continua em segundo plano. Sem conexão, não há compra.
 
 **Compras de teste:** a [revisão da Apple compra em ambiente de teste](https://developer.apple.com/help/app-review/before-submitting-for-review/configure-in-app-purchases). Produção só libera Premium por compra de teste para contas listadas, incluída a da revisão.
 
@@ -216,17 +219,17 @@ subscription: {
 | 13 | Assinante com assinatura ativa | Excluir conta | Aviso e atalho para a loja; depois, nada local nem no intermediário. |
 | 14 | App diz que comprou, servidor não confirma | `SubmitEssay` | `PREMIUM_REQUIRED`. |
 
-## 10. O que aprovar
+## 10. Aprovações
 
-| Ponto | Proposta |
-| --- | --- |
-| Onde vender | Só pela cobrança das lojas (§2.1). |
-| Como integrar | RevenueCat com `react-native-purchases`, biblioteca nova (§3). |
-| Planos | Mensal e anual, sem teste grátis e sem adicional de revisão humana (§4.1 e §2.3). |
-| Tela de planos | Só benefícios que existem (§2.3). |
-| Restauração | Assinatura presa à conta original (§4.3). |
-| Arrependimento | Devolver em 7 dias no Google Play (§4.4), sujeito a parecer. |
-| Preço | Pelo método de §5. |
+| Ponto | Definição | Situação |
+| --- | --- | --- |
+| Onde vender | Só pela cobrança das lojas (§2.1). | Aprovado em 28/12/2026. |
+| Planos | Mensal e anual, sem teste grátis (§4.1). | Aprovado em 28/12/2026. |
+| Preço | R$ 39,99 por mês e R$ 407,90 por ano (§5). | Aprovado em 28/12/2026, sujeito às faixas das lojas. |
+| Como integrar | RevenueCat com `react-native-purchases` (§3). | Aprovado em 28/12/2026. |
+| Tela de planos | Só benefícios que existem, sem adicional de revisão humana (§2.3). | [padrão] |
+| Restauração | Assinatura presa à conta original (§4.3). | [padrão] |
+| Arrependimento | Devolver em 7 dias no Google Play (§4.4). | [padrão], sujeito a parecer. |
 
 **Antes de vender, fora do código:** contas de desenvolvedor nas duas lojas; contrato de apps pagos aceito, com dados bancários e fiscais (sem ele a compra não funciona nem na revisão da Apple); inscrição no Small Business Program; perfil de pagamentos no Google Play; conta no intermediário; termos de uso e política de privacidade publicados.
 
