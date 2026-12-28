@@ -15,6 +15,9 @@ export const ROUTES: Record<MessageType, QueueName[]> = {
   EssayCorrected: ['projections', 'notifications'],
   EssayCorrectionFailed: ['projections', 'notifications'],
   MockExamCompleted: ['mock-exam-processing', 'projections'],
+  MockExamRegradeRequested: ['mock-exam-processing'],
   MockExamProcessed: ['projections', 'notifications'],
+  AccountDeletionRequested: ['account-deletion'],
+  AccountDeleted: ['projections'],
   MessageDeadLettered: ['dead-letter'],
 };

@@ -16,6 +16,7 @@ export function readModelWriter(db: Executor): ReadModelWriter {
           target: essayView.essayId,
           set: {
             status: sql`excluded.status`,
+            transcript: sql`excluded.transcript`,
             result: sql`excluded.result`,
             failureCode: sql`excluded.failure_code`,
             aggregateVersion: sql`excluded.aggregate_version`,

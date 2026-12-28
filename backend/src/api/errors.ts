@@ -2,13 +2,19 @@ import type { FastifyInstance } from 'fastify';
 import type { z } from 'zod';
 
 import {
+  AccountDeleting,
   CommandIdConflict,
+  ConsentRequired,
+  EssayPagesMissing,
   EssayQuotaExceeded,
+  EssaySubmissionLimitReached,
   InvalidCommand,
   NotFound,
   PremiumRequired,
   Unauthenticated,
 } from '../application/errors.ts';
+import { ContentImagesUnavailable } from '../application/ports/content-image.port.ts';
+import { EssayImagesUnavailable } from '../application/ports/essay-image.port.ts';
 
 import type { ApiError, ErrorCode } from '@contracts/api-error.ts';
 
@@ -33,7 +39,10 @@ const messages: Record<ErrorCode, string> = {
   VALIDATION_FAILED: 'Os dados enviados são inválidos.',
   UNAUTHENTICATED: 'Sua sessão expirou. Entre novamente.',
   PREMIUM_REQUIRED: 'A correção de redação é exclusiva do plano Premium.',
+  ACCOUNT_DELETING: 'A exclusão desta conta está em andamento. Tente entrar de novo mais tarde.',
+  CONSENT_REQUIRED: 'Autorize o uso da IA para enviar a sua redação.',
   ESSAY_QUOTA_EXCEEDED: 'Você já usou todas as correções de redação deste mês.',
+  ESSAY_PAGES_MISSING: 'Faltam fotos da redação. Envie de novo as páginas indicadas.',
   NOT_FOUND: 'Não encontramos o que você procurou.',
   COMMAND_ID_CONFLICT: 'Não foi possível processar esta solicitação.',
   RATE_LIMITED: 'Muitas solicitações em pouco tempo. Tente novamente em instantes.',
@@ -45,7 +54,10 @@ const statuses: Record<ErrorCode, number> = {
   VALIDATION_FAILED: 400,
   UNAUTHENTICATED: 401,
   PREMIUM_REQUIRED: 403,
+  ACCOUNT_DELETING: 409,
+  CONSENT_REQUIRED: 403,
   ESSAY_QUOTA_EXCEEDED: 403,
+  ESSAY_PAGES_MISSING: 409,
   NOT_FOUND: 404,
   COMMAND_ID_CONFLICT: 409,
   RATE_LIMITED: 429,
@@ -68,8 +80,13 @@ function classify(err: unknown): { code: ErrorCode; details?: Record<string, unk
   if (err instanceof ValidationFailed) return { code: 'VALIDATION_FAILED', details: { fields: err.fields } };
   if (err instanceof InvalidCommand) return { code: 'VALIDATION_FAILED' };
   if (err instanceof Unauthenticated) return { code: 'UNAUTHENTICATED' };
+  if (err instanceof AccountDeleting) return { code: 'ACCOUNT_DELETING' };
   if (err instanceof PremiumRequired) return { code: 'PREMIUM_REQUIRED' };
+  if (err instanceof ConsentRequired) return { code: 'CONSENT_REQUIRED' };
   if (err instanceof EssayQuotaExceeded) return { code: 'ESSAY_QUOTA_EXCEEDED', details: err.details };
+  if (err instanceof EssayPagesMissing) return { code: 'ESSAY_PAGES_MISSING', details: err.details };
+  if (err instanceof EssaySubmissionLimitReached) return { code: 'RATE_LIMITED', details: err.details };
+  if (err instanceof EssayImagesUnavailable || err instanceof ContentImagesUnavailable) return { code: 'SERVICE_UNAVAILABLE' };
   if (err instanceof NotFound) return { code: 'NOT_FOUND' };
   if (err instanceof CommandIdConflict) return { code: 'COMMAND_ID_CONFLICT' };
 

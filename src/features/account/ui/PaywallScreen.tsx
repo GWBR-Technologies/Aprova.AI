@@ -26,7 +26,7 @@ const addonValor = 25;
 
 const beneficios: readonly { icone: LucideIcon; titulo: string; texto: string }[] = [
   { icone: Ban, titulo: 'Zero anúncios', texto: 'Nenhum banner ou anúncio recompensado, em nenhuma tela' },
-  { icone: FileText, titulo: 'Correção de redação por IA', texto: 'Nota estimada e gráfico de evolução' },
+  { icone: FileText, titulo: 'Correção de redação por IA', texto: '5 correções por mês, com nota estimada e gráfico de evolução' },
   { icone: Flame, titulo: 'XP em dobro e proteção de sequência', texto: 'Recupera 1 dia perdido de streak por semana' },
   { icone: Clock, titulo: 'Simulados e trilha sem limite', texto: 'Todas as provas anteriores liberadas, badges exclusivas' },
 ];

@@ -1,8 +1,9 @@
-import { and, asc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 
 import type { OutboxRepository } from '../../application/ports/outbox.port.ts';
+import { accountHashOf } from './account.repository.ts';
 import type { Executor } from './database.ts';
-import { essays, mockExams, outbox } from './schema.ts';
+import { accountDeletions, essays, mockExams, outbox } from './schema.ts';
 
 /** Situação do outbox para as métricas do relay. */
 export async function outboxPendingStats(db: Executor, now: Date) {
@@ -79,7 +80,20 @@ export function outboxRepository(db: Executor): OutboxRepository {
           ),
         )
         .returning({ id: outbox.id });
-      return essayRows.length + mockExamRows.length;
+      const deletionRows = await db
+        .update(outbox)
+        .set({ publishedAt: null })
+        .from(accountDeletions)
+        .where(
+          and(
+            eq(outbox.eventType, 'AccountDeletionRequested'),
+            eq(accountDeletions.accountHash, accountHashOf(outbox.aggregateId)),
+            or(isNull(accountDeletions.completedAt), isNotNull(accountDeletions.revocation)),
+            lt(outbox.publishedAt, publishedBefore),
+          ),
+        )
+        .returning({ id: outbox.id });
+      return essayRows.length + mockExamRows.length + deletionRows.length;
     },
 
     async deletePublishedBefore(before) {

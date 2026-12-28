@@ -1,106 +1,106 @@
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+
+import type { ExamId, StudyArea } from '@contracts/queries/get-study-profile.query';
 
 import { AppText } from '@/components/AppText';
+import { Banner } from '@/components/Banner';
+import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
-import { Chip } from '@/components/Chip';
-import { EmptyState } from '@/components/EmptyState';
-import { ProgressBar } from '@/components/ProgressBar';
+import { FilterPills } from '@/components/FilterPills';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Book, ChevronRight } from '@/components/icons';
-import { Colors, MinTouchTarget, Vestibulares } from '@/constants/theme';
-import { materiaAtual, temas } from '@/mocks/estudo';
+import { StudyAreaLabels } from '@/constants/study-areas';
+import { Colors, Spacing, Vestibulares } from '@/constants/theme';
+import { useSessionState } from '@/core/api/use-session';
+import { useStudyProfile } from '@/core/study/profile';
 
-// Molde por matéria (DESIGN.md §10): outras matérias trocam apenas nome, ícone, temas e métricas.
+import { useTopicList } from '../queries/use-practice.query';
+
+const exams = (Object.keys(Vestibulares) as ExamId[]).map((id) => ({ id, label: Vestibulares[id].label }));
+const areas = [
+  { id: 'todas' as const, label: 'Todas' },
+  ...(Object.keys(StudyAreaLabels) as StudyArea[]).map((id) => ({ id, label: StudyAreaLabels[id] })),
+];
+
+const header = <ScreenHeader title="Estudo" icon={Book} leading="none" />;
+
+/** `preview` acrescenta as telas que ainda só têm dados de exemplo. */
 export function StudyScreen({ preview = false }: { preview?: boolean }) {
-  return preview ? (
-    <StudyPreview />
-  ) : (
-    <Screen header={<ScreenHeader title="Estudo" icon={Book} leading="none" />}>
-      <EmptyState icon={Book} title="Questões indisponíveis" message="As questões ainda não estão disponíveis nesta versão do app." />
-    </Screen>
-  );
+  const session = useSessionState();
+  if (session.status !== 'signedIn') return null;
+  return <Study userId={session.userId} preview={preview} />;
 }
 
-function StudyPreview() {
+function Study({ userId, preview }: { userId: string; preview: boolean }) {
   const router = useRouter();
+  const profile = useStudyProfile(userId);
+  const [chosenExam, setExam] = useState<ExamId | null>(null);
+  const [area, setArea] = useState<'todas' | StudyArea>('todas');
+  // O vestibular do perfil é só o filtro inicial: o aluno pode treinar outro.
+  const exam = chosenExam ?? profile.data?.targetExam ?? 'enem';
+  const topics = useTopicList(exam);
+  const areaParam = area === 'todas' ? '' : `&area=${area}`;
 
   return (
-    <Screen
-      gap={0}
-      header={
-        <ScreenHeader
-          title={materiaAtual.nome}
-          icon={Book}
-          leading="none"
-          right={<Chip centered label="ENEM" color={Vestibulares.enem.color} background={Colors.primaryTint} />}
-        />
-      }>
-      <View style={styles.tabs} accessibilityRole="tablist">
-        <View style={[styles.tab, styles.tabActive]} accessibilityRole="tab" accessibilityState={{ selected: true }}>
-          <AppText variant="label" color={Colors.primary}>
-            Questões
-          </AppText>
-        </View>
-        <Pressable accessibilityRole="tab" accessibilityState={{ selected: false }} onPress={() => router.push('/revisao-conteudo')} style={styles.tab}>
-          <AppText variant="label" tone="muted">
-            Revisão
-          </AppText>
-        </Pressable>
-        <Pressable accessibilityRole="tab" accessibilityState={{ selected: false }} onPress={() => router.push('/fila-revisao')} style={styles.tab}>
-          <AppText variant="label" tone="muted">
-            Erros anteriores
-          </AppText>
-        </Pressable>
-      </View>
-
-      <Card tone="accent" padding={14} style={styles.summary}>
-        <AppText variant="caption" tone="muted">
-          {materiaAtual.respondidas} questões respondidas · esta é sua matéria com maior espaço para evoluir
-        </AppText>
-        <View style={styles.summaryBar}>
-          <ProgressBar value={materiaAtual.acerto / 100} color={Colors.warning} height={6} label="Acerto geral em Matemática" />
-        </View>
-        <AppText variant="label">{materiaAtual.acerto}% de acerto</AppText>
-      </Card>
-
-      <AppText variant="subsection" style={styles.section}>
-        Temas
+    <Screen header={header}>
+      <FilterPills options={exams} value={exam} onChange={setExam} />
+      <AppText variant="subsection">Treinar questões</AppText>
+      <AppText variant="caption" tone="muted">
+        Questões de provas anteriores, com o gabarito oficial.
       </AppText>
-      <View style={styles.list}>
-        {temas.map((tema) => (
-          <Card key={tema.id} padding={14} onPress={() => router.push('/questao')} accessibilityLabel={tema.nome}>
-            <View style={styles.row}>
-              <View style={styles.flex}>
-                <AppText variant="bodyStrong">{tema.nome}</AppText>
-                <AppText variant="caption" tone="muted">
-                  {tema.acerto === null ? 'Ainda sem questões respondidas' : `${tema.respondidas} respondidas · ${tema.acerto}% de acerto`}
-                </AppText>
-                {tema.acerto !== null ? (
-                  <View style={styles.bar}>
-                    <ProgressBar value={tema.acerto / 100} height={5} />
+      <FilterPills options={areas} value={area} onChange={setArea} />
+      <Button label="Começar o treino" variant="accent" onPress={() => router.push(`/treino?exam=${exam}${areaParam}`)} />
+
+      <AppText variant="subsection">Por tema</AppText>
+      {topics.isError ? (
+        <Banner tone="error" announce message="Não foi possível carregar os temas. Verifique a conexão e tente de novo.">
+          <Button label="Tentar de novo" variant="outline" onPress={() => void topics.refetch()} />
+        </Banner>
+      ) : topics.data ? (
+        topics.data.items.length === 0 ? (
+          <AppText tone="muted">Ainda não há questões separadas por tema neste vestibular.</AppText>
+        ) : (
+          <View style={styles.list}>
+            {topics.data.items.map((topic) => (
+              <Card
+                key={topic.topicId}
+                onPress={() => router.push(`/treino?exam=${exam}&topicId=${topic.topicId}`)}
+                accessibilityLabel={`${topic.name}, ${topic.subject}`}
+              >
+                <View style={styles.row}>
+                  <View style={styles.flex}>
+                    <AppText variant="bodyStrong">{topic.name}</AppText>
+                    <AppText variant="caption" tone="muted">
+                      {topic.subject}
+                    </AppText>
                   </View>
-                ) : null}
-              </View>
-              <ChevronRight size={16} color={Colors.inkMuted} />
-            </View>
-          </Card>
-        ))}
-      </View>
+                  <ChevronRight size={16} color={Colors.inkMuted} />
+                </View>
+              </Card>
+            ))}
+          </View>
+        )
+      ) : topics.isPaused ? (
+        <AppText tone="muted">Sem conexão. Os temas aparecem quando a internet voltar.</AppText>
+      ) : (
+        <ActivityIndicator accessibilityLabel="Carregando os temas" />
+      )}
+
+      {preview ? (
+        <>
+          <Button label="Revisão (exemplo)" variant="outline" onPress={() => router.push('/revisao-conteudo')} />
+          <Button label="Erros anteriores (exemplo)" variant="outline" onPress={() => router.push('/fila-revisao')} />
+        </>
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  tabs: { flexDirection: 'row', gap: 16, borderBottomWidth: 1, borderBottomColor: Colors.border, marginBottom: 16 },
-  tab: { minHeight: MinTouchTarget, justifyContent: 'center', paddingHorizontal: 4, borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  tabActive: { borderBottomColor: Colors.primary },
-  summary: { gap: 8 },
-  summaryBar: { marginVertical: 2 },
-  section: { marginTop: 22, marginBottom: 10 },
-  list: { gap: 10 },
+  list: { gap: Spacing.two },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  bar: { marginTop: 8 },
 });

@@ -1,6 +1,6 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
-// Configurações do Pomodoro em memória: salvá-las depende do contrato de perfil (backend).
+// Configurações do Pomodoro em memória; quem as lê e salva no perfil é a rotina.
 export type FocusSettings = {
   focoMin: number;
   pausaCurtaMin: number;
@@ -9,18 +9,28 @@ export type FocusSettings = {
   som: boolean;
 };
 
-type Value = { settings: FocusSettings; update: (patch: Partial<FocusSettings>) => void };
+type Value = {
+  settings: FocusSettings;
+  update: (patch: Partial<FocusSettings>) => void;
+  /** Aplica o que veio do perfil, uma vez, se o aluno ainda não mexeu nos tempos. */
+  hydrate: (stored: FocusSettings) => void;
+};
 
 const defaults: FocusSettings = { focoMin: 25, pausaCurtaMin: 5, pausaLongaMin: 15, sessoes: 4, som: true };
 
 const FocusSettingsContext = createContext<Value | null>(null);
 
 export function FocusSettingsProvider({ children }: { children: ReactNode }) {
-  const [settings, setSettings] = useState(defaults);
-  const value = useMemo<Value>(
-    () => ({ settings, update: (patch) => setSettings((current) => ({ ...current, ...patch })) }),
-    [settings],
+  const [state, setState] = useState({ settings: defaults, settled: false });
+  const update = useCallback(
+    (patch: Partial<FocusSettings>) => setState((current) => ({ settings: { ...current.settings, ...patch }, settled: true })),
+    [],
   );
+  const hydrate = useCallback(
+    (stored: FocusSettings) => setState((current) => (current.settled ? current : { settings: stored, settled: true })),
+    [],
+  );
+  const value = useMemo<Value>(() => ({ settings: state.settings, update, hydrate }), [state.settings, update, hydrate]);
   return <FocusSettingsContext.Provider value={value}>{children}</FocusSettingsContext.Provider>;
 }
 

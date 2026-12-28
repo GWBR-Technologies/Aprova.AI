@@ -1,7 +1,10 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
+import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -9,7 +12,11 @@ import { Stepper } from '@/components/Stepper';
 import { Toggle } from '@/components/Toggle';
 import { Settings } from '@/components/icons';
 import { Colors, Radius } from '@/constants/theme';
+import { useSessionState } from '@/core/api/use-session';
+import { saveStudyProfile } from '@/core/study/profile';
 import { useFocusSettings, type FocusSettings } from '@/hooks/use-focus-settings';
+
+import { useStoredPomodoro } from './use-stored-pomodoro';
 
 type Campo = { chave: keyof Pick<FocusSettings, 'focoMin' | 'pausaCurtaMin' | 'pausaLongaMin' | 'sessoes'>; titulo: string; ajuda: string; min: number; max: number; sufixo: string };
 
@@ -21,14 +28,45 @@ const campos: readonly Campo[] = [
 ];
 
 export function PomodoroConfigScreen({ preview = false }: { preview?: boolean }) {
+  const session = useSessionState();
+  if (session.status !== 'signedIn') return null;
+  return <Config userId={session.userId} preview={preview} />;
+}
+
+function Config({ userId, preview }: { userId: string; preview: boolean }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { settings, update } = useFocusSettings();
+  const [salvando, setSalvando] = useState(false);
+  const [falhou, setFalhou] = useState(false);
+  useStoredPomodoro(userId);
+
+  const salvar = async () => {
+    setSalvando(true);
+    setFalhou(false);
+    try {
+      const delivery = await saveStudyProfile(queryClient, userId, {
+        pomodoro: {
+          focusMinutes: settings.focoMin,
+          shortBreakMinutes: settings.pausaCurtaMin,
+          longBreakMinutes: settings.pausaLongaMin,
+          sessionsUntilLongBreak: settings.sessoes,
+          soundEnabled: settings.som,
+        },
+      });
+      if (delivery !== 'failed') return router.back();
+    } catch {
+      // Sem conseguir gravar no aparelho, o aluno tenta de novo.
+    }
+    setSalvando(false);
+    setFalhou(true);
+  };
 
   return (
     <Screen
       gap={0}
       header={<ScreenHeader title="Configurar Pomodoro" icon={Settings} />}
-      footer={<Button label="Salvar" variant="accent" onPress={() => router.back()} />}>
+      footer={<Button label="Salvar" variant="accent" loading={salvando} onPress={() => void salvar()} />}>
       <AppText tone="muted" style={styles.lead}>
         Ajuste as durações de cada fase e quantas sessões de foco acontecem antes da pausa longa.
       </AppText>
@@ -63,9 +101,11 @@ export function PomodoroConfigScreen({ preview = false }: { preview?: boolean })
           </View>
         ) : null}
       </View>
-      <AppText variant="tiny" tone="muted" style={styles.note}>
-        Os ajustes valem até o app ser fechado.
-      </AppText>
+      {falhou ? (
+        <View style={styles.note}>
+          <Banner tone="error" announce message="Não foi possível salvar os tempos. Tente de novo." />
+        </View>
+      ) : null}
     </Screen>
   );
 }

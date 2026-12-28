@@ -1,6 +1,9 @@
 import type { ExamId, StudyArea } from './get-study-profile.query.ts';
 
-/** Texto corrido, ou imagem com descrição para o leitor de tela e o botão Ouvir. Fórmulas são imagens. */
+/**
+ * Texto corrido, ou imagem com descrição para o leitor de tela e o botão Ouvir. Fórmulas são imagens.
+ * A imagem vem de `GET /v1/content-assets/{assetId}`, com o token de acesso: PNG ou JPEG de até 1 MB.
+ */
 export type ContentBlock =
   | { kind: 'text'; text: string }
   | { kind: 'image'; assetId: string; description: string }; // assetId: SHA-256 do arquivo, em hexadecimal

@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -12,8 +12,11 @@ import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Book, Pause, Play } from '@/components/icons';
 import { Colors, Elevation, MinTouchTarget, Spacing } from '@/constants/theme';
+import { useSessionState } from '@/core/api/use-session';
 import { formatClock, useCountdown, useStopwatch } from '@/hooks/use-countdown';
-import { estatisticasFlowtime } from '@/mocks/foco';
+
+import { FocusStats } from './FocusStats';
+import { useFocusSession } from './use-focus-session';
 
 type Fase = 'foco' | 'pausa';
 
@@ -21,14 +24,27 @@ const noop = () => undefined;
 
 // Sem tempo fixo: o foco conta para cima e a pausa sugerida é 1/5 do tempo focado (DESIGN.md §14).
 export function FlowtimeScreen({ preview = false }: { preview?: boolean }) {
+  const session = useSessionState();
+  if (session.status !== 'signedIn') return null;
+  return <Flowtime userId={session.userId} preview={preview} />;
+}
+
+function Flowtime({ userId, preview }: { userId: string; preview: boolean }) {
   const router = useRouter();
+  const focusSession = useFocusSession(userId, 'flowtime');
   const [fase, setFase] = useState<Fase>('foco');
   const [pausaSeg, setPausaSeg] = useState(0);
   const foco = useStopwatch();
   const pausa = useCountdown(pausaSeg, noop);
   const sugerida = Math.floor(foco.elapsed / 5);
 
+  useEffect(() => {
+    if (foco.running) focusSession.run();
+    else focusSession.pause();
+  }, [foco.running, focusSession]);
+
   const descansar = () => {
+    focusSession.finish(true);
     foco.setRunning(false);
     setPausaSeg(sugerida);
     pausa.restart();
@@ -118,32 +134,7 @@ export function FlowtimeScreen({ preview = false }: { preview?: boolean }) {
         )}
       </View>
 
-      {preview ? (
-      <View style={styles.stats}>
-        <View style={styles.stat}>
-          <AppText variant="bodyStrong">{estatisticasFlowtime.sessoes}</AppText>
-          <AppText variant="tiny" tone="muted">
-            sessões hoje
-          </AppText>
-        </View>
-        <View style={styles.stat}>
-          <AppText variant="bodyStrong">{estatisticasFlowtime.foco}</AppText>
-          <AppText variant="tiny" tone="muted">
-            foco hoje
-          </AppText>
-        </View>
-        <View style={styles.stat}>
-          <AppText variant="bodyStrong">{estatisticasFlowtime.maior}</AppText>
-          <AppText variant="tiny" tone="muted">
-            maior sessão
-          </AppText>
-        </View>
-      </View>
-      ) : (
-        <AppText variant="tiny" tone="muted" align="center">
-          As sessões ainda não são salvas.
-        </AppText>
-      )}
+      <FocusStats userId={userId} method="flowtime" unit="sessões" />
     </Screen>
   );
 }
@@ -164,6 +155,4 @@ const styles = StyleSheet.create({
   play: { width: 56, height: 56, borderRadius: 28, backgroundColor: Colors.successText, alignItems: 'center', justifyContent: 'center', shadowColor: Colors.successText },
   finish: { flex: 1 },
   about: { maxWidth: 260 },
-  stats: { flexDirection: 'row', justifyContent: 'center', gap: 28, paddingTop: 14, borderTopWidth: 1, borderTopColor: Colors.border },
-  stat: { alignItems: 'center' },
 });

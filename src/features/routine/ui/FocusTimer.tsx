@@ -1,6 +1,8 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+
+import type { FocusMethod } from '@contracts/commands/record-routine-progress.command';
 
 import { AppText } from '@/components/AppText';
 import { Card } from '@/components/Card';
@@ -14,21 +16,26 @@ import { Colors, Elevation, FocusOutline, MinTouchTarget, Radius, Spacing } from
 import { useAnnouncement } from '@/hooks/use-announcement';
 import { formatClock, useCountdown } from '@/hooks/use-countdown';
 
+import { FocusStats } from './FocusStats';
+import { useFocusSession } from './use-focus-session';
+
 type Phase = 'foco' | 'pausaCurta' | 'pausaLonga';
 
 export type FocusConfig = { focoMin: number; pausaCurtaMin: number; pausaLongaMin: number | null; sessoes: number };
-export type FocusStat = { value: string; label: string; accent?: boolean };
 
 export type FocusTimerProps = {
+  userId: string;
+  method: FocusMethod;
   title: string;
   description?: string;
   config: FocusConfig;
   color: string;
-  /** Matéria em estudo e totais do dia: só existem na prévia, porque nada disso é salvo ainda. */
+  /** Matéria em estudo: só existe na prévia, porque as sessões ainda não guardam matéria. */
   materia?: string;
-  stats?: readonly FocusStat[];
   showSettings?: boolean;
   unit: string;
+  /** Nome no plural, para o total de hoje ("sessões", "blocos"). */
+  units: string;
 };
 
 const phaseLabel: Record<Phase, string> = { foco: 'Foco', pausaCurta: 'Pausa curta', pausaLonga: 'Pausa longa' };
@@ -51,8 +58,9 @@ function RoundButton({ icon: Icon, label, onPress }: { icon: LucideIcon; label: 
 }
 
 // Cronômetro de fases compartilhado por Pomodoro e 52/17.
-export function FocusTimer({ title, description, config, color, materia, stats, showSettings, unit }: FocusTimerProps) {
+export function FocusTimer({ userId, method, title, description, config, color, materia, showSettings, unit, units }: FocusTimerProps) {
   const router = useRouter();
+  const session = useFocusSession(userId, method);
   const [phase, setPhase] = useState<Phase>('foco');
   const [completed, setCompleted] = useState(0);
   const [changed, setChanged] = useState(false);
@@ -74,13 +82,25 @@ export function FocusTimer({ title, description, config, color, materia, stats, 
   }, [phase, completed, config.pausaLongaMin, config.sessoes]);
 
   const { remaining, running, toggle, reset, restart } = useCountdown(seconds, (again) => {
+    if (phase === 'foco') session.finish(true);
     next();
     again();
   });
   const skip = () => {
+    session.finish(false);
     next();
     restart();
   };
+  const restartPhase = () => {
+    session.finish(false);
+    reset();
+  };
+
+  useEffect(() => {
+    if (phase !== 'foco') return;
+    if (running) session.run(seconds);
+    else session.pause();
+  }, [phase, running, seconds, session]);
 
   useAnnouncement(changed ? `Agora: ${phaseLabel[phase]}` : null);
 
@@ -150,7 +170,7 @@ export function FocusTimer({ title, description, config, color, materia, stats, 
         </AppText>
 
         <View style={styles.controls}>
-          <RoundButton icon={RotateCcw} label="Reiniciar fase" onPress={reset} />
+          <RoundButton icon={RotateCcw} label="Reiniciar fase" onPress={restartPhase} />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={running ? 'Pausar' : 'Iniciar'}
@@ -169,24 +189,7 @@ export function FocusTimer({ title, description, config, color, materia, stats, 
         </View>
       </View>
 
-      {stats ? (
-        <View style={styles.stats}>
-          {stats.map((stat) => (
-            <View key={stat.label} style={styles.stat} accessible accessibilityLabel={`${stat.value} ${stat.label}`}>
-              <AppText variant="bodyStrong" tone={stat.accent ? 'accent' : 'default'}>
-                {stat.value}
-              </AppText>
-              <AppText variant="tiny" tone="muted">
-                {stat.label}
-              </AppText>
-            </View>
-          ))}
-        </View>
-      ) : (
-        <AppText variant="tiny" tone="muted" align="center">
-          As sessões ainda não são salvas.
-        </AppText>
-      )}
+      <FocusStats userId={userId} method={method} unit={units} />
     </Screen>
   );
 }
@@ -214,6 +217,4 @@ const styles = StyleSheet.create({
   play: { width: 72, height: 72, borderRadius: Radius.pill, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.8 },
   focused: FocusOutline,
-  stats: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.four, paddingTop: Spacing.three, borderTopWidth: 1, borderTopColor: Colors.border },
-  stat: { alignItems: 'center' },
 });

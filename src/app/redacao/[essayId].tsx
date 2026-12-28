@@ -23,7 +23,9 @@ export default function EssayStatusRoute() {
   return (
     <EssayStatusScreen
       essayId={essayId}
-      onEditAndResend={(commandId) => router.replace(`/redacao/nova?retry=${commandId}`)}
+      onReview={(commandId) => router.replace(`/redacao/foto?retry=${commandId}`)}
+      onRetake={(themeId) => router.replace(themeId ? `/redacao/foto?themeId=${themeId}` : '/redacao/nova')}
+      onNewEssay={() => router.replace('/redacao/nova')}
       onClose={() => (router.canGoBack() ? router.back() : router.replace('/redacao'))}
     />
   );

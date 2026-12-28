@@ -1,3 +1,4 @@
+import type { AccountDeleted, AccountDeletionRequested } from '@contracts/events/account.event.ts';
 import type {
   EssayThemePublished,
   EssayThemeWithdrawn,
@@ -6,7 +7,7 @@ import type {
 } from '@contracts/events/content.event.ts';
 import type { EssayCorrected, EssayCorrectionFailed, EssaySubmitted } from '@contracts/events/essay.event.ts';
 import type { EventEnvelope } from '@contracts/events/event-envelope.ts';
-import type { MockExamCompleted, MockExamProcessed } from '@contracts/events/mock-exam.event.ts';
+import type { MockExamCompleted, MockExamProcessed, MockExamRegradeRequested } from '@contracts/events/mock-exam.event.ts';
 import type { QuestionAnswered } from '@contracts/events/question.event.ts';
 import type { RoutineProgressRecorded } from '@contracts/events/routine.event.ts';
 import type { StudyProfileUpdated, StudyScheduleSaved } from '@contracts/events/study-plan.event.ts';
@@ -25,7 +26,10 @@ export type DomainEvent =
   | EssayCorrected
   | EssayCorrectionFailed
   | MockExamCompleted
-  | MockExamProcessed;
+  | MockExamRegradeRequested
+  | MockExamProcessed
+  | AccountDeletionRequested
+  | AccountDeleted;
 
 /** Mensagem técnica do backend: o relay a roteia para a fila dead-letter (§9.5 do guia). */
 export type MessageDeadLettered = EventEnvelope<

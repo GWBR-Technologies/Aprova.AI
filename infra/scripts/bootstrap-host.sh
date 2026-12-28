@@ -119,6 +119,16 @@ EOF
 systemctl daemon-reload
 systemctl enable --now aprova-disable-thp.service >/dev/null
 
+log "journald persistente e com limite: os logs dos contêineres ficam nele (infra/compose.yml)"
+install -d -m 0755 /etc/systemd/journald.conf.d
+cat > /etc/systemd/journald.conf.d/aprova.conf <<'CONF'
+[Journal]
+Storage=persistent
+SystemMaxUse=500M
+CONF
+systemctl restart systemd-journald
+journalctl --flush
+
 log "Docker do repositório oficial"
 install -m 0755 -d /etc/apt/keyrings
 curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc

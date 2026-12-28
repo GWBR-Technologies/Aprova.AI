@@ -13,8 +13,9 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
+import type { ContentDraft } from '../../application/ports/content-admin.port.ts';
 import type { ContentStatus } from '../../application/ports/essay-theme.port.ts';
-import { read, users, write } from './schema.ts';
+import { read, users, write } from './schema-base.ts';
 
 import type { ContentBlock, ForeignLanguage, OptionId, Question } from '@contracts/queries/get-exam-paper-questions.query.ts';
 import type { ExamId, StudyArea } from '@contracts/queries/get-study-profile.query.ts';
@@ -29,7 +30,7 @@ export const contentDrafts = write.table(
     id: uuid('id').primaryKey().defaultRandom(),
     slug: text('slug').notNull().unique(), // identifica a prova ou o tema entre cargas
     contentVersion: integer('content_version').notNull(), // informada no arquivo
-    content: jsonb('content').$type<Record<string, unknown>>().notNull(),
+    content: jsonb('content').$type<ContentDraft>().notNull(),
     contentHash: text('content_hash').notNull(), // SHA-256 do JSON canônico
     importedBy: text('imported_by').notNull(),
     importedAt: timestamptz('imported_at').notNull(),
@@ -202,4 +203,14 @@ export const questionView = read.table(
     asOf: timestamptz('as_of').notNull(),
   },
   (t) => [index('question_view_paper').on(t.paperId), index('question_view_practice').on(t.exam, t.sortKey)],
+);
+
+// Quais imagens cada prova ou tema publicado usa. Uma imagem sem linha aqui não é servida.
+export const contentAssetView = read.table(
+  'content_asset_view',
+  {
+    assetId: text('asset_id').notNull(), // SHA-256 do arquivo, em hexadecimal
+    ownerId: uuid('owner_id').notNull(), // prova ou tema
+  },
+  (t) => [primaryKey({ columns: [t.assetId, t.ownerId] }), index('content_asset_view_owner').on(t.ownerId)],
 );
