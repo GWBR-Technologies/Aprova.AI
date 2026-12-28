@@ -1,22 +1,16 @@
 import { Tabs } from 'expo-router';
 
-import { Colors, MinTouchTarget } from '@/constants/theme';
+import { TabBar } from '@/components/TabBar';
 
-// As abas só existem para o que tem contrato aprovado; as demais entram com seus contextos.
+// A ordem das telas define a ordem da barra: o Início (`index`) fica no centro.
 export default function TabsLayout() {
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: Colors.primary,
-        tabBarInactiveTintColor: Colors.inkMuted,
-        tabBarStyle: { backgroundColor: Colors.surfaceRaised, borderTopColor: Colors.border, minHeight: MinTouchTarget + 16 },
-        tabBarLabelStyle: { fontSize: 13, fontWeight: '600' },
-        tabBarIconStyle: { display: 'none' },
-      }}
-    >
-      <Tabs.Screen name="index" options={{ title: 'Redação' }} />
-      <Tabs.Screen name="conta" options={{ title: 'Conta' }} />
+    <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }} initialRouteName="index">
+      <Tabs.Screen name="estudo" options={{ title: 'Estudo' }} />
+      <Tabs.Screen name="simulados" options={{ title: 'Simulados' }} />
+      <Tabs.Screen name="index" options={{ title: 'Início' }} />
+      <Tabs.Screen name="redacao" options={{ title: 'Redação' }} />
+      <Tabs.Screen name="perfil" options={{ title: 'Perfil' }} />
     </Tabs>
   );
 }
