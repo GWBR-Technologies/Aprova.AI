@@ -5,7 +5,10 @@ import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-n
 import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
+import { IconButton } from '@/components/IconButton';
 import { Screen } from '@/components/Screen';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { X } from '@/components/icons';
 import { Colors, MinTouchTarget, Radius, Spacing } from '@/constants/theme';
 
 export type CapturedPhoto = {
@@ -33,7 +36,7 @@ export function PhotoCapture({ onCaptured, onCancel }: PhotoCaptureProps) {
 
   if (!permission) {
     return (
-      <Screen>
+      <Screen header={<ScreenHeader title="Câmera" leading="close" onBack={onCancel} />}>
         <ActivityIndicator accessibilityLabel="Verificando a permissão da câmera" />
       </Screen>
     );
@@ -44,9 +47,9 @@ export function PhotoCapture({ onCaptured, onCancel }: PhotoCaptureProps) {
     const canAsk = permission.canAskAgain;
     return (
       <Screen
+        header={<ScreenHeader title="Câmera" leading="none" />}
         footer={<Button label="Cancelar" variant="outline" onPress={onCancel} />}
       >
-        <AppText variant="title">Câmera</AppText>
         <Banner
           tone={canAsk ? 'info' : 'warning'}
           message={
@@ -81,9 +84,10 @@ export function PhotoCapture({ onCaptured, onCancel }: PhotoCaptureProps) {
   return (
     <View style={styles.root}>
       <View style={styles.top}>
-        <Button label="Cancelar" variant="outline" onPress={onCancel} />
+        {/* Sobre o fundo escuro, o botão contornado em azul não teria contraste. */}
+        <IconButton icon={X} variant="overlay" color={Colors.onPrimary} accessibilityLabel="Cancelar" onPress={onCancel} />
         <AppText tone="onPrimary" style={styles.hint}>
-          Enquadre a folha inteira, com boa luz e sem sombras.
+          Enquadre a folha inteira, em pé, com boa luz e sem sombras.
         </AppText>
       </View>
 
