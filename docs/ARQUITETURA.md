@@ -128,6 +128,7 @@ Um comando ou uma consulta só existe no código depois de entrar nestas tabelas
 | `AnswerQuestion` | `POST /v1/commands/answer-question` | Registra uma resposta. Os campos do payload seguem em aberto. | `QuestionAnswered` | Inicial |
 | `RecordRoutineProgress` | `POST /v1/commands/record-routine-progress` | Registra uma sessão de foco (`method`, `startedAt`, `focusSeconds`, `breakSeconds`, `completed`). | `RoutineProgressRecorded` | Inicial; payload aprovado em 27/12/2026 |
 | `SubmitEssay` | `POST /v1/commands/submit-essay` | Envia uma redação, com a regra de Premium e cota. Leva o tema e o número de fotos, sem texto (§14). | `EssaySubmitted` | Inicial; envio por foto aprovado em 27/12/2026 |
+| `RefreshEntitlements` | `POST /v1/commands/refresh-entitlements` | Pede a leitura da assinatura no provedor, depois de comprar ou restaurar ([`specs/assinatura-premium.md`](specs/assinatura-premium.md)). | `SubscriptionSyncRequested` | Proposta |
 | `CompleteMockExam` | `POST /v1/commands/complete-mock-exam` | Conclui um simulado. Além de `mockExamId`, os campos seguem em aberto. | `MockExamCompleted` | Inicial |
 | `UpdateStudyProfile` | `POST /v1/commands/update-study-profile` | Atualização parcial do perfil de estudo e das configurações do Pomodoro. | `StudyProfileUpdated` | Aprovado em 27/12/2026 |
 | `SaveStudySchedule` | `POST /v1/commands/save-study-schedule` | Substitui o cronograma inteiro. | `StudyScheduleSaved` | Aprovado em 27/12/2026 |
@@ -198,6 +199,7 @@ O catálogo inicial deriva dos fluxos descritos no pedido de arquitetura. Um eve
 | `EssayCorrectionFailed` | Worker `essay-correction` | Projetor de redações e Worker `notifications` |
 | `MockExamCompleted` | Comando `CompleteMockExam` | Worker `mock-exam-processing` |
 | `MockExamRegradeRequested` (proposto) | Carga de conteúdo, quando o gabarito muda | Worker `mock-exam-processing` |
+| `SubscriptionSyncRequested` (proposto) | Comando `RefreshEntitlements`, webhook de cobrança e conciliação | Worker `billing` |
 | `MockExamProcessed` | Worker `mock-exam-processing` | Projetor de desempenho e Worker `notifications` |
 | `StudyProfileUpdated` | Comando `UpdateStudyProfile` | Projetor de perfil de estudo |
 | `StudyScheduleSaved` | Comando `SaveStudySchedule` | Projetor de cronograma |
@@ -540,7 +542,7 @@ Cada item abaixo exige decisão antes de qualquer implementação que dependa de
 | Contrato exato do GPT 6.1 - Terra | `AiPort`, limites de taxa e prompts. | Parcial: identificador, preços, limites de contexto e de saída e suporte a saída estruturada confirmados (§7). Em aberto: limite de taxa da conta. O formato do resultado está em [`specs/correcao-redacao.md`](specs/correcao-redacao.md), §6. |
 | Rubrica de correção de redação e regras de simulado | Esquema do resultado da IA e dos eventos. | Rubrica do Enem aprovada em 27/12/2026 ([`specs/correcao-redacao.md`](specs/correcao-redacao.md)); em aberto a Fuvest e a validação da amostra. Do simulado, está decidido mostrar acertos; faltam as regras de questão anulada. |
 | Origem dos temas de redação e das questões | Modelo de conteúdo, carga e revisão. | Decidido em 27/12/2026: provas anteriores por vestibular, começando pelo Enem; só se publica o que tiver uso liberado; o simulado mostra acertos, sem nota estimada; carga e revisão por duas pessoas ([`specs/questoes-e-simulados.md`](specs/questoes-e-simulados.md), §7). Em aberto: parecer sobre o Enem, autorizações da Fuvest e da Comvest e os contratos propostos no §4. |
-| Fonte do plano Premium (assinatura, cobrança, preço, período de teste) | Implementação real de `EntitlementPort` e custos de loja. | Em aberto; custos estimados nos guias. |
+| Fonte do plano Premium (assinatura, cobrança, preço, período de teste) | Implementação real de `EntitlementPort` e custos de loja. | Em aberto; proposta em [`specs/assinatura-premium.md`](specs/assinatura-premium.md). |
 | Janela da cota de redação (mês corrido ou 30 dias móveis) | Regra de `SubmitEssay` e texto da interface. | Premissa: mês corrido em `America/Sao_Paulo`; confirmar com o produto. |
 | Exceção: `GetEntitlements` lê o write store pela `EntitlementPort` | O plano e a cota precisam ser exatos; a alternativa são os eventos `PlanChanged` e `UserRegistered` mais uma projeção. | Decidido: a exceção foi aprovada. |
 | Exceção: `GetConsents` lê o write store | O consentimento precisa ser exato. | Decidido em 27/12/2026. |

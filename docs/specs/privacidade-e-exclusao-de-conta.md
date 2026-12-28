@@ -47,6 +47,7 @@ Inclui o que já está implementado e à espera de merge. E-mail e nome **não**
 | Expo (push) | Token do aparelho e o aviso, só com identificadores | Envio ainda não testado. |
 | Google e Apple | O próprio login | Os provedores entregam um token de identidade; o backend guarda só o identificador. |
 | Coletor de métricas e logs | Identificadores técnicos | Ver o guia de DevOps. |
+| Intermediário de assinaturas (proposto) | Identificador da conta e histórico de compras | Ver [`assinatura-premium.md`](assinatura-premium.md) §8. |
 
 Vários desses serviços ficam fora do Brasil. A transferência internacional tem regras próprias ([LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm), art. 33). `[PRECISA ESCLARECER: mecanismo de transferência, com o jurídico]`
 
