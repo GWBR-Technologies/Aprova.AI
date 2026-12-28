@@ -20,6 +20,7 @@ import { type AiPrices, aiCostUsd, makeEssayCorrectionProcessor } from '../worke
 import { makeMockExamProcessor } from '../workers/mock-exam-processing/mock-exam-processing.worker.ts';
 import { makeNotificationsProcessor } from '../workers/notifications/notifications.worker.ts';
 import { makeProjectionsProcessor } from '../workers/projections/projections.worker.ts';
+import { aiConnectionFromEnv } from './ai.ts';
 import { intEnv, numberEnv, optionalEnv, requireEnv, requirePositiveInt } from './env.ts';
 import { onShutdown } from './shutdown.ts';
 import { essayImagesFromEnv, storageClientFromEnv } from './storage.ts';
@@ -121,7 +122,9 @@ if (prompt) {
     outputPerM: numberEnv('AI_PRICE_OUTPUT_PER_M') ?? fail('AI_PRICE_OUTPUT_PER_M'),
   };
   const timeoutMs = requirePositiveInt('AI_TIMEOUT_MS');
-  const ai = openAiAdapter({ apiKey: requireEnv('OPENAI_API_KEY'), model: requireEnv('AI_MODEL'), timeoutMs, prompts: essayCorrectionPrompts, transcriptionPrompts: essayTranscriptionPrompts });
+  const { baseURL, apiKey, simulated } = aiConnectionFromEnv();
+  if (simulated) logger.warn({}, 'IA simulada: as transcrições e as notas são inventadas');
+  const ai = openAiAdapter({ baseURL, apiKey, model: requireEnv('AI_MODEL'), timeoutMs, prompts: essayCorrectionPrompts, transcriptionPrompts: essayTranscriptionPrompts });
   queue.port.consume(
     'essay-correction',
     makeEssayCorrectionProcessor({
