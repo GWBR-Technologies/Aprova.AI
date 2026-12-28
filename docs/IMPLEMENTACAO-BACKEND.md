@@ -179,6 +179,7 @@ export type SubmitEssayPayload = {
 | `GetConsents` | `GET /v1/me/consents` | Por finalidade: `requiredVersion`, `granted` (aceite vigente dessa versão) e o último registro, `asOf` |
 | `GetPerformanceSummary` | `GET /v1/me/performance` | Questões respondidas e acertos por área e matéria, simulados, redações, foco e `reviewDueCount`, `asOf`; tudo zerado enquanto não há dados. Sem nota estimada |
 | `GetQuestionProgress` | `GET /v1/me/question-progress?after=&limit=` | Por questão já respondida: a última resposta e o estado da revisão, só com identificadores; `nextAfter` e `asOf` |
+| `GetStudyStreak` | `GET /v1/me/study-streak` | Dias seguidos de estudo (`current`), recorde (`longest`), o que foi feito hoje e os últimos 7 dias, `asOf`; tudo zerado enquanto não há estudo |
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados, `asOf` |
 | `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | `status` e `MockExamResult` (acertos, total, por área, anuladas, erros com a resposta certa, tempo gasto e `recalculated`), `asOf` |
 | `GetEssayThemeList` | `GET /v1/essay-themes?exam=` | Temas publicados do vestibular, do mais recente para o mais antigo, `asOf` |
@@ -464,6 +465,7 @@ Perfil, cronograma e foco têm colunas tipadas, em `schema-study.ts` (migração
 - `write.study_schedules` e `write.study_schedule_blocks`: o cronograma e os blocos dele. O `block_id` vem do app e só é único dentro do cronograma do aluno.
 - `write.focus_sessions`: uma linha por sessão, com `id` igual ao `commandId`. Substitui `write.routine_progress`, que continua no banco sem receber linhas; removê-la fica para uma migração de contração.
 - `read.study_profile_view`, `read.study_schedule_view` e `read.focus_daily` (chave: aluno, dia e método).
+- `read.study_daily` (migração `0012_study_daily`): uma linha por aluno e dia com alguma atividade, com as quantidades de questões, foco, simulados e redações (§11.1).
 
 ### 5.1 Esquema `write`
 
@@ -536,6 +538,7 @@ CREATE TABLE write.essays (
   prompt_version text,
   model          text,
   failure_code   text,
+  submitted_at   timestamptz,         -- envio no aparelho; nulo antes da migração 0012
   created_at     timestamptz NOT NULL DEFAULT now(),
   updated_at     timestamptz NOT NULL DEFAULT now()
 );
@@ -1266,6 +1269,15 @@ Questões respondidas (`question_progress`), com `QuestionAnswered` e `MockExamP
 - **Revisão** (`domain/study/question-progress.ts`): a questão errada vence em 1 dia; acertada na data ou depois, volta em 3 e em 7 dias e sai com o terceiro acerto. Acertar antes da data não muda nada, e errar recomeça. Os intervalos ficam em `REVIEW_INTERVAL_DAYS`; ao mudá-los, rode a reconstrução.
 - **Reconstrução:** `npm run progress:rebuild -- --database <banco>` refaz as linhas de todos os alunos, com o sistema no ar. Rode uma vez depois de publicar a `0008`, para incluir o que já tinha sido respondido.
 
+Dias de estudo (`study_daily`), com `QuestionAnswered`, `MockExamProcessed`, `RoutineProgressRecorded` e `EssaySubmitted`:
+
+- O evento só aponta o fato. O projetor descobre o dia dele e refaz esse dia inteiro a partir do write store, com um bloqueio por aluno. Como em `question_progress`, evento repetido ou fora de ordem não muda o resultado, sem `processed_events`.
+- O dia é o de `America/Sao_Paulo`, pelo horário do aparelho e nunca depois do recebimento: a hora da resposta, o fim do simulado, o fim da sessão de foco e o envio da redação (`submitted_at`). O que chega atrasado conta no dia em que foi feito.
+- O fim da sessão de foco é o início mais o foco e as pausas, porque o comando não traz a hora do fim. Uma sessão que passa da meia-noite conta aqui no segundo dia e, em `focus_daily`, no primeiro.
+- As questões do dia são as diferentes, somando treino e simulado corrigido. Questão em branco não conta, e o simulado em branco conta como simulado.
+- A linha guarda quantidades, e não se o dia conta. A meta fica em `STUDY_DAY_GOAL` (`domain/study/study-streak.ts`) e é aplicada na leitura: mudá-la não exige reconstrução, mas muda também a sequência passada.
+- **Reconstrução:** o mesmo `npm run progress:rebuild`. Rode depois de publicar a `0012`, para incluir o estudo anterior a ela.
+
 O `as_of` de cada linha é o instante da aplicação; é ele que a API devolve.
 
 ### 11.2 Consultas
@@ -1277,6 +1289,7 @@ Handlers de consulta (`application/queries`) leem **apenas** `read.*`, não impo
 - `GetMockExamHistory` e `GetMockExamResult`: leitura direta das projeções.
 - `GetPerformanceSummary`: montado na leitura, a partir de `question_progress`, `mock_exam_view`, `essay_view` e `focus_daily`. Matéria forte e fraca só aparecem com pelo menos duas matérias de 10 questões respondidas e aproveitamento diferente; no empate, vale a mais respondida. Redação de texto insuficiente fica de fora. Os limites são constantes do handler.
 - `GetQuestionProgress`: todas as questões que o aluno já respondeu, em páginas de até 500 por `question_id`. O app monta a fila de revisão com esta lista e o texto que já tem.
+- `GetStudyStreak`: lê todos os dias do aluno em `read.study_daily` e calcula a sequência no pedido, porque ela depende de que dia é hoje. Hoje sem estudo ainda não quebra a sequência que terminou ontem. Não há congelamento nem recuperação de dia perdido.
 - Acervo (§1.7): leitura de `read.essay_theme_view`, `read.exam_paper_view` e `read.question_view`. A consulta das questões de um simulado não devolve o gabarito.
 
 ### 11.3 Consistência e atraso
@@ -1316,6 +1329,7 @@ Se o projetor atrasa, a consulta devolve um `asOf` antigo e a interface sinaliza
 | `GET /v1/me/study-profile` | Consulta | `200` com campos nulos quando não há perfil |
 | `GET /v1/me/study-schedule` | Consulta | `200` com listas vazias quando não há cronograma |
 | `GET /v1/me/focus-summary` | Consulta | Totais de hoje, por método e no geral |
+| `GET /v1/me/study-streak` | Consulta | `200` com tudo zerado quando não há estudo |
 | `GET /healthz` | Operação | Liveness: o processo responde |
 | `GET /readyz` | Operação | Readiness: Postgres e Redis respondem |
 | `GET /metrics` | Operação | Porta interna; **nunca** exposta pelo proxy |
@@ -2029,3 +2043,24 @@ O formato da API foi conferido na documentação do RevenueCat em 28/12/2026, e 
 - a resposta verdadeira da API, inclusive a duração dos produtos (sem ela, o plano mensal ou anual sai do tamanho do período) e como chega uma compra reembolsada;
 - se o identificador da assinatura continua o mesmo nas renovações, o que a documentação sugere, mas não afirma;
 - se uma assinatura ativa pode ser restaurada em outra conta depois de o cliente original ser apagado.
+
+### 21.19 Sequência de dias (28/12/2026)
+
+Prontas a projeção e a consulta `GetStudyStreak` (§11). Não há biblioteca nova nem comando ou evento novo. São propostas e esperam aprovação no merge:
+
+- o que faz um dia contar: 5 questões diferentes, 15 minutos de foco, um simulado concluído ou uma redação enviada;
+- a sequência continua valendo até o fim do dia seguinte ao último estudo, sem congelamento nem recuperação;
+- o que foi feito sem conexão conta no dia em que aconteceu, mesmo que chegue depois, e pode refazer a sequência.
+
+A migração `0012_study_daily` cria `read.study_daily`, a coluna `write.essays.submitted_at` e um índice em `write.focus_sessions`. Depois dela, suba os Workers novos e rode `npm run progress:rebuild` (§11.1). A redação anterior à migração conta no dia em que o servidor a recebeu. A exclusão de conta apaga as linhas da projeção.
+
+Para desfazer, pare a API e os Workers e volte o código para a versão anterior. Só se perde a hora do envio das redações feitas no intervalo:
+
+```sql
+BEGIN;
+DROP TABLE "read"."study_daily";
+DROP INDEX "write"."focus_sessions_user";
+ALTER TABLE "write"."essays" DROP COLUMN "submitted_at";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798482079889;
+COMMIT;
+```
