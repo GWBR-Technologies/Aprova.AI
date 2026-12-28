@@ -156,6 +156,24 @@ describe('createOutbox', () => {
     expect(stateOf(db, 'a1')).toMatchObject({ state: 'queued-locally', attempts: 0 });
   });
 
+  it('um relato parado pelo limite diário não segura as respostas do aluno', async () => {
+    const calls: string[] = [];
+    const { outbox, db, advance } = setup(async (route, command) => {
+      calls.push(command.commandId);
+      if (route === 'submit-feedback') throw new ApiRequestError({ kind: 'http', status: 429 });
+      return accepted(command.commandId);
+    });
+    await outbox.enqueue({ userId: 'u1', route: 'submit-feedback', command: envelope('r1') });
+    await outbox.flush('u1');
+    advance(1);
+    await outbox.enqueue({ userId: 'u1', route: 'answer-question', command: envelope('q1') });
+    await outbox.flush('u1');
+
+    expect(calls).toEqual(['r1', 'q1']);
+    expect(stateOf(db, 'q1')).toMatchObject({ state: 'received' });
+    expect(stateOf(db, 'r1')).toMatchObject({ state: 'queued-locally' });
+  });
+
   it('agenda o próximo envio pelo primeiro de cada fila, sem repetir em seguida', async () => {
     const { outbox, advance, setTimer } = setup(async () => {
       throw new ApiRequestError({ kind: 'network' });

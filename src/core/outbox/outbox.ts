@@ -56,13 +56,15 @@ const SILENT_ROUTE = 'register-push-token';
 /** A recusa de uma redação fica na lista até o aluno ver; as demais recusas não têm o que ele fazer. */
 const KEPT_FAILURE_ROUTE = 'submit-essay';
 
-type Lane = 'essay' | 'general';
+type Lane = 'essay' | 'general' | 'feedback';
 /**
  * Cada fila sai em ordem, e uma fila parada não segura a outra: o envio de fotos pode ficar
  * indisponível por muito tempo. O aceite do uso de IA anda junto da redação, porque precisa chegar antes.
+ * O relato tem fila própria: passado o limite diário, ele espera sem segurar as respostas do aluno.
  */
 const ESSAY_ROUTES = new Set(['record-consent', KEPT_FAILURE_ROUTE]);
-const laneOf = (route: string): Lane => (ESSAY_ROUTES.has(route) ? 'essay' : 'general');
+const laneOf = (route: string): Lane =>
+  ESSAY_ROUTES.has(route) ? 'essay' : route === 'submit-feedback' ? 'feedback' : 'general';
 
 /** `min(2^attempts × 2 s, 5 min)` mais até 20% de sorteio, para não sincronizar aparelhos. */
 export function backoffDelayMs(attempts: number, random: () => number = Math.random): number {
