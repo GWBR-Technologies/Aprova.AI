@@ -57,7 +57,10 @@ export type PackQuestion = Question & {
 
 `GET /v1/content/changes?since={revision}&schema=1`, autenticado, devolve o que mudou: provas, questões e assuntos novos ou alterados, e os identificadores retirados. O app pede ao abrir e quando a conexão volta, no máximo uma vez por hora, aplica cada página numa transação e **só grava a revisão depois da última**. Repetir é inofensivo.
 
-- `reset: true` quando a revisão do app não serve (por exemplo, banco restaurado de um backup): apaga o acervo local e aplica tudo.
+- A revisão acompanha o relógio, em segundos: é o maior entre a anterior mais 1 e a hora atual. Com um contador simples, depois de restaurar um backup ela poderia alcançar a dos aparelhos com outro conteúdo, e eles não receberiam a correção.
+- `reset: true` quando a revisão do app não serve (por exemplo, maior que a do servidor). Vem **só na primeira página**. O app troca o acervo inteiro de uma vez, depois da última página, para uma interrupção não deixar o acervo pela metade.
+- Prova retirada inteira vem em `removedPaperIds`, sem listar as questões: o app apaga as dela junto.
+- **Limite:** depois de restaurar um backup, um app que não se conectar antes da próxima publicação pode manter um item que o backup não tem, até esse item ser publicado ou retirado de novo.
 - Um formato que o app não conhece é ignorado, e o pacote atual continua valendo.
 - A retirada só alcança quem se conecta. E a versão publicada na loja continua levando o pacote antigo: **numa retirada por direito de uso, publicar também uma versão nova do app**.
 
@@ -125,7 +128,7 @@ As telas que hoje mostram dados de exemplo seguem esta regra quando passarem a t
 
 | Contexto | Objeto | Regras |
 | --- | --- | --- |
-| Conteúdo | `ContentRevision` | Contador que só cresce. Cada publicação, correção de gabarito e retirada avança e registra o que mudou. |
+| Conteúdo | `ContentRevision` | Número que só cresce, ligado ao relógio (§3.1). Cada publicação, correção de gabarito e retirada avança e registra o que mudou. |
 | App | `ContentLibrary` | Acervo local numa revisão. Aplica um pacote ou uma diferença por inteiro, ou não aplica. |
 | App | `Availability` | Função única de (item, há conexão, simulado em andamento) para "aparece ou não". Toda tela usa a mesma. |
 
@@ -151,13 +154,16 @@ Especificados, sem implementação. Usam questões inventadas.
 | 6 | Diferença interrompida na segunda página | Próxima abertura | Revisão antiga; refaz e conclui. |
 | 7 | Questão retirada | Diferença | Some do treino e da fila. |
 | 8 | Gabarito corrigido | Diferença | O treino usa o novo. |
-| 9 | `since` maior que a revisão do servidor | Pedido | `reset: true`. |
+| 9 | `since` maior que a revisão do servidor | Pedido | `reset: true` na primeira página. |
 | 10 | App atualizado com pacote mais antigo que o local | Abrir | Mantém o local. |
 | 11 | Simulado em andamento | Perde a conexão | Continua, com as imagens. |
 | 12 | Prova com imagem | Sem conexão | Não dá para começar. |
 | 13 | Resposta sem conexão a questão retirada depois | Envio | Aceita. |
 | 14 | Resposta ainda no outbox | Abrir a revisão | A questão não está na fila do dia. |
 | 15 | Qualquer tela da tabela do §4 | Sem conexão | Comporta-se como descrito. |
+| 16 | Troca completa interrompida | Próxima abertura | O acervo anterior continua inteiro. |
+| 17 | Prova retirada inteira | Diferença | A prova e as questões dela somem. |
+| 18 | Banco restaurado e nova publicação | Revisão nova | Maior que a de qualquer aparelho atualizado antes. |
 
 ## 7. O que aprovar
 
