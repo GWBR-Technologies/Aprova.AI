@@ -85,6 +85,7 @@ describe.skipIf(!dbUrl)('exclusão de conta com PostgreSQL', () => {
     await owner.execute(sql`INSERT INTO "read".essay_view (essay_id, user_id, status, aggregate_version, created_at, as_of) VALUES (${id}, ${user}, 'processing', 1, now(), now())`);
     await owner.execute(sql`INSERT INTO "read".mock_exam_view (mock_exam_id, user_id, status, aggregate_version, created_at, as_of) VALUES (${id}, ${user}, 'processing', 1, now(), now())`);
     await owner.execute(sql`INSERT INTO "read".performance_summary (user_id, data, as_of) VALUES (${user}, '{}', now())`);
+    await owner.execute(sql`INSERT INTO "read".question_progress (user_id, question_id, exam, area, selected_option, answered_at, streak, times_wrong, answer_key_version, as_of) VALUES (${user}, ${questionId}, 'enem', 'humanas', 'A', now(), 0, 0, 1, now())`);
     await owner.execute(sql`INSERT INTO "read".study_profile_view (user_id, aggregate_version, as_of) VALUES (${user}, 1, now())`);
     await owner.execute(sql`INSERT INTO "read".study_schedule_view (user_id, weekdays, blocks, aggregate_version, as_of) VALUES (${user}, '{1}', '[]', 1, now())`);
     await owner.execute(sql`INSERT INTO "read".focus_daily (user_id, day, method, sessions, completed_sessions, focus_seconds, longest_focus_seconds, as_of) VALUES (${user}, '2026-10-31', 'pomodoro', 1, 1, 60, 60, now())`);
