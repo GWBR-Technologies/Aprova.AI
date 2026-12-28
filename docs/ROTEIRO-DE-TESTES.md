@@ -4,6 +4,8 @@ Este roteiro ensina como testar o Aprova.AI em um iPhone e em um Android, sem pr
 
 As mensagens entre aspas são o texto exato que o app mostra. Se o texto for diferente, anote isso também.
 
+As seções 8 a 13 são as novas desta versão: modo offline, desempenho, revisão de erros, lembretes, fonte ampliada, feedback e planos.
+
 ## Antes de começar
 
 - **Versão do app:** instale o build de teste (preview) enviado pela equipe. Não use o build de desenvolvimento: ele mostra telas com dados de exemplo, que não são reais.
@@ -12,7 +14,7 @@ As mensagens entre aspas são o texto exato que o app mostra. Se o texto for dif
 - **Internet:** comece com Wi-Fi. Os passos marcados como "sem internet" pedem para desligar o Wi-Fi e os dados móveis, e depois ligar de novo.
 - **Permissões:** o app pede acesso à câmera, para fotografar a redação, e pode pedir permissão para avisos. Aceite quando o passo pedir e recuse quando o passo pedir para recusar.
 - **Servidor:** as telas que buscam dados precisam do servidor de teste. Se ele estiver fora do ar, o app mostra uma mensagem de erro. Isso é um resultado a anotar, não um erro do seu teste.
-- **Fora deste roteiro:** assistente de texto e de voz, conquistas, compartilhar, paywall e revisão de conteúdo. Essas telas só existem no build de desenvolvimento e ainda não têm dados reais. A revisão de erros faz parte do roteiro (seção 9). A assinatura do Premium também não está disponível neste app, então não há compra para testar.
+- **Fora deste roteiro:** assistente de texto e de voz, conquistas, compartilhar, paywall e revisão de conteúdo. Essas telas só existem no build de desenvolvimento e ainda não têm dados reais. A revisão de erros faz parte do roteiro (seção 9). A compra e a restauração do Premium não são testadas aqui: a seção 13 cobre só a tela de planos.
 
 ## 1. Entrada e conta
 
@@ -95,7 +97,7 @@ As mensagens entre aspas são o texto exato que o app mostra. Se o texto for dif
 
 | Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
 | --- | --- | --- | --- | --- |
-| 6.1 | Abra a aba Perfil. | Aparecem o título "Configurações" e o bloco do plano. Se a conta for gratuita, aparece "Plano gratuito". Se for Premium, aparece "Plano Premium", com "Correções de redação neste mês: X de Y usadas". Depois, a lista: "Métodos de foco", "Vestibular principal", "Objetivo de nota", "Cronograma de estudo", "Uso de IA na redação", "Excluir minha conta" e "Sair da conta". | ☐ Ok ☐ Falhou | |
+| 6.1 | Abra a aba Perfil. | Aparecem o título "Configurações" e o bloco do plano. Se a conta for gratuita, aparece "Plano gratuito". Se for Premium, aparece "Plano Premium", com "Correções de redação neste mês: X de Y usadas". Depois, a lista: "Métodos de foco", "Vestibular principal", "Objetivo de nota", "Cronograma de estudo", "Lembretes e avisos" (seção 10), "Uso de IA na redação", "Excluir minha conta" e "Sair da conta". No grupo "AJUDA", aparece "Enviar feedback" (seção 12). Se a conta for gratuita, o bloco do plano também mostra "Ver planos" (seção 13). | ☐ Ok ☐ Falhou | |
 | 6.2 | Toque em "Objetivo de nota", escolha a prova e a nota e toque em "Salvar objetivo". | Volta ao Perfil, e a linha "Objetivo de nota" mostra "N pontos". Se não salvar, aparece "Não foi possível salvar o objetivo. Tente de novo." | ☐ Ok ☐ Falhou | |
 | 6.3 | Toque em "Cronograma de estudo" e depois em "Adicionar", na seção "Blocos de estudo". | Abre "Novo bloco", com os campos "O que estudar" (exemplo: "Ex.: Matemática · Funções"), "Horário", "Duração", "Dias" e "Vestibular". | ☐ Ok ☐ Falhou | |
 | 6.4 | Toque em "Concluir bloco" sem preencher o nome. | Aparece "Dê um nome ao bloco.". Depois, sem escolher nenhum dia, aparece "Escolha pelo menos um dia.". | ☐ Ok ☐ Falhou | |
@@ -179,6 +181,31 @@ Para este passo, aumente o tamanho da fonte do aparelho até o maior valor. O ca
 
 Se algum texto ficar cortado, sobreposto ou fora da tela, anote o nome da tela e o passo. Essa é uma falha, mesmo que o texto apareça.
 
+## 12. Feedback e relato de problemas
+
+| Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
+| --- | --- | --- | --- | --- |
+| 12.1 | Vá em Perfil, no grupo "AJUDA", e toque em "Enviar feedback". | Abre a tela "Enviar feedback", com o texto "Conte o que aconteceu ou o que poderia melhorar.", o campo "Detalhes (opcional)" e o botão "Enviar". | ☐ Ok ☐ Falhou | |
+| 12.2 | Escreva um detalhe e toque em "Enviar". | Aparece "Recebemos o seu relato. Obrigado por ajudar.". Toque em "Concluir" para voltar. | ☐ Ok ☐ Falhou | |
+| 12.3 | (Sem internet) Desligue a internet, escreva um detalhe e toque em "Enviar". | Aparece "Seu relato ficou guardado no aparelho e será enviado quando houver conexão.". Ao ligar a internet, o envio acontece sozinho. | ☐ Ok ☐ Falhou | |
+| 12.4 | Em Estudo, abra o treino, responda uma questão e toque em "Relatar um problema". | Abre a tela "Relatar um problema", com "O que está errado?" e as opções "O gabarito está errado", "O texto tem erro", "Problema na imagem", "A matéria ou o assunto está errado" e "Outro problema". | ☐ Ok ☐ Falhou | |
+| 12.5 | Escolha "Outro problema" e deixe o campo "Descreva o que aconteceu" vazio. | O botão "Enviar" fica desativado, com a dica "Descreva o que aconteceu.". | ☐ Ok ☐ Falhou | |
+| 12.6 | Escreva o que aconteceu e toque em "Enviar". | Aparece "Recebemos o seu relato. Obrigado por ajudar.". | ☐ Ok ☐ Falhou | |
+| 12.7 | Abra o resultado de um simulado (passo 4.10) e toque no ícone de bandeira ao lado de uma questão. | Abre a tela "Relatar um problema" para aquela questão, com as opções de motivo. | ☐ Ok ☐ Falhou | |
+
+## 13. Planos e assinatura
+
+A compra depende da loja e da chave de configuração do build. Por isso, este roteiro só confere a tela de planos. Se a loja não estiver configurada no build, os passos abaixo mostram isso, e é o resultado esperado.
+
+| Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
+| --- | --- | --- | --- | --- |
+| 13.1 | Com a conta gratuita e a internet ligada, vá em Perfil e observe o bloco do plano. | Aparece "Plano gratuito", com "A correção de redação por IA é um recurso Premium." e o botão "Ver planos". Se o build não tiver a chave da loja, aparece também "A assinatura ainda não está disponível neste app.". | ☐ Ok ☐ Falhou | |
+| 13.2 | Toque em "Ver planos". | Abre a tela de planos, com os benefícios "Correção de redação por IA", com "5 correções por mês em temas do Enem. A nota por competência é uma estimativa, não a oficial da prova.", e "Evolução das notas", com "As notas das suas redações aparecem no Desempenho.". | ☐ Ok ☐ Falhou | |
+| 13.3 | Observe os planos. | Aparecem "PLANO MENSAL" e "PLANO ANUAL", com o aviso de renovação automática até você cancelar. Enquanto a loja responde, aparece "Carregando os preços da loja…". Se a loja não responder, aparece "Não foi possível falar com a loja.". Anote qualquer preço que apareça antes de a loja responder. | ☐ Ok ☐ Falhou | |
+| 13.4 | Observe o botão "Assinar agora" e o botão "Restaurar compras". | Sem a loja configurada, "Assinar agora" fica desativado. Se você tocar em "Restaurar compras" com uma conta sem assinatura, aparece "Não encontramos assinatura ativa nesta conta da loja. Se você assinou com outro login, Google ou Apple, entre com ele.". | ☐ Ok ☐ Falhou | |
+| 13.5 | (Sem internet) Desligue a internet e abra "Ver planos". | Aparece "A assinatura precisa de internet.". | ☐ Ok ☐ Falhou | |
+| 13.6 | Toque em "Fechar" (o X no topo). | Você volta para a tela anterior, sem comprar nada. | ☐ Ok ☐ Falhou | |
+
 ## Anexo para a equipe: onde fica cada tela
 
 Este anexo é para a equipe, não para quem testa. Ele liga cada seção do roteiro ao código da ponta `docs/roteiroTestes`, para facilitar a correção de falhas.
@@ -196,9 +223,13 @@ Este anexo é para a equipe, não para quem testa. Ele liga cada seção do rote
 | 9. Desempenho e revisão | `(planejamento)/desempenho.tsx`, `(questoes)/fila-revisao.tsx`, cartão em `(tabs)/index.tsx` | `performance/ui/PerformanceScreen.tsx`, `questions/ui/ReviewQueueScreen.tsx`, cartão "Revisão de erros" em `StudyScreen.tsx`, cartão "Desempenho" em `home/ui/HomeScreen.tsx` |
 | 10. Lembretes e avisos | `(conta)/avisos.tsx`, linha em `(tabs)/perfil.tsx` e `(planejamento)/cronograma.tsx` | `account/ui/NotificationSettingsScreen.tsx`, `core/reminders/study-reminders.ts` (blocos), `core/reminders/timer-alert.ts` e `use-timer-alert.ts` (fases do cronômetro), `features/routine/events/ReminderSync.tsx` (montado em `app/_layout.tsx`) |
 | 11. Fonte ampliada | (todas) | `hooks/use-large-text.ts` (limite de 1,3), usado em `FocusStats.tsx`, `PomodoroConfigScreen.tsx`, `EssayResultView.tsx`, `MockExamRunScreen.tsx`, `ReviewQueueScreen.tsx` e `PerformanceScreen.tsx` |
+| 12. Feedback e relato | `relatar.tsx`, `(tabs)/perfil.tsx` (grupo "AJUDA") | `feedback/ui/FeedbackScreen.tsx`, `ReasonList.tsx`, `components/ReportProblemButton.tsx`, `constants/feedback.ts` (em `feat/assinaturaPremium`) |
+| 13. Planos | `(gamificacao)/paywall.tsx`, bloco do plano em `(tabs)/perfil.tsx` | `account/ui/PaywallScreen.tsx`, `PlanCard.tsx`, `core/billing/store-config.ts` (em `feat/assinaturaPremium`) |
 
 Telas que só existem no build de desenvolvimento, fora do roteiro (lista em `src/constants/routes.ts`, `DEV_ONLY_ROUTES`): `(questoes)/revisao-conteudo`, `(redacoes)/redacao-resultado`, `(gamificacao)/conquistas`, `(gamificacao)/compartilhar`, `(gamificacao)/paywall`, `(assistente)/assistente-texto` e `(assistente)/assistente-voz`. A `(questoes)/fila-revisao` já não é exclusiva do desenvolvimento.
 
 Nas telas de Início, Estudo, Perfil, Foco, Cronograma e Objetivo de nota, a prop `preview` é `__DEV__`. No build de teste ela é falsa, então essas telas mostram só dados reais ou o estado vazio.
 
-**Ainda não incluído nesta versão** (aguardam as branches do Front-End): feedback, tela de planos e sequência de dias. Também falta a conferência com TalkBack e VoiceOver em aparelho real (`docs/DESIGN.md`, pendente, e guia Front-End §11.4), que não entra no roteiro de quem testa.
+As seções 12 e 13 vêm de `feat/assinaturaPremium` (ba41227), que ainda não está na `development`. Os passos delas precisam ser conferidos de novo quando essa branch entrar.
+
+**Ainda não incluído nesta versão** (aguarda a branch do Front-End): sequência de dias. Também falta a conferência com TalkBack e VoiceOver em aparelho real (`docs/DESIGN.md`, pendente, e guia Front-End §11.4), que não entra no roteiro de quem testa.
