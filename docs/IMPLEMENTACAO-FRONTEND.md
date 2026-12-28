@@ -1033,7 +1033,7 @@ Para abrir o app completo num computador, com o servidor local de `infra/dev`. O
 
 - **Login.** Com `__DEV__` e `EXPO_PUBLIC_DEV_LOGIN_URL` apontando para a própria máquina, a tela de login ganha “Entrar como aluno de teste”. O app pede o token ao emissor e usa o login de sempre; o servidor local confere o token.
 - **HTTP.** Só em desenvolvimento, e só para `localhost`, `127.0.0.1` e `10.0.2.2`, a API e a URL de envio das fotos aceitam HTTP. No build publicado, só HTTPS.
-- **Build.** O app tem módulos nativos e não roda no Expo Go: é preciso `npx expo run:ios` (ou `run:android`, com as portas redirecionadas pelo `adb reverse`).
+- **Build.** O app tem módulos nativos e não roda no Expo Go: é preciso `npx expo run:ios` (ou `run:android`, com as portas redirecionadas pelo `adb reverse`). Os scripts `npm run ios` e `npm run android` fazem o mesmo; o build cria as pastas `ios/` e `android/`, que ficam fora do repositório.
 
 ### 18.14 Primeiro acesso, login no iOS e ícones
 
