@@ -29,7 +29,7 @@ A decisão sobre a origem não resolve o direito de usar. Pela [Lei 9.610/1998](
 
 **Enem:** desde 28/12/2026, as provas do Enem entram como `cleared`. A licença é a que o Inep declara no site (tabela acima), e cada questão e tema guarda a prova de origem (`sourceUrl`) e o crédito (`credit`).
 
-As questões com obra de terceiros (tirinha, foto, letra de música, trecho literário) são listadas à parte. Para retirar uma, marca-se `denied` e publica-se uma versão nova da prova.
+As questões com obra de terceiros (tirinha, foto, letra de música, trecho literário) são listadas à parte. Para retirar uma, marca-se `denied` e publica-se uma versão nova da prova. A questão sai do acervo e chega como removida a quem pede as [diferenças](questoes-no-app-e-offline.md), a imagem dela deixa de ser servida e as demais continuam no treino. A prova fica incompleta e **deixa de ser oferecida como simulado** (§4.4). Um aparelho que não se conectar mantém o que veio no pacote; para sair também do pacote, gera-se outro e publica-se uma versão nova do app.
 
 **Atribuição na tela:** a licença pede o [crédito e o link da licença](https://creativecommons.org/licenses/by-nd/3.0/deed.pt). Onde houver questão ou tema do Enem, a tela mostra o crédito, o nome da licença com o link e o link para a prova oficial. **[padrão]:** no simulado em andamento aparecem o crédito e o nome da licença, e os links ficam no começo e no resultado, para não tirar o aluno da prova.
 
