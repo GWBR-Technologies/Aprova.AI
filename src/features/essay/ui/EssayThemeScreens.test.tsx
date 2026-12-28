@@ -121,6 +121,8 @@ describe('EssayThemeScreen', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Abrir a prova oficial' }));
     expect(openURL).toHaveBeenCalledWith('https://provas.example/2022.pdf');
+    await fireEvent.press(screen.getByRole('button', { name: 'Licença CC BY-ND 3.0' }));
+    expect(openURL).toHaveBeenLastCalledWith(expect.stringContaining('creativecommons.org/licenses/by-nd/3.0'));
 
     await fireEvent.press(screen.getByRole('button', { name: 'Fotografar a redação' }));
     expect(onPhotograph).toHaveBeenCalledTimes(1);

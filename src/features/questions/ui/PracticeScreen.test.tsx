@@ -117,6 +117,7 @@ describe('PracticeScreen', () => {
     expect(screen.getByText('Resposta correta.')).toBeOnTheScreen();
     expect(screen.getByText('Porque sim.')).toBeOnTheScreen();
     expect(screen.getByText('Questão inventada para teste')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Licença CC BY-ND 3.0' })).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Próxima questão' }));
     expect(screen.getByText('Fim das questões')).toBeOnTheScreen();
@@ -144,6 +145,7 @@ describe('PracticeScreen', () => {
     expect(await screen.findByText('Conta inventada 2')).toBeOnTheScreen();
     expect(screen.getByText(notice)).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Abrir a prova oficial' })).not.toBeOnTheScreen();
+    expect(screen.getByText(/· Licença CC BY-ND 3\.0$/)).toBeOnTheScreen();
 
     await answerAndGoOn();
     expect(screen.getByText('Fim das questões')).toBeOnTheScreen();
