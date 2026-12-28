@@ -27,13 +27,14 @@ Na raiz do repositório:
 ```
 
 Na primeira vez, ele instala as bibliotecas e compila o app, o que leva de 10 a 30 minutos. Nas outras, é rápido.
-O servidor está pronto quando aparece:
+Deu certo quando aparecem estas duas linhas:
 
 ```
 SERVIDOR NO AR em http://127.0.0.1:38080
+APP ABERTO no simulador. Toque em "Entrar como aluno de teste".
 ```
 
-No app, toque em **Entrar como aluno de teste**. A conta já tem Premium.
+A conta de teste já tem Premium.
 
 | Comando | O que faz |
 | --- | --- |
@@ -44,8 +45,8 @@ No app, toque em **Entrar como aluno de teste**. A conta já tem Premium.
 | `./infra/dev/app.sh parar` | Para tudo e guarda os dados |
 | `./infra/dev/app.sh limpar` | Para tudo e apaga as contas, respostas e redações de teste |
 
-`--acervo /caminho` indica outra pasta para os três arquivos. Ctrl+C fecha só o empacotador do app; o servidor
-continua no ar até o `parar`. Rodar o comando de novo reinicia o servidor com o código atual e guarda os dados.
+`--acervo /caminho` indica outra pasta para os três arquivos. Tudo continua no ar, mesmo com o
+Terminal fechado, até o `parar`. Rodar o comando de novo reinicia o servidor com o código atual e guarda os dados.
 
 ## O que não é de verdade
 
@@ -66,7 +67,8 @@ continua no ar até o `parar`. Rodar o comando de novo reinicia o servidor com o
 | `Da outra vez foi usado o Docker` | Abra o Docker Desktop e espere ele ficar pronto |
 | `não subiu. Fim do registro dele` | O motivo está nas linhas abaixo da mensagem; o registro inteiro está em `infra/dev/.local/registros/` |
 | `a pasta ios/ não corresponde a esta versão do app` | `./infra/dev/app.sh --refazer-nativo` |
-| O build do iPhone falha | O servidor continua no ar. Copie as últimas linhas do erro; quase sempre é o Xcode ou o CocoaPods |
+| `APP NÃO ABRIU: ele foi instalado, mas não carregou` | Toque no ícone do aprovaAi no simulador. Se o iPhone perguntar se pode abrir, toque em Abrir |
+| `APP NÃO ABRIU: o build falhou` | O servidor continua no ar. Copie as últimas linhas do erro; quase sempre é o Xcode ou o CocoaPods |
 | O macOS pergunta se o `node` aceita conexões | Tanto faz: o simulador funciona com "Negar" |
 | O app pede login de novo depois do `limpar` | É o esperado: a conta antiga foi apagada. Entre outra vez |
 | A conta perdeu o Premium depois de excluir a conta no app | Rode `./infra/dev/app.sh servidor`: ele recria a conta |
@@ -80,4 +82,5 @@ continua no ar até o `parar`. Rodar o comando de novo reinicia o servidor com o
 - `apoio/login-local.mjs` troca, só neste ambiente, o endereço das chaves de login do Google e da Apple. A API confere o
   token como em produção. O arquivo recusa rodar fora de desenvolvimento ou com o banco em outra máquina.
 - As variáveis do terminal não passam para o servidor, então uma chave real exportada nele não é usada.
-- Portas: 38080 (API), 34020 (login), 34010 (IA), 39000 (armazenamento), 35432 (Postgres) e 36379 (Redis).
+- Portas: 38080 (API), 34020 (login), 34010 (IA), 39000 (armazenamento), 35432 (Postgres), 36379 (Redis) e
+  8081 (empacotador do app).

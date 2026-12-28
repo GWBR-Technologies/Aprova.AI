@@ -19,7 +19,7 @@ const IMAGES = path.join(LOCAL, 'imagens');
 const PACK = path.join(LOCAL, 'pacote-enem.json');
 const STATE = path.join(LOCAL, 'estado.json');
 
-const PORTS = { api: 38080, login: 34020, ia: 34010, armazenamento: 39000, postgres: 35432, redis: 36379 };
+const PORTS = { api: 38080, login: 34020, ia: 34010, armazenamento: 39000, postgres: 35432, redis: 36379, empacotador: 8081 }; // o Expo só abre o app na 8081
 const METRICS = { api: 39464, relay: 39465, worker: 39466 };
 const DATABASE = 'aprovaai_local';
 const PG_USER = 'aprova_admin';
@@ -175,7 +175,7 @@ function startProcess(name, command, args, env, cwd = BACKEND) {
   child.unref();
   closeSync(log);
   // Só o nome do arquivo: o ps troca os acentos do caminho.
-  const mark = path.basename(args.findLast((arg) => /\.m?[jt]s$/.test(arg)) ?? command);
+  const mark = path.basename(args.findLast((arg) => /\.m?[jt]s$|\/cli$/.test(arg)) ?? command);
   updateState((state) => (state.processes[name] = { pid: child.pid, mark }));
 }
 
@@ -418,8 +418,9 @@ function prepareNativeFolder(platform, rebuild) {
   for (const file of sources) hash.update(readFileSync(path.join(ROOT, file)));
   const version = hash.digest('hex');
   const exists = existsSync(path.join(ROOT, platform));
+  const isCurrent = exists && readState().native?.[platform] === version;
+  if (isCurrent && rebuild !== 'sempre') return;
   if (exists && !rebuild) {
-    if (readState().native?.[platform] === version) return;
     throw new Stop(
       `O servidor está no ar, mas a pasta ${platform}/ não corresponde a esta versão do app. Ela não vai para o Git e
    pode ser refeita. Se você não mexeu nela à mão, rode:
@@ -443,19 +444,42 @@ function prepareNativeFolder(platform, rebuild) {
 const appEnv = () => ({
   ...process.env,
   LANG: 'en_US.UTF-8',
+  // Sem isso, o app procuraria o empacotador pelo endereço da rede, que muda com o Wi-Fi e a VPN.
+  REACT_NATIVE_PACKAGER_HOSTNAME: '127.0.0.1',
   EXPO_PUBLIC_API_URL: API,
   EXPO_PUBLIC_DEV_LOGIN_URL: `${LOGIN}/e2e/token`,
   CONTENT_PACK_FILE: PACK,
 });
 
-function openApp(platform, rebuildNative) {
+async function openApp(platform, rebuildNative) {
   prepareNativeFolder(platform, rebuildNative);
+
+  step('Empacotador do app');
+  await stopProcess('empacotador');
+  await requireFreePort('empacotador');
+  const cli = path.join(ROOT, 'node_modules', 'expo', 'bin', 'cli');
+  startProcess('empacotador', process.execPath, [cli, 'start', '--dev-client', '--port', String(PORTS.empacotador)], appEnv(), ROOT);
+  await waitFor('empacotador', async () => (await (await fetch(`http://127.0.0.1:${PORTS.empacotador}/status`)).text()).includes('running'), 120);
+
   step('App no simulador (na primeira vez, o build leva de 10 a 30 minutos)');
-  info('No app, toque em "Entrar como aluno de teste". Ctrl+C aqui fecha só o empacotador; o servidor continua.');
   // Dentro do emulador, 127.0.0.1 é ele mesmo: as portas são ligadas às desta máquina.
-  if (platform === 'android') for (const port of [PORTS.api, PORTS.login, PORTS.armazenamento]) run('adb', ['reverse', `tcp:${port}`, `tcp:${port}`], { stdio: 'ignore' });
-  const { status } = spawnSync('npx', ['expo', `run:${platform}`], { cwd: ROOT, env: appEnv(), stdio: 'inherit' });
-  if (status) throw new Stop('O app não abriu: o motivo está nas linhas acima. O servidor continua no ar.');
+  if (platform === 'android') {
+    for (const port of [PORTS.api, PORTS.login, PORTS.armazenamento, PORTS.empacotador]) run('adb', ['reverse', `tcp:${port}`, `tcp:${port}`], { stdio: 'ignore' });
+  }
+  const { status } = spawnSync('npx', ['expo', `run:${platform}`, '--no-bundler'], { cwd: ROOT, env: appEnv(), stdio: 'inherit' });
+  if (status !== 0) throw new Stop('APP NÃO ABRIU: o build falhou, e o motivo está nas linhas acima. O servidor continua no ar.');
+
+  info('App instalado. Esperando a primeira tela.');
+  // O build termina antes de o app pedir o código: só o pedido prova que ele abriu.
+  await waitFor('empacotador', logHas('empacotador', 'Bundled'), 180).catch(() => {
+    throw new Stop(
+      `APP NÃO ABRIU: ele foi instalado, mas não carregou. No simulador, toque no ícone do aprovaAi; se aparecer uma pergunta, toque em Abrir.
+   Fim do registro do empacotador (${path.join(LOGS, 'empacotador.log')}):\n\n${lastLines('empacotador')}`,
+    );
+  });
+  console.log(`
+APP ABERTO no simulador. Toque em "Entrar como aluno de teste".
+   Mudou o código do app? Ele recarrega sozinho. Os registros ficam em ${LOGS}`);
 }
 
 // --- Comandos ---------------------------------------------------------------------------------------------------
@@ -486,7 +510,7 @@ SERVIDOR NO AR em ${API}
 
   const problems = appProblems(platform);
   if (problems.length > 0) throw new Stop(`O servidor está no ar, mas falta isto para abrir o app:\n   - ${problems.join('\n   - ')}\n   Depois, rode o mesmo comando de novo.`);
-  openApp(platform, rebuildNative);
+  await openApp(platform, rebuildNative);
 }
 
 function check({ acervo, platform }) {
@@ -508,21 +532,21 @@ function check({ acervo, platform }) {
 }
 
 async function status() {
-  for (const name of SERVER) info(`${isAlive(name) ? 'no ar  ' : 'parado '} ${name}`);
+  for (const name of [...SERVER, 'empacotador']) info(`${isAlive(name) ? 'no ar  ' : 'parado '} ${name}`);
   const ready = await fetch(`${API}/readyz`).then((r) => r.ok, () => false);
   info(ready ? `API respondendo em ${API}` : 'API sem resposta');
   info(`Registros em ${LOGS}`);
 }
 
 async function down() {
-  for (const name of SERVER) await stopProcess(name);
+  for (const name of [...SERVER, 'empacotador']) await stopProcess(name);
   await services()?.stop();
   info('Tudo parado. Os dados continuam guardados para a próxima vez.');
 }
 
 async function erase() {
   mkdirSync(LOGS, { recursive: true });
-  for (const name of SERVER) await stopProcess(name);
+  for (const name of [...SERVER, 'empacotador']) await stopProcess(name);
   const service = requireServices();
   await service.erase();
   if (service.id !== 'docker') await service.stop();
@@ -552,7 +576,8 @@ const HELP = `App completo nesta máquina, sem conta externa.
    ./infra/dev/app.sh limpar          para tudo e apaga as contas e respostas de teste
 
    --acervo /caminho    pasta com os três arquivos do Enem (padrão: Downloads)
-   --refazer-nativo     gera de novo a pasta ios/ ou android/ antes de abrir o app`;
+   --refazer-nativo     gera de novo a pasta ios/ ou android/ antes de abrir o app
+   --refazer-nativo-se-mudou   o mesmo, só quando ela não corresponde a esta versão do app`;
 
 async function main(argv) {
   const args = [...argv];
@@ -569,7 +594,7 @@ async function main(argv) {
   const options = {
     acervo: take('--acervo', true),
     platform: take('--android') ? 'android' : 'ios',
-    rebuildNative: take('--refazer-nativo'),
+    rebuildNative: take('--refazer-nativo') ? 'sempre' : take('--refazer-nativo-se-mudou') && 'se-mudou',
   };
   if (args.length > 0) throw new Stop(`Não entendi "${args.join(' ')}".\n\n${HELP}`);
   switch (command) {
