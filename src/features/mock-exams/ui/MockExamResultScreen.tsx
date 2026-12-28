@@ -8,6 +8,7 @@ import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
+import { ContentCredit } from '@/components/ContentCredit';
 import { IconButton } from '@/components/IconButton';
 import { OfflineNotice } from '@/components/OfflineNotice';
 import { ProgressBar } from '@/components/ProgressBar';
@@ -22,7 +23,7 @@ import { useOutboxOfResource } from '@/core/outbox/use-resource-row';
 import { useIsOnline } from '@/hooks/use-is-online';
 
 import { formatDuration, LanguageLabels, paperTitle } from '../queries/attempt.mapper';
-import { useMockExamResult } from '../queries/use-mock-exams.query';
+import { useExamPaper, useMockExamResult } from '../queries/use-mock-exams.query';
 
 export function MockExamResultScreen({ mockExamId }: { mockExamId: string }) {
   const session = useSessionState();
@@ -99,6 +100,8 @@ function Result({ userId, mockExamId }: { userId: string; mockExamId: string }) 
 
 function Completed({ result }: { result: MockExamResult }) {
   const router = useRouter();
+  // O resultado não traz o crédito: ele está na prova guardada no aparelho.
+  const source = useExamPaper(result.paper.paperId).data?.questions[0];
   const report = (item: MockExamResult['wrong'][number]) =>
     router.push(
       feedbackHref('mock_result', {
@@ -183,6 +186,8 @@ function Completed({ result }: { result: MockExamResult }) {
           </Card>
         </>
       ) : null}
+
+      {source ? <ContentCredit exam={result.paper.exam} credit={source.credit} sourceUrl={source.sourceUrl} /> : null}
     </>
   );
 }

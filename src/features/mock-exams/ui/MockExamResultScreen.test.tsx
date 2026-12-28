@@ -11,7 +11,11 @@ import { MockExamResultScreen } from './MockExamResultScreen';
 const mockApiGet = jest.fn<Promise<unknown>, [string]>();
 const mockRow = jest.fn<Promise<Partial<OutboxRow> | null>, [string, string]>();
 
-jest.mock('@/core/content/instance', () => ({}));
+jest.mock('@/core/content/instance', () => ({
+  library: {
+    paper: async () => ({ paper: {}, questions: [{ credit: 'Crédito de teste', sourceUrl: 'https://provas.example/caderno.pdf' }] }),
+  },
+}));
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
   useRouter: () => ({ replace: jest.fn(), back: jest.fn(), push: mockPush, canGoBack: () => true }),
@@ -92,6 +96,14 @@ describe('MockExamResultScreen', () => {
     expect(screen.getByText('7. Ficaram fora do total.')).toBeOnTheScreen();
     expect(screen.getByText(/foi recalculado/)).toBeOnTheScreen();
     expect(screen.queryByText(/pontos|TRI/)).not.toBeOnTheScreen();
+  });
+
+  it('credita a prova guardada no aparelho, com a licença e o caderno oficial', async () => {
+    await renderScreen();
+
+    expect(await screen.findByText('Crédito de teste')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Licença CC BY-ND 3.0' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Abrir a prova oficial' })).toBeOnTheScreen();
   });
 
   it('relata uma questão do resultado com o que foi marcado nela', async () => {

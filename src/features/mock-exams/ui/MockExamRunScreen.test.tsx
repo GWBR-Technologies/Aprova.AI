@@ -106,6 +106,9 @@ describe('MockExamRunScreen', () => {
     await fireEvent.press(option('A'));
     expect(mockSave).toHaveBeenLastCalledWith('user-1', { answers: {}, index: 0 });
     expect(screen.queryByText(/Correta|Incorreta/)).not.toBeOnTheScreen();
+    // Durante a prova a licença é citada, sem link que tire o aluno dela.
+    expect(screen.getByText('Questão inventada · Licença CC BY-ND 3.0')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /Licença|prova oficial/ })).not.toBeOnTheScreen();
   });
 
   it('finaliza só depois de avisar das questões em branco, e envia todas', async () => {
