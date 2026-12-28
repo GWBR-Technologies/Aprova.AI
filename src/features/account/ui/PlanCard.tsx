@@ -5,14 +5,16 @@ import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Spacing } from '@/constants/theme';
+import { isStoreConfigured } from '@/core/billing/store-config';
+import { openSubscriptionManagement } from '@/core/billing/subscription';
 import { formatDayMonth } from '@/hooks/format-day-month';
 
 import { usePlan } from '../queries/use-plan.query';
+import { BILLING_ISSUE, describeSubscription } from './subscription-text';
 
 export type PlanCardProps = {
   userId: string;
-  /** Abre a tela de planos; só existe enquanto ela for uma prévia de desenvolvimento. */
-  onSeePlans?: () => void;
+  onSeePlans: () => void;
 };
 
 export function PlanCard({ userId, onSeePlans }: PlanCardProps) {
@@ -37,7 +39,20 @@ export function PlanCard({ userId, onSeePlans }: PlanCardProps) {
     );
   }
 
-  const { plan: name, essayQuota } = plan.data;
+  const { plan: name, essayQuota, subscription } = plan.data;
+  const problem = subscription?.billingIssue ? (
+    <AppText variant="caption" tone="error">
+      {BILLING_ISSUE}
+    </AppText>
+  ) : null;
+  const manage = subscription ? (
+    <Button
+      size="sm"
+      variant="outline"
+      label="Gerenciar assinatura"
+      onPress={() => void openSubscriptionManagement(subscription.store)}
+    />
+  ) : null;
 
   if (name === 'PREMIUM' && essayQuota) {
     return (
@@ -47,6 +62,13 @@ export function PlanCard({ userId, onSeePlans }: PlanCardProps) {
           Correções de redação neste mês: {essayQuota.used} de {essayQuota.limit} usadas. Renova em{' '}
           {formatDayMonth(essayQuota.resetsAt)}.
         </AppText>
+        {subscription ? (
+          <AppText variant="caption" tone="muted">
+            {describeSubscription(subscription)}
+          </AppText>
+        ) : null}
+        {problem}
+        {manage}
       </Card>
     );
   }
@@ -54,10 +76,13 @@ export function PlanCard({ userId, onSeePlans }: PlanCardProps) {
   return (
     <Card tone="accent" style={styles.card}>
       <AppText variant="bodyStrong">Plano gratuito</AppText>
-      <AppText variant="caption" tone="muted">
-        A correção de redação por IA é um recurso Premium. A assinatura ainda não está disponível neste app.
-      </AppText>
-      {onSeePlans ? <Button size="sm" variant="accent" label="Ver planos" onPress={onSeePlans} /> : null}
+      {problem ?? (
+        <AppText variant="caption" tone="muted">
+          A correção de redação por IA é um recurso Premium.
+          {isStoreConfigured() ? '' : ' A assinatura ainda não está disponível neste app.'}
+        </AppText>
+      )}
+      {manage ?? <Button size="sm" variant="accent" label="Ver planos" onPress={onSeePlans} />}
     </Card>
   );
 }

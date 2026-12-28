@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, Linking } from 'react-native';
 
 import type { EntitlementsView } from '@contracts/queries/get-entitlements.query';
 import type { StudyProfileView } from '@contracts/queries/get-study-profile.query';
@@ -59,12 +59,12 @@ const consents = {
 
 let client: QueryClient;
 
-async function renderAccount(preview = false, waitForPlan = true) {
+async function renderAccount(waitForPlan = true) {
   // gcTime 0 evita temporizadores abertos depois do teste.
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   await render(
     <QueryClientProvider client={client}>
-      <AccountScreen preview={preview} />
+      <AccountScreen />
     </QueryClientProvider>,
   );
   // Espera a consulta do plano para o estado não mudar depois do teste.
@@ -93,7 +93,7 @@ afterEach(() => {
 describe('AccountScreen', () => {
   it('sem conexão, esconde plano, uso de IA e exclusão, e mantém o que funciona no aparelho', async () => {
     mockOnline = false;
-    await renderAccount(false, false);
+    await renderAccount(false);
 
     expect(screen.getByText('Plano, uso de IA e exclusão da conta precisam de internet.')).toBeOnTheScreen();
     expect(screen.queryByText(/^Plano (Premium|gratuito)/)).not.toBeOnTheScreen();
@@ -112,13 +112,29 @@ describe('AccountScreen', () => {
     expect(mockApiGet).toHaveBeenCalledWith('/v1/me/entitlements');
   });
 
-  it('no plano gratuito não promete redações ilimitadas nem oferece planos fora da prévia', async () => {
+  it('no plano gratuito não promete redações ilimitadas e leva aos planos', async () => {
     mockApiGet.mockImplementation(async (path) => (path === '/v1/me/study-profile' ? profile : free));
     await renderAccount();
 
     expect(screen.getByText('Plano gratuito')).toBeOnTheScreen();
     expect(screen.queryByText(/ilimitad/i)).not.toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Ver planos' })).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Ver planos' }));
+    expect(mockPush).toHaveBeenCalledWith('/paywall');
+  });
+
+  it('com assinatura, mostra o que acontece na data e leva à loja onde ela foi feita', async () => {
+    const subscribed: EntitlementsView = {
+      ...premium,
+      subscription: { store: 'APP_STORE', period: 'MONTHLY', willRenew: false, periodEndsAt: '2027-01-15T12:00:00Z', billingIssue: true },
+    };
+    mockApiGet.mockImplementation(async (path) => (path === '/v1/me/entitlements' ? subscribed : consents));
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    await renderAccount();
+
+    expect(screen.getByText('Assinatura mensal: termina em 15/01.')).toBeOnTheScreen();
+    expect(screen.getByText(/não conseguiu cobrar a sua assinatura/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Gerenciar assinatura' }));
+    expect(open).toHaveBeenCalledWith('https://apps.apple.com/account/subscriptions');
   });
 
   it('oferece nova tentativa quando o plano não carrega', async () => {
@@ -128,7 +144,7 @@ describe('AccountScreen', () => {
       if (failures-- > 0) throw new Error('rede');
       return premium;
     });
-    await renderAccount(false, false);
+    await renderAccount(false);
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Tentar de novo' }));
 
@@ -136,7 +152,7 @@ describe('AccountScreen', () => {
   });
 
   it('mostra o vestibular e o objetivo do perfil, sem dados de exemplo', async () => {
-    await renderAccount(false);
+    await renderAccount();
 
     expect(await screen.findByRole('button', { name: 'Vestibular principal, Fuvest' })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Objetivo de nota, 720 pontos' })).toBeOnTheScreen();
@@ -155,7 +171,7 @@ describe('AccountScreen', () => {
 
   it('leva ao feedback geral, também sem conexão', async () => {
     mockOnline = false;
-    await renderAccount(false, false);
+    await renderAccount(false);
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Enviar feedback' }));
 
@@ -168,16 +184,6 @@ describe('AccountScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Excluir minha conta' }));
 
     expect(mockPush).toHaveBeenCalledWith('/excluir-conta');
-  });
-
-  it('na prévia leva aos planos e não oferece conquistas, que ainda não têm regras', async () => {
-    mockApiGet.mockImplementation(async (path) => (path === '/v1/me/entitlements' ? free : consents));
-    await renderAccount(true);
-
-    await fireEvent.press(screen.getByRole('button', { name: 'Ver planos' }));
-
-    expect(mockPush).toHaveBeenCalledWith('/paywall');
-    expect(screen.queryByText('Conquistas')).not.toBeOnTheScreen();
   });
 
   it('sai direto quando não há envios pendentes', async () => {

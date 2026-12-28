@@ -73,8 +73,7 @@ function AccountGroup({ userId }: { userId: string }) {
   );
 }
 
-/** `preview` abre a tela de planos, que só existe em desenvolvimento enquanto não houver compra. */
-export function AccountScreen({ preview = false }: { preview?: boolean }) {
+export function AccountScreen() {
   const router = useRouter();
   const state = useSessionState();
   const online = useIsOnline();
@@ -115,7 +114,7 @@ export function AccountScreen({ preview = false }: { preview?: boolean }) {
   return (
     <Screen header={<ScreenHeader title="Configurações" icon={Settings} leading="none" />}>
       {state.status === 'signedIn' && online ? (
-        <PlanCard userId={state.userId} onSeePlans={preview ? () => router.push('/paywall') : undefined} />
+        <PlanCard userId={state.userId} onSeePlans={() => router.push('/paywall')} />
       ) : null}
 
       {state.status === 'signedIn' ? <StudyGroup userId={state.userId} /> : null}
