@@ -1,0 +1,24 @@
+# Sobreposto ao compose.e2e.yml no teste de carga. Os processos do servidor dividem 2 CPUs, como os 2 OCPU da VM,
+# com os limites de memória do compose.yml; quem gera carga e imita o que está fora da VM usa outras 2.
+services:
+  caddy: { cpuset: "0,1" }
+  api: { cpuset: "0,1" }
+  worker: { cpuset: "0,1" }
+  relay: { cpuset: "0,1" }
+  postgres: { cpuset: "0,1" }
+  redis: { cpuset: "0,1" }
+  s3: { cpuset: "2,3" }
+  ia: { cpuset: "2,3" }
+  idp: { cpuset: "2,3" }
+
+  carga:
+    image: ghcr.io/gwbr-technologies/aprovaai-backend:${IMAGE_TAG:-e2e}
+    profiles: [ferramentas]
+    cpuset: "2,3"
+    logging: { driver: json-file }
+    user: root
+    command: ["node", "/e2e/carga/carga.mjs"]
+    env_file: [./e2e/.tmp/secrets/common.env]
+    environment: { NODE_EXTRA_CA_CERTS: /certs/bundle.pem }
+    volumes: [./e2e/carga:/e2e/carga:ro, ./e2e/.tmp/carga:/dados, ./e2e/.tmp/certs:/certs:ro]
+    networks: [web]

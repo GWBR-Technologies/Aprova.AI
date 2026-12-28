@@ -25,6 +25,8 @@ export const SIGNED_IN_ROUTES = [
   '(planejamento)/objetivo-nota',
   '(planejamento)/desempenho',
   '(questoes)/fila-revisao',
+  'relatar',
+  '(gamificacao)/paywall',
 ] as const;
 
 /**
@@ -36,7 +38,6 @@ export const DEV_ONLY_ROUTES = [
   '(redacoes)/redacao-resultado',
   '(gamificacao)/conquistas',
   '(gamificacao)/compartilhar',
-  '(gamificacao)/paywall',
   '(assistente)/assistente-texto',
   '(assistente)/assistente-voz',
 ] as const;

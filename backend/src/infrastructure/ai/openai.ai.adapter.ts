@@ -10,8 +10,8 @@ type Config = {
   timeoutMs: number;
   prompts: Record<string, EssayCorrectionPrompt>;
   transcriptionPrompts: Record<string, EssayTranscriptionPrompt>;
-  /** Permite apontar para um servidor falso nos testes. */
-  baseURL?: string;
+  /** Obrigatório: sem ele, o SDK aceitaria o endereço de OPENAI_BASE_URL e mandaria as redações para lá. */
+  baseURL: string;
 };
 
 function parseOutput(text: string): unknown {

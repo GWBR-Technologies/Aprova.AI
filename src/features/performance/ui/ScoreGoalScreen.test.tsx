@@ -60,8 +60,10 @@ describe('ScoreGoalScreen', () => {
     await renderGoal();
     await screen.findByText('640');
 
+    expect(screen.getByText('de 1000 pontos')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('tab', { name: 'Fuvest' }));
     expect(screen.getByLabelText('Objetivo de nota: —')).toBeOnTheScreen();
+    expect(screen.queryByText('de 1000 pontos')).not.toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Aumentar Objetivo de nota' }));
     expect(screen.getByLabelText('Objetivo de nota: 700')).toBeOnTheScreen();

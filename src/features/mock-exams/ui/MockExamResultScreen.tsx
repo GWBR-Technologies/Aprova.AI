@@ -8,10 +8,14 @@ import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
+import { ContentCredit } from '@/components/ContentCredit';
+import { IconButton } from '@/components/IconButton';
 import { OfflineNotice } from '@/components/OfflineNotice';
 import { ProgressBar } from '@/components/ProgressBar';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { Flag } from '@/components/icons';
+import { feedbackHref } from '@/constants/feedback';
 import { StudyAreaLabels } from '@/constants/study-areas';
 import { Colors, Spacing } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
@@ -19,7 +23,7 @@ import { useOutboxOfResource } from '@/core/outbox/use-resource-row';
 import { useIsOnline } from '@/hooks/use-is-online';
 
 import { formatDuration, LanguageLabels, paperTitle } from '../queries/attempt.mapper';
-import { useMockExamResult } from '../queries/use-mock-exams.query';
+import { useExamPaper, useMockExamResult } from '../queries/use-mock-exams.query';
 
 export function MockExamResultScreen({ mockExamId }: { mockExamId: string }) {
   const session = useSessionState();
@@ -95,6 +99,17 @@ function Result({ userId, mockExamId }: { userId: string; mockExamId: string }) 
 }
 
 function Completed({ result }: { result: MockExamResult }) {
+  const router = useRouter();
+  // O resultado não traz o crédito: ele está na prova guardada no aparelho.
+  const source = useExamPaper(result.paper.paperId).data?.questions[0];
+  const report = (item: MockExamResult['wrong'][number]) =>
+    router.push(
+      feedbackHref('mock_result', {
+        questionId: item.questionId,
+        answerKeyVersion: item.answerKeyVersion,
+        selectedOption: item.selectedOption,
+      }),
+    );
   return (
     <>
       {result.recalculated ? (
@@ -148,23 +163,37 @@ function Completed({ result }: { result: MockExamResult }) {
       {result.wrong.length > 0 ? (
         <>
           <AppText variant="subsection">Erradas e em branco</AppText>
+          <AppText variant="caption" tone="muted">
+            Achou um erro numa questão? Toque na bandeira ao lado dela.
+          </AppText>
           <Card style={styles.list}>
             {result.wrong.map((item) => (
               <View key={item.questionId} style={styles.row}>
-                <AppText variant="bodyStrong">Questão {item.number}</AppText>
-                <AppText variant="caption" tone="muted">
-                  {item.selectedOption ? `você marcou ${item.selectedOption}` : 'em branco'} · certa: {item.correctOption}
-                </AppText>
+                <View style={styles.flex}>
+                  <AppText variant="bodyStrong">Questão {item.number}</AppText>
+                  <AppText variant="caption" tone="muted">
+                    {item.selectedOption ? `você marcou ${item.selectedOption}` : 'em branco'} · certa: {item.correctOption}
+                  </AppText>
+                </View>
+                <IconButton
+                  icon={Flag}
+                  variant="plain"
+                  accessibilityLabel={`Relatar um problema na questão ${item.number}`}
+                  onPress={() => report(item)}
+                />
               </View>
             ))}
           </Card>
         </>
       ) : null}
+
+      {source ? <ContentCredit exam={result.paper.exam} credit={source.credit} sourceUrl={source.sourceUrl} /> : null}
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   area: { gap: Spacing.one },
   list: { gap: Spacing.two },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },

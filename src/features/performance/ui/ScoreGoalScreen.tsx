@@ -104,8 +104,9 @@ function Goal({ userId, preview = false }: ScoreGoalScreenProps & { userId: stri
             />
           )}
         </View>
+        {/* A escala de 1000 pontos é a do Enem; as outras bancas têm a delas. */}
         <AppText variant="caption" tone="muted" align="center">
-          de 1000 pontos
+          {prova === 'enem' ? 'de 1000 pontos' : 'pontos'}
         </AppText>
       </Card>
 

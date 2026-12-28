@@ -42,17 +42,22 @@ export async function deliverCommand<T>(userId: string, route: string, payload: 
 }
 
 /**
- * Conteúdo dos comandos da rota que o servidor ainda não confirmou, do mais antigo ao mais novo,
- * para a consulta mostrar o que o aluno já salvou neste aparelho.
+ * Comandos da rota que o servidor ainda não confirmou, do mais antigo ao mais novo, para a consulta
+ * mostrar o que o aluno já salvou neste aparelho.
  */
-export async function pendingPayloads<T>(
+export async function pendingCommands<T>(
   userId: string,
   route: string,
   states: readonly OutboxState[] = ['queued-locally', 'sending'],
-): Promise<T[]> {
+): Promise<CommandEnvelope<T>[]> {
   const rows = await listOutbox(userId);
   return rows
     .filter((row) => row.route === route && row.body !== null && states.includes(row.state))
     .sort((a, b) => a.createdAt - b.createdAt)
-    .map((row) => (JSON.parse(row.body as string) as CommandEnvelope<T>).payload);
+    .map((row) => JSON.parse(row.body as string) as CommandEnvelope<T>);
+}
+
+/** Só o conteúdo de `pendingCommands`. */
+export async function pendingPayloads<T>(userId: string, route: string, states?: readonly OutboxState[]): Promise<T[]> {
+  return (await pendingCommands<T>(userId, route, states)).map((command) => command.payload);
 }

@@ -11,6 +11,11 @@ let mockOnline = true;
 jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => mockOnline }));
 jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedOut', reason: mockReason }) }));
 jest.mock('@/core/api/http', () => ({ session: { signIn: (...args: unknown[]) => mockSignIn(...args) } }));
+let mockDevLogin = false;
+jest.mock('@/core/api/dev-login', () => ({
+  isDevLoginAvailable: () => mockDevLogin,
+  getDevCredential: async () => ({ idToken: 'id-teste' }),
+}));
 jest.mock('@/core/api/provider-sign-in', () => ({
   SignInUnavailableError: class extends Error {},
   getGoogleCredential: async () => ({ idToken: 'id-token' }),
@@ -28,6 +33,21 @@ describe('LoginScreen', () => {
   beforeEach(() => {
     mockReason = 'none';
     mockOnline = true;
+    mockDevLogin = false;
+  });
+
+  it('só oferece o aluno de teste no ambiente local, e o entrega ao login do Google', async () => {
+    mockSignIn.mockResolvedValue(undefined);
+    await render(<LoginScreen />);
+    expect(screen.queryByRole('button', { name: 'Entrar como aluno de teste' })).not.toBeOnTheScreen();
+    await screen.unmount();
+
+    mockDevLogin = true;
+    await render(<LoginScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Entrar como aluno de teste' }));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+    expect(mockSignIn).toHaveBeenCalledWith('google', 'id-teste', undefined);
   });
 
   it('sem conexão, diz que entrar precisa de internet e não deixa tentar', async () => {

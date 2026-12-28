@@ -1,5 +1,8 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { and, asc, eq, sql } from 'drizzle-orm';
@@ -15,14 +18,17 @@ import { makeReviewContentHandler } from '../../src/application/content/review-c
 import { makeWithdrawContentHandler } from '../../src/application/content/withdraw-content.handler.ts';
 import { InvalidCommand } from '../../src/application/errors.ts';
 import { projectEssayThemeView } from '../../src/application/events/essay-theme-view.projector.ts';
+import { projectExamPaperView } from '../../src/application/events/exam-paper-view.projector.ts';
 import type { LoadedContent } from '../../src/application/ports/content-admin.port.ts';
 import { ContentImagesUnavailable } from '../../src/application/ports/content-image.port.ts';
 import type { OutboxMessage } from '../../src/application/messages.ts';
+import { makeGetContentChangesHandler } from '../../src/application/queries/get-content-changes.handler.ts';
 import { readContentFolder } from '../../src/infrastructure/content/content-folder.ts';
 import { contentAdminUnitOfWork } from '../../src/infrastructure/persistence/content-admin.repository.ts';
+import { contentChangesStore } from '../../src/infrastructure/persistence/content-changes.repository.ts';
 import { contentReadStore } from '../../src/infrastructure/persistence/content-read-models.repository.ts';
 import { createDatabase, type Database } from '../../src/infrastructure/persistence/database.ts';
-import { answerKeys, essayThemes, practiceAnswers, topics } from '../../src/infrastructure/persistence/schema-content.ts';
+import { answerKeys, essayThemes, examPapers, examPaperView, practiceAnswers, questionView, topics } from '../../src/infrastructure/persistence/schema-content.ts';
 import { mockExams, outbox, users } from '../../src/infrastructure/persistence/schema.ts';
 import { drizzleUnitOfWork } from '../../src/infrastructure/persistence/unit-of-work.ts';
 import { makeMockExamProcessor } from '../../src/workers/mock-exam-processing/mock-exam-processing.worker.ts';
@@ -32,12 +38,16 @@ import { assetIdOf, memoryContentImages } from '../support/content-images.ts';
 import { exampleTheme } from '../support/content-memory-store.ts';
 import { answerTo, mockExamOf } from '../support/exam-commands.ts';
 
+import type { ContentPack } from '@contracts/content/content-pack.ts';
+import type { ContentChangesView } from '@contracts/queries/get-content-changes.query.ts';
+
 // Acervo com Postgres real. Usa TEST_DATABASE_URL e recria os esquemas: use só um banco descartável.
 // Todo o conteúdo é inventado e marcado como EXEMPLO; nenhuma prova real entra nos testes.
 const url = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!url)('integração do acervo', () => {
   let db: Database;
+  let apiDb: Database;
 
   beforeAll(async () => {
     db = createDatabase(url ?? '', 5);
@@ -45,10 +55,13 @@ describe.skipIf(!url)('integração do acervo', () => {
     await db.execute(sql`DROP SCHEMA IF EXISTS "read" CASCADE`);
     await db.execute(sql`DROP SCHEMA IF EXISTS "drizzle" CASCADE`);
     await migrate(db, { migrationsFolder: fileURLToPath(new URL('../../migrations', import.meta.url)) });
+    const restricted = new URL(url ?? '');
+    restricted.searchParams.set('options', '-c role=aprova_api');
+    apiDb = createDatabase(restricted.toString(), 2);
   });
 
   afterAll(async () => {
-    await db?.$client.end();
+    await Promise.all([db?.$client.end(), apiDb?.$client.end()]);
   });
 
   it('o catálogo e a projeção acompanham a publicação e a retirada de um tema', async () => {
@@ -94,6 +107,15 @@ describe.skipIf(!url)('integração do acervo', () => {
       return publish(loaded);
     }
 
+    const database = new URL(url ?? 'postgres://localhost/').pathname.slice(1);
+    const script = fileURLToPath(new URL('../../src/bootstrap/content.ts', import.meta.url));
+    const run = (...args: string[]) =>
+      new Promise<{ code: number; output: string }>((resolve) => {
+        execFile(process.execPath, [script, ...args], { env: { DATABASE_URL: url } }, (error, stdout, stderr) => {
+          resolve({ code: error ? Number(error.code) : 0, output: stdout + stderr });
+        });
+      });
+
     /** Entrega aos Workers o que estiver pendente no outbox, até não sobrar nada. */
     async function work() {
       const uow = drizzleUnitOfWork(db);
@@ -116,7 +138,7 @@ describe.skipIf(!url)('integração do acervo', () => {
     beforeEach(async () => {
       storage = memoryContentImages();
       await db.execute(sql`TRUNCATE write.content_drafts, write.exam_papers, write.essay_themes, write.topics, write.mock_exams, write.outbox,
-        read.exam_paper_view, read.question_view, read.essay_theme_view, read.content_asset_view CASCADE`);
+        read.exam_paper_view, read.question_view, read.question_removal_view, read.content_revision, read.essay_theme_view, read.content_asset_view CASCADE`);
     });
 
     it('repetir a carga não grava nada, e o rascunho não aparece para o aluno', async () => {
@@ -286,6 +308,106 @@ describe.skipIf(!url)('integração do acervo', () => {
       await expect(withdraw('prova-que-nao-existe')).rejects.toBeInstanceOf(InvalidCommand);
     });
 
+    describe('diferenças e pacote para o app', () => {
+      const changes = (since: number, page: { after?: string; limit?: number } = {}) => makeGetContentChangesHandler({ reads: contentChangesStore(apiDb) })({ since, ...page });
+      const numbers = (view: { questions: { number: number }[] }) => view.questions.map((q) => q.number).sort();
+      /** Publica a prova com estas questões e devolve a revisão nova. */
+      const publishVersion = async (contentVersion: number, questionList: unknown[]) => {
+        await release(paperFile(questionList, { contentVersion, questionCount: 3 }));
+        await work();
+        return (await changes(0)).revision;
+      };
+
+      it('cada revisão traz só o que mudou, e as retiradas chegam a quem tinha a questão', async () => {
+        expect(await changes(0)).toMatchObject({ revision: 0, reset: false, papers: [], questions: [] });
+
+        const first = await publishVersion(1, [questionFile(1), questionFile(2), questionFile(3, { licenseStatus: 'pending' })]);
+        const start = await changes(0);
+        expect(numbers(start)).toEqual([1, 2]);
+        expect(start.papers).toMatchObject([{ version: 1, mockExam: false, requiresConnection: false }]);
+        const paperId = start.papers[0]?.paperId;
+        const idOf = Object.fromEntries(start.questions.map((q) => [q.number, q.questionId]));
+        expect(await changes(first)).toMatchObject({ papers: [], questions: [], removedQuestionIds: [] });
+
+        const second = await publishVersion(2, [questionFile(1), questionFile(2, key('C')), questionFile(3)]);
+        const corrected = await changes(first);
+        expect(numbers(corrected)).toEqual([2, 3]);
+        expect(corrected.questions.find((q) => q.number === 2)).toMatchObject({ questionId: idOf[2], correctOption: 'C', answerKeyVersion: 2 });
+        expect(corrected.papers).toMatchObject([{ paperId, version: 2, mockExam: true }]);
+
+        const third = await publishVersion(3, [questionFile(1), questionFile(2, { licenseStatus: 'denied' }), questionFile(3)]);
+        expect(await changes(second)).toMatchObject({ questions: [], removedQuestionIds: [idOf[2]], papers: [{ mockExam: false }] });
+
+        await makeWithdrawContentHandler(admin())(slug);
+        await work();
+        expect(await changes(third)).toMatchObject({ papers: [], questions: [], removedPaperIds: [paperId], removedQuestionIds: [] });
+        expect(await changes(0)).toMatchObject({ papers: [], questions: [], removedPaperIds: [] });
+
+        // Quem ficou sem conexão durante a retirada e a volta ainda apaga o que não voltou.
+        const last = await publishVersion(4, [questionFile(1)]);
+        const late = await changes(second);
+        expect(numbers(late)).toEqual([1]);
+        expect(late.removedPaperIds).toEqual([]);
+        expect(late.removedQuestionIds).toHaveLength(2);
+        expect([first, second, third, last]).toEqual([...new Set([first, second, third, last])].sort((a, b) => a - b));
+        expect(await changes(last + 1)).toMatchObject({ reset: true, revision: last, papers: [{ paperId }], removedQuestionIds: [] });
+      });
+
+      it('as páginas somadas dão o mesmo que uma só', async () => {
+        await publishVersion(1, [questionFile(1), questionFile(2), questionFile(3)]);
+        const ids = (view: ContentChangesView) => [...view.papers.map((p) => p.paperId), ...view.questions.map((q) => q.questionId)];
+        const seen: string[] = [];
+        let after: string | undefined;
+        do {
+          const page = await changes(0, { limit: 1, after });
+          seen.push(...ids(page));
+          after = page.nextAfter ?? undefined;
+        } while (after);
+        expect(seen).toEqual(ids(await changes(0)));
+        expect(seen).toHaveLength(4);
+      });
+
+      it('provas projetadas ao mesmo tempo ficam em revisões diferentes', async () => {
+        const years = [2017, 2018, 2019, 2020];
+        for (const year of years) await release(paperFile([questionFile(1)], { year }));
+        const papers = await db.select({ id: examPapers.id }).from(examPapers);
+        const uow = drizzleUnitOfWork(db);
+        await Promise.all(papers.map(({ id }) => uow.run((tx) => projectExamPaperView(tx, id))));
+        const rows = await db.select({ paper: examPaperView.revision, question: questionView.revision }).from(examPaperView).innerJoin(questionView, eq(questionView.paperId, examPaperView.id));
+        expect(new Set(rows.map((r) => r.paper)).size).toBe(years.length);
+        for (const row of rows) expect(row.question).toBe(row.paper);
+        expect((await changes(0)).revision).toBe(Math.max(...rows.map((r) => r.paper)));
+      });
+
+      it('os comandos cadastram os temas e gravam o pacote só com o que está liberado', async () => {
+        const folder = await mkdtemp(join(tmpdir(), 'pacote-'));
+        try {
+          const [topicsFile, packFile] = [join(folder, 'temas.json'), join(folder, 'pacote.json')];
+          await writeFile(topicsFile, JSON.stringify([{ subject: 'EXEMPLO', name: 'Tema 1' }, { subject: 'EXEMPLO', name: 'Tema 2' }]));
+          expect(await run('topics', topicsFile, '--database', database)).toEqual({ code: 0, output: 'Temas novos: 2. Já existiam: 0.\n' });
+          expect(await run('topics', topicsFile, '--database', database)).toMatchObject({ output: 'Temas novos: 0. Já existiam: 2.\n' });
+          await writeFile(topicsFile, '[{ "subject": "EXEMPLO" }]');
+          expect(await run('topics', topicsFile, '--database', database)).toMatchObject({ code: 1, output: expect.stringContaining('precisa ser uma lista') });
+
+          expect(await run('pack', packFile, '--database', database)).toMatchObject({ code: 0 });
+          expect(JSON.parse(await readFile(packFile, 'utf8'))).toMatchObject({ schemaVersion: 1, revision: 0, papers: [], questions: [], topics: [] });
+
+          const image = [{ kind: 'image', file: 'a.png', description: 'EXEMPLO: figura' }];
+          const held = questionFile(3, { licenseStatus: 'pending', statement: [{ kind: 'text', text: 'EXEMPLO: não liberado' }] });
+          await release(paperFile([questionFile(1, { subject: 'EXEMPLO', topic: 'Tema 1' }), questionFile(2, { statement: image }), held]), { 'a.png': PNG });
+          await work();
+          expect(await run('pack', packFile, '--database', database)).toMatchObject({ code: 0, output: expect.stringContaining('Questões: 2, das quais 1 precisam de internet. Temas: 1.') });
+          const text = await readFile(packFile, 'utf8');
+          const pack = JSON.parse(text) as ContentPack;
+          expect(pack).toMatchObject({ revision: (await changes(0)).revision, papers: [{ requiresConnection: true, mockExam: false }], topics: [{ subject: 'EXEMPLO', name: 'Tema 1' }] });
+          expect(pack.questions.map((q) => [q.number, q.requiresConnection]).sort()).toEqual([[1, false], [2, true]]);
+          expect(text).not.toContain('não liberado');
+        } finally {
+          await rm(folder, { recursive: true });
+        }
+      }, 30_000);
+    });
+
     it('tema sai sem os textos de apoio não liberados, com o aviso', async () => {
       const content = [{ kind: 'text', text: 'EXEMPLO: apoio' }];
       const supportTexts = [
@@ -300,15 +422,7 @@ describe.skipIf(!url)('integração do acervo', () => {
     });
 
     it('a linha de comando exige o nome do banco conectado', async () => {
-      const script = fileURLToPath(new URL('../../src/bootstrap/content.ts', import.meta.url));
-      const run = (...args: string[]) =>
-        new Promise<{ code: number; output: string }>((resolve) => {
-          execFile(process.execPath, [script, ...args], { env: { DATABASE_URL: url } }, (error, stdout, stderr) => {
-            resolve({ code: error ? Number(error.code) : 0, output: stdout + stderr });
-          });
-        });
       const dir = await contentFolder(paperFile([questionFile(1)]));
-      const database = new URL(url ?? '').pathname.slice(1);
 
       const [check, unnamed, wrongName] = await Promise.all([
         run('check', dir),

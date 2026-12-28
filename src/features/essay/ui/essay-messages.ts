@@ -44,11 +44,6 @@ export function failureCopy(reason: EssayFailureReason, quotaLimit: number | nul
         message: `Você atingiu o limite do mês de envios que não puderam ser corrigidos.${renewal}`,
         action: 'review',
       };
-    case 'ESSAY_PAGES_MISSING':
-    case 'NOT_FOUND':
-    case 'COMMAND_ID_CONFLICT':
-    case 'UNKNOWN':
-      return { message: 'Algo deu errado ao enviar. Tente novamente.', action: 'review' };
     case 'RATE_LIMITED':
     case 'SERVICE_UNAVAILABLE':
     case 'INTERNAL_ERROR':
@@ -68,6 +63,13 @@ export function failureCopy(reason: EssayFailureReason, quotaLimit: number | nul
       };
     case 'CORRECTION_FAILED':
       return { message: 'Não conseguimos corrigir sua redação. Você pode enviar de novo.', action: 'retake' };
+    // O que não tem texto próprio, inclusive códigos que não chegam a um envio, como os do login.
+    case 'ESSAY_PAGES_MISSING':
+    case 'NOT_FOUND':
+    case 'COMMAND_ID_CONFLICT':
+    case 'UNKNOWN':
+    default:
+      return { message: 'Algo deu errado ao enviar. Tente novamente.', action: 'review' };
   }
 }
 

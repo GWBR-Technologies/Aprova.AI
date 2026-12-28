@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert, Linking, type AlertButton } from 'react-native';
 
@@ -13,11 +14,13 @@ const mockConfirmWithApple = jest.fn();
 const mockRequestDeletion = jest.fn(async (send: () => Promise<unknown>) => {
   await send();
 });
+const mockApiGet = jest.fn<Promise<unknown>, [string]>();
 
 jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => mockOnline }));
 jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedIn', userId: 'u1' }) }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => `c${(mockNextId += 1)}` }));
 jest.mock('@/core/api/http', () => ({
+  apiGet: (path: string) => mockApiGet(path),
   apiPost: (...args: unknown[]) => mockPost(...args),
   session: {
     getProvider: () => mockProvider,
@@ -36,6 +39,7 @@ beforeEach(() => {
   mockProvider = 'google';
   mockNextId = 0;
   mockPost.mockResolvedValue({ status: 'accepted' });
+  mockApiGet.mockResolvedValue({ plan: 'FREE', essayQuota: null, subscription: null, asOf: '' });
   mockConfirmWithApple.mockResolvedValue({ authorizationCode: 'codigo' });
   alertButtons = [];
   alertMessage = '';
@@ -45,9 +49,21 @@ beforeEach(() => {
   });
 });
 
+let client: QueryClient;
+
 afterEach(() => {
+  client.clear();
   jest.restoreAllMocks();
 });
+
+async function renderScreen(onClose = jest.fn()) {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  await render(
+    <QueryClientProvider client={client}>
+      <DeleteAccountScreen onClose={onClose} />
+    </QueryClientProvider>,
+  );
+}
 
 const deleteButton = () => screen.getByRole('button', { name: 'Excluir minha conta' });
 const understand = () => fireEvent(screen.getByLabelText('Entendi que não é possível desfazer'), 'valueChange', true);
@@ -58,15 +74,30 @@ async function confirmDeletion() {
 }
 
 async function openAndUnderstand() {
-  await render(<DeleteAccountScreen onClose={jest.fn()} />);
+  await renderScreen();
   await understand();
 }
 
 const sentIds = () => mockPost.mock.calls.map(([, envelope]) => (envelope as { commandId: string }).commandId);
 
 describe('DeleteAccountScreen', () => {
+  it('com assinatura ativa, avisa que excluir não a cancela e leva à loja', async () => {
+    mockApiGet.mockResolvedValue({
+      plan: 'PREMIUM',
+      essayQuota: { limit: 5, used: 0, resetsAt: '2027-01-01T03:00:00Z' },
+      subscription: { store: 'PLAY_STORE', period: 'ANNUAL', willRenew: true, periodEndsAt: '2027-12-28T12:00:00Z', billingIssue: false },
+      asOf: '',
+    });
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    await renderScreen();
+
+    expect(await screen.findByText(/Excluir a conta não a cancela/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Gerenciar assinatura' }));
+    expect(open).toHaveBeenCalledWith(expect.stringContaining('play.google.com'));
+  });
+
   it('diz o que se perde, o que acontece com a assinatura e o que fica por um tempo', async () => {
-    await render(<DeleteAccountScreen onClose={jest.fn()} />);
+    await renderScreen();
 
     expect(screen.getByText('• Suas redações, com as transcrições e as notas')).toBeOnTheScreen();
     expect(screen.getByText(/a cobrança continua até você cancelá-la na loja/)).toBeOnTheScreen();
@@ -75,7 +106,7 @@ describe('DeleteAccountScreen', () => {
   });
 
   it('só libera o botão depois de o aluno confirmar que entendeu', async () => {
-    await render(<DeleteAccountScreen onClose={jest.fn()} />);
+    await renderScreen();
     expect(deleteButton()).toBeDisabled();
 
     await understand();
@@ -155,7 +186,7 @@ describe('DeleteAccountScreen', () => {
 
   it('manter a conta fecha a tela', async () => {
     const onClose = jest.fn();
-    await render(<DeleteAccountScreen onClose={onClose} />);
+    await renderScreen(onClose);
 
     await fireEvent.press(screen.getByRole('button', { name: 'Manter minha conta' }));
     expect(onClose).toHaveBeenCalledTimes(1);
