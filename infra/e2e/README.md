@@ -1,7 +1,7 @@
 # Teste de ponta a ponta local
 
 Roda o código do app (`src/`) contra a pilha do `infra/compose.yml`: Caddy com HTTPS, API, relay, Worker,
-PostgreSQL e Redis, com um armazenamento S3 local, a IA simulada do backend e um emissor de login de teste. Não
+PostgreSQL e Redis, com um armazenamento de teste, a IA simulada do backend e um emissor de login de teste. Não
 usa conta, chave nem serviço real.
 
 ## Como rodar
@@ -10,23 +10,24 @@ Na raiz do repositório:
 
 ```bash
 npm ci                     # o teste usa as dependências do app que estão na máquina
-E2E_S3_COMPOSE=/caminho/s3.yml ./infra/e2e/rodar.sh
+./infra/e2e/rodar.sh
 ```
 
 Precisa de Docker com Compose 2.24 ou mais novo (`!reset` e `!override`) e de `openssl`.
 
 | Variável | Uso |
 | --- | --- |
-| `E2E_S3_COMPOSE` | Obrigatória. Arquivo de Compose com o serviço `s3` (contrato abaixo) |
 | `E2E_MANTER=1` | Deixa a pilha no ar depois do teste, para olhar os logs |
 | `E2E_SEM_BUILD=1` | Reaproveita a imagem `aprovaai-backend:e2e` |
 | `E2E_BUILD_ARGS` | Argumentos a mais para o `docker build` (proxy ou imagem base própria) |
+| `E2E_S3_COMPOSE` | Arquivo de Compose que troca o armazenamento de teste por um servidor S3 (contrato abaixo) |
 
-### O serviço de armazenamento
+### Armazenamento
 
-O servidor S3 fica num arquivo à parte, fora do repositório. O serviço precisa: chamar-se `s3`, atender HTTP na
-porta 9000 na rede `web`, aceitar a chave `E2E_S3_CHAVE` com o segredo `E2E_S3_SEGREDO` (gerados a cada execução),
-aceitar endereçamento por caminho e o POST com política assinada, e não publicar portas.
+`apoio/s3-falso.mjs` guarda os objetos na memória e atende o que o backend usa, mas **não confere assinatura nem
+credencial**. Para testar com um servidor S3 de verdade, `E2E_S3_COMPOSE` aponta para um arquivo que redefine o
+serviço `s3`: HTTP na porta 9000 da rede `web`, chave `E2E_S3_CHAVE` com o segredo `E2E_S3_SEGREDO` (gerados a cada
+execução), endereçamento por caminho, POST com política assinada e nenhuma porta publicada.
 
 ## O que é testado
 
@@ -47,7 +48,7 @@ fotos. A exceção são os dois eventos da exclusão no outbox, que o relay apag
 
 - Telas e módulos nativos: câmera, SecureStore, SQLite, arquivos e login são imitados em `app/mocks/`.
 - A qualidade da correção: as notas da IA simulada são inventadas.
-- O armazenamento e as permissões da Oracle: no teste há uma chave só, com acesso a tudo.
+- O armazenamento da Oracle: a assinatura, as permissões e o ciclo de vida não são conferidos.
 - O login real do Google e da Apple, o envio de push e a revogação do acesso na Apple.
 - A arquitetura ARM64 e o certificado público do Caddy.
 

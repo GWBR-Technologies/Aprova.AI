@@ -1,7 +1,5 @@
 # Sobrepõe o compose.yml de produção para o teste de ponta a ponta na máquina de quem desenvolve. Não é usado em
 # produção. Os caminhos relativos partem de infra/. Ver e2e/README.md.
-#
-# O servidor S3 não está aqui: ele vem de um arquivo à parte (E2E_S3_COMPOSE), com um serviço "s3" na porta 9000.
 x-logs: &logs
   driver: json-file
   options: { max-size: 10m }
@@ -60,6 +58,14 @@ services:
   node-exporter: { env_file: !reset [] }
   redis-exporter: { env_file: !reset [] }
   postgres-exporter: { env_file: !reset [] }
+
+  # Armazenamento de teste, na memória. E2E_S3_COMPOSE troca este serviço por um servidor S3 de verdade.
+  s3:
+    image: ghcr.io/gwbr-technologies/aprovaai-backend:${IMAGE_TAG:-e2e}
+    logging: *logs
+    command: ["node", "/e2e/apoio/s3-falso.mjs"]
+    volumes: [./e2e/apoio:/e2e/apoio:ro]
+    networks: [web]
 
   # Emissor de login de teste: responde pelos endereços de chaves do Google e da Apple só dentro desta rede.
   idp:

@@ -2,16 +2,16 @@
 # Teste de ponta a ponta local: o código do app contra a pilha de produção do compose.yml (API, relay, Worker,
 # PostgreSQL, Redis e Caddy), com armazenamento S3 e emissor de login de teste. Ver infra/e2e/README.md.
 #
-#   E2E_S3_COMPOSE=<arquivo> ./infra/e2e/rodar.sh
+#   ./infra/e2e/rodar.sh
 #
 # Variáveis opcionais: E2E_MANTER=1 deixa a pilha no ar; E2E_SEM_BUILD=1 reaproveita a imagem; E2E_BUILD_ARGS são
-# repassados ao docker build. Os segredos são gerados a cada execução em infra/e2e/.tmp, que o Git ignora.
+# repassados ao docker build; E2E_S3_COMPOSE troca o armazenamento de teste por um servidor S3 (ver README). Os
+# segredos são gerados a cada execução em infra/e2e/.tmp, que o Git ignora.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-: "${E2E_S3_COMPOSE:?informe um arquivo de Compose com o serviço s3 (ver e2e/README.md)}"
 export COMPOSE_PROJECT_NAME=aprova-e2e
-export COMPOSE_FILE="compose.yml:e2e/compose.e2e.yml:$E2E_S3_COMPOSE"
+export COMPOSE_FILE="compose.yml:e2e/compose.e2e.yml${E2E_S3_COMPOSE:+:$E2E_S3_COMPOSE}"
 export IMAGE_TAG=e2e
 IMAGEM="ghcr.io/gwbr-technologies/aprovaai-backend:e2e"
 TMP="e2e/.tmp"
