@@ -30,4 +30,8 @@ export interface RefreshTokenRepository {
   findForUpdate(token: string): Promise<StoredRefreshToken | null>;
   revoke(id: string, at: Date): Promise<void>;
   revokeFamily(familyId: string, at: Date): Promise<void>;
+  /** Encerra todas as sessões do usuário. */
+  revokeAllOf(userId: string, at: Date): Promise<void>;
+  /** Apaga os tokens que venceram ou foram revogados antes de `before`. */
+  deleteEndedBefore(before: Date): Promise<number>;
 }

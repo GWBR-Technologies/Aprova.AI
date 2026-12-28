@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, lt, sql } from 'drizzle-orm';
 
 import { CommandIdConflict } from '../../application/errors.ts';
 import type { CommandLogRepository } from '../../application/ports/command-log.port.ts';
@@ -7,6 +7,14 @@ import type { Executor } from './database.ts';
 import { commandLog } from './schema.ts';
 
 export function commandLogRepository(db: Executor): CommandLogRepository {
+  const stored = async (userId: string, commandId: string) => {
+    const [row] = await db
+      .select({ commandType: commandLog.commandType, payloadHash: commandLog.payloadHash, response: commandLog.response })
+      .from(commandLog)
+      .where(and(eq(commandLog.userId, userId), eq(commandLog.commandId, commandId)));
+    return row;
+  };
+
   return {
     async claim(userId, cmd, type) {
       const payloadHash = sha256(canonicalJson(cmd.payload));
@@ -19,14 +27,18 @@ export function commandLogRepository(db: Executor): CommandLogRepository {
         .returning({ commandId: commandLog.commandId });
       if (inserted.length > 0) return { replayed: false };
 
-      const [existing] = await db
-        .select({ commandType: commandLog.commandType, payloadHash: commandLog.payloadHash, response: commandLog.response })
-        .from(commandLog)
-        .where(and(eq(commandLog.userId, userId), eq(commandLog.commandId, cmd.commandId)));
+      const existing = await stored(userId, cmd.commandId);
       if (!existing || existing.commandType !== type || !existing.payloadHash.equals(payloadHash)) {
         throw new CommandIdConflict();
       }
       return { replayed: true, response: existing.response };
+    },
+
+    async find(userId, cmd, type) {
+      const existing = await stored(userId, cmd.commandId);
+      if (!existing) return null;
+      if (existing.commandType !== type || !existing.payloadHash.equals(sha256(canonicalJson(cmd.payload)))) throw new CommandIdConflict();
+      return existing.response;
     },
 
     async complete(userId, commandId, response) {
@@ -34,6 +46,11 @@ export function commandLogRepository(db: Executor): CommandLogRepository {
         .update(commandLog)
         .set({ response })
         .where(and(eq(commandLog.userId, userId), eq(commandLog.commandId, commandId)));
+    },
+
+    async deleteReceivedBefore(before) {
+      const { rowCount } = await db.delete(commandLog).where(lt(commandLog.receivedAt, before));
+      return rowCount ?? 0;
     },
   };
 }

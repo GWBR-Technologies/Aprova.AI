@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { AppText } from '@/components/AppText';
 import { Screen } from '@/components/Screen';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { EssayStatusScreen } from '@/features/essay/ui/EssayStatusScreen';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -13,7 +14,7 @@ export default function EssayStatusRoute() {
   // Links profundos (aprovaai://redacao/<id>) abrem só identificadores válidos.
   if (typeof essayId !== 'string' || !UUID.test(essayId)) {
     return (
-      <Screen>
+      <Screen header={<ScreenHeader title="Sua redação" />}>
         <AppText>Não encontramos esta redação.</AppText>
       </Screen>
     );
@@ -22,8 +23,10 @@ export default function EssayStatusRoute() {
   return (
     <EssayStatusScreen
       essayId={essayId}
-      onEditAndResend={(commandId) => router.replace(`/redacao/nova?retry=${commandId}`)}
-      onClose={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+      onReview={(commandId) => router.replace(`/redacao/foto?retry=${commandId}`)}
+      onRetake={(themeId) => router.replace(themeId ? `/redacao/foto?themeId=${themeId}` : '/redacao/nova')}
+      onNewEssay={() => router.replace('/redacao/nova')}
+      onClose={() => (router.canGoBack() ? router.back() : router.replace('/redacao'))}
     />
   );
 }

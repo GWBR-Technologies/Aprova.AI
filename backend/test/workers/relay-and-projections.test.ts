@@ -9,6 +9,9 @@ import type { OutboxMessage } from '../../src/application/messages.ts';
 import type { QueueName, QueuePort } from '../../src/application/ports/queue.port.ts';
 import { makeProjectionsProcessor } from '../../src/workers/projections/projections.worker.ts';
 import { relayOnce } from '../../src/workers/relay/outbox-relay.ts';
+import { ROUTES } from '../../src/workers/relay/routes.ts';
+import { seedPaper } from '../support/content-memory-store.ts';
+import { answerTo, mockExamOf } from '../support/exam-commands.ts';
 import { memoryStore } from '../support/memory-store.ts';
 
 const logger = pino({ level: 'silent' });
@@ -34,7 +37,7 @@ describe('relay do outbox', () => {
   it('publica em cada fila de destino com jobId determinístico e marca como publicado', async () => {
     const store = memoryStore();
     const deps = { uow: store.uow, now: () => new Date(), newId: randomUUID };
-    const cmd = command({ mockExamId: randomUUID() });
+    const cmd = command(mockExamOf(seedPaper(store.state.content).paper.id));
     await makeCompleteMockExamHandler(deps)('user-1', cmd);
     const queue = fakeQueue();
 
@@ -44,9 +47,30 @@ describe('relay do outbox', () => {
     await expect(relayOnce({ uow: store.uow, queue: queue.port, now: () => new Date() })).resolves.toBe(0);
   });
 
+  it('leva os eventos de conclusão também para a fila notifications', () => {
+    const notified = Object.entries(ROUTES).filter(([, queues]) => queues.includes('notifications'));
+    expect(notified.map(([type]) => type)).toEqual(['EssayCorrected', 'EssayCorrectionFailed', 'MockExamProcessed']);
+  });
+
+  it('duas falhas do mesmo agregado chegam à dead-letter com jobIds diferentes', async () => {
+    const store = memoryStore();
+    const ids = { aggregateId: randomUUID(), aggregateVersion: 2, correlationId: randomUUID(), causationId: randomUUID() };
+    const base = { ...ids, version: 1, occurredAt: '2026-10-31T12:00:00.000Z' };
+    const original = { ...base, eventId: randomUUID(), type: 'MockExamProcessed' as const, payload: { mockExamId: ids.aggregateId, userId: 'user-1' } };
+    await store.uow.run(async (tx) => {
+      for (const queue of ['mock-exam-processing', 'notifications']) {
+        await tx.outbox.add({ ...base, eventId: randomUUID(), type: 'MessageDeadLettered', payload: { queue, jobId: 'j', attempts: 5, error: 'x', original } });
+      }
+    });
+    const queue = fakeQueue();
+    await relayOnce({ uow: store.uow, queue: queue.port, now: () => new Date() });
+
+    expect(new Set(queue.published.map((p) => p.jobId)).size).toBe(2);
+  });
+
   it('mantém o lote pendente e registra a falha quando a fila está fora do ar', async () => {
     const store = memoryStore();
-    await makeAnswerQuestionHandler({ uow: store.uow, now: () => new Date(), newId: randomUUID })('user-1', command({}));
+    await makeAnswerQuestionHandler({ uow: store.uow, now: () => new Date(), newId: randomUUID })('user-1', command(answerTo(seedPaper(store.state.content).questions[0]?.id ?? '')));
 
     await expect(relayOnce({ uow: store.uow, queue: fakeQueue('projections').port, now: () => new Date() })).rejects.toThrow();
     expect(store.state.outbox[0]).toMatchObject({ publishedAt: null, attempts: 1, lastError: 'Redis fora do ar' });
@@ -57,7 +81,7 @@ describe('relay do outbox', () => {
 
   it('reconciliador republica simulado ainda em processamento depois do limite', async () => {
     const store = memoryStore();
-    await makeCompleteMockExamHandler({ uow: store.uow, now: () => new Date(), newId: randomUUID })('user-1', command({ mockExamId: randomUUID() }));
+    await makeCompleteMockExamHandler({ uow: store.uow, now: () => new Date(), newId: randomUUID })('user-1', command(mockExamOf(seedPaper(store.state.content).paper.id)));
     await relayOnce({ uow: store.uow, queue: fakeQueue().port, now: () => new Date('2026-10-31T12:00:00Z') });
 
     const requeued = await store.uow.run((tx) => tx.outbox.requeueStalled(new Date('2026-10-31T12:20:00Z')));
@@ -70,7 +94,7 @@ describe('projeções', () => {
   it('cria a visão do simulado e ignora reentrega', async () => {
     let now = new Date('2026-10-31T12:00:00Z');
     const store = memoryStore(() => now);
-    const cmd = command({ mockExamId: randomUUID() });
+    const cmd = command(mockExamOf(seedPaper(store.state.content).paper.id));
     await makeCompleteMockExamHandler({ uow: store.uow, now: () => now, newId: randomUUID })('user-1', cmd);
     const message = store.state.outbox[0]!.message;
     const project = makeProjectionsProcessor({ uow: store.uow, logger });
@@ -85,7 +109,7 @@ describe('projeções', () => {
 
   it('aceita evento sem projetor sem falhar o job', async () => {
     const store = memoryStore();
-    await makeAnswerQuestionHandler({ uow: store.uow, now: () => new Date(), newId: randomUUID })('user-1', command({}));
+    await makeAnswerQuestionHandler({ uow: store.uow, now: () => new Date(), newId: randomUUID })('user-1', command(answerTo(seedPaper(store.state.content).questions[0]?.id ?? '')));
     const project = makeProjectionsProcessor({ uow: store.uow, logger });
 
     await expect(project({ jobId: 'j', message: store.state.outbox[0]!.message, attemptsMade: 0, maxAttempts: 5 })).resolves.toBeUndefined();

@@ -6,12 +6,20 @@ const redactPaths = [
   'req.headers.authorization',
   'text',
   '*.text',
+  'transcript',
+  '*.transcript',
+  'fields',
+  '*.fields',
   'idToken',
   '*.idToken',
   'refreshToken',
   '*.refreshToken',
   'accessToken',
   '*.accessToken',
+  'token',
+  '*.token',
+  'pushToken',
+  '*.pushToken',
 ];
 
 export function createLogger(service: string, level = 'info') {

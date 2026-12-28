@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, lt, or } from 'drizzle-orm';
 
 import type { RefreshTokenRepository, UserRepository } from '../../application/ports/auth.port.ts';
 import { sha256 } from './canonical-json.ts';
@@ -63,6 +63,18 @@ export function refreshTokenRepository(db: Executor): RefreshTokenRepository {
         .update(refreshTokens)
         .set({ revokedAt: at })
         .where(and(eq(refreshTokens.familyId, familyId), isNull(refreshTokens.revokedAt)));
+    },
+
+    async revokeAllOf(userId, at) {
+      await db
+        .update(refreshTokens)
+        .set({ revokedAt: at })
+        .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
+    },
+
+    async deleteEndedBefore(before) {
+      const { rowCount } = await db.delete(refreshTokens).where(or(lt(refreshTokens.expiresAt, before), lt(refreshTokens.revokedAt, before)));
+      return rowCount ?? 0;
     },
   };
 }
