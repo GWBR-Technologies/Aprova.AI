@@ -134,7 +134,7 @@ Esta é uma regra de produto que atravessa as três equipes.
 
 **Testes exigidos para esta regra** (back-end, com apoio do front-end nas telas): usuário sem Premium; Premium com 0, 4 e 5 usos; duas submissões simultâneas com 4 usos (apenas uma passa); reenvio do mesmo `commandId`; falha permanente devolvendo a cota; virada de mês em `America/Sao_Paulo` (por exemplo 31/10 às 23h59 e 01/11 às 00h00 no horário de Brasília); e perda do Premium durante o processamento.
 
-**Em aberto (§1.8 e §14 do documento de arquitetura).** Como o usuário se torna Premium (assinatura, cobrança, preço, período de teste) ainda não foi decidido. A arquitetura isola isso atrás da `EntitlementPort`: o backend só pergunta “qual é o plano deste usuário agora?”. Enquanto a fonte real não existir, nenhuma equipe deve criar um mecanismo de concessão de Premium por conta própria. A única exceção é o comando de operador para desenvolvimento e teste do §14, que não roda em produção e ainda espera a aprovação do produto.
+**Em aberto (§1.8 e §14 do documento de arquitetura).** O Premium é vendido só pelas lojas, por mês ou por ano, sem teste grátis (decidido em 28/12/2026). A arquitetura isola isso atrás da `EntitlementPort`: o backend só pergunta “qual é o plano deste usuário agora?”. Enquanto a fonte real não existir, nenhuma equipe deve criar um mecanismo de concessão de Premium por conta própria. A única exceção é o comando de operador para desenvolvimento e teste do §14, que não roda em produção e ainda espera a aprovação do produto.
 
 ### 1.7 Contratos entre o app e o backend
 
@@ -496,6 +496,19 @@ CREATE TABLE write.entitlements (
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE write.subscriptions (
+  user_id        uuid PRIMARY KEY REFERENCES write.users (id),
+  store          text NOT NULL CHECK (store IN ('APP_STORE', 'PLAY_STORE')),
+  purchase_id    text NOT NULL,        -- compra original na loja, a mesma em todas as renovações
+  period         text NOT NULL CHECK (period IN ('MONTHLY', 'ANNUAL')),
+  status         text NOT NULL CHECK (status IN ('active', 'grace', 'on_hold', 'pending', 'paused', 'expired', 'refunded')),
+  period_ends_at timestamptz NOT NULL,
+  grace_ends_at  timestamptz,
+  will_renew     boolean NOT NULL,
+  read_at        timestamptz NOT NULL, -- hora da leitura no provedor, que ordena as leituras
+  UNIQUE (store, purchase_id)          -- uma compra é de uma conta só
+);
+
 CREATE TABLE write.command_log (
   user_id      uuid NOT NULL,
   command_id   uuid NOT NULL,
@@ -617,7 +630,7 @@ CREATE TABLE write.consents (          -- migração 0005; só recebe inserçõe
 CREATE INDEX consents_user_purpose ON write.consents (user_id, purpose, id DESC);
 ```
 
-Sobre `write.entitlements`: é a tabela que a `EntitlementPort` lê. **Quem a preenche** (webhook de assinatura, painel interno) é decisão em aberto (§1.6); até lá ela só recebe dados de teste em ambiente de desenvolvimento, e nenhuma rota pública concede Premium.
+Sobre `write.entitlements`: é a tabela que a `EntitlementPort` lê, derivada de `write.subscriptions` pela regra do §14. Nenhuma rota concede Premium com base no que o app diz.
 
 ### 5.2 Esquema `read`
 
@@ -1368,7 +1381,26 @@ export interface EntitlementPort {
 }
 ```
 
-O adaptador lê `write.entitlements` (`plan = 'PREMIUM'` e `valid_until` nulo ou posterior a `at`); sem linha, é `FREE`. **A fonte que preenche essa tabela é decisão em aberto** (§1.6), e o custo de cada caminho está no §1.8. Nenhum endpoint público concede Premium.
+O adaptador lê `write.entitlements` (`plan = 'PREMIUM'` e `valid_until` nulo ou posterior a `at`); sem linha, é `FREE`. A tabela é preenchida pela sincronização da assinatura, descrita abaixo.
+
+**Da loja para o plano** (`src/domain/billing/subscription.ts`):
+
+| Situação na loja | Plano |
+| --- | --- |
+| Ativa, inclusive com a renovação desligada | `PREMIUM` até o fim do período |
+| Falha de cobrança, em carência | `PREMIUM` até o fim da carência |
+| Falha de cobrança, depois da carência (retenção) | `FREE`, com `subscription.billingIssue` |
+| Pendente, pausada, expirada ou reembolsada | `FREE` |
+
+O Premium que vem da loja sempre tem validade: sem notícia dela, ele vence sozinho.
+
+**Sincronização** (`src/application/billing/sync-subscription.handler.ts`). Lê o estado atual pela `SubscriptionProviderPort` e grava, na mesma transação, `write.subscriptions` e `write.entitlements`:
+
+- A leitura só vale se for mais nova que a registrada, então avisos repetidos ou fora de ordem não importam.
+- Uma compra pertence a uma conta. Restaurá-la em outra é recusado enquanto a original existir; depois da exclusão da original, a compra fica livre.
+- Compra feita no ambiente de teste da loja só vale para as contas aceitas pela configuração.
+- Se o provedor não conhece mais a assinatura, ela vira expirada. Quem nunca assinou fica como está.
+- Se o provedor falhar, nada muda.
 
 **Premium de teste.** Para testar a redação antes de essa fonte existir, um operador com acesso ao banco usa o comando abaixo (`src/bootstrap/test-premium.ts`). A validade é obrigatória, e o comando recusa rodar se `NODE_ENV` não for `development` ou `test`, inclusive quando a variável está ausente.
 
@@ -1572,7 +1604,7 @@ Os marcos `F#` e `D#` referem-se aos guias do Front-End e do DevOps.
 | --- | --- | --- |
 | Aprovação de P1, P2, P3, P6, P7, P8 e P9 | Responsável pelo produto | B0 em diante |
 | Exceção de `GetEntitlements` (leitura do write store) | Arquiteto responsável | B2 |
-| Fonte do plano Premium e preenchimento de `write.entitlements` | Produto | Premium real em produção |
+| Adaptador do provedor de assinaturas e contas nas lojas (§14) | Backend e produto | Premium real em produção |
 | Comparação das notas da `enem-v1` com as de corretores (§10.7): quem corrige, o tamanho da amostra autorizada e o critério de aceite | Produto | Ativar a correção em produção |
 | Texto da tela de consentimento | Produto e jurídico | Trocar a versão provisória (§7.6) |
 | Bucket, credencial e regra de ciclo de vida das fotos | DevOps, com a conta do produto | Envio real em produção (§7.5) |
@@ -1644,7 +1676,7 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 | Freio orçamentário (`AI_MONTHLY_BUDGET_USD`) | Aprovação (§10.5) |
 | Sentry (P9) | Marco B6 |
 | Envio real de push | Credenciais do Firebase e da Apple e build de desenvolvimento |
-| Fonte do plano Premium (quem preenche `write.entitlements`) | Produto |
+| Venda do Premium | Adaptador do provedor (§14) e contas nas lojas |
 | Revogação automática do acesso na Apple | Chave privada da Apple no servidor |
 | Página de exclusão de conta na web, exigida pelo Google Play | Produto (login ou canal de atendimento, e hospedagem) |
 | Cópia periódica dos registros de exclusão para fora do banco | Agendamento pelo DevOps |
@@ -1855,3 +1887,18 @@ As consultas `GetExamPaperList`, `GetExamPaperQuestions`, `GetPracticeQuestions`
 O comando do §10.7 está pronto, sem biblioteca nova, contrato novo nem migração. As regras dos dois passos da correção saíram de `worker.ts` para `bootstrap/ai.ts`, e o Worker e o comando usam as mesmas.
 
 Validação em `backend/`, com PostgreSQL 18, Redis 8.2 e um servidor MinIO local: `typecheck` e `lint` sem erros, 431 testes passando e o fluxo do §21.11 repetido. As redações e as notas dos testes são inventadas, então nada aqui diz se a `enem-v1` corrige bem.
+
+### 21.15 Assinatura no servidor (28/12/2026)
+
+Prontos o domínio, a tabela, a regra da loja para o plano e a sincronização pela `SubscriptionProviderPort`, que ainda não tem adaptador: nada em produção a chama. `GetEntitlements` ganhou o campo `subscription`. As regras do §14 são propostas e esperam aprovação no merge. Não há biblioteca nova.
+
+A migração `0010_subscriptions` cria `write.subscriptions` e a inclui em `write.erase_account`. Para desfazer, volte o código para a versão anterior, rode de novo o corpo da função da migração `0006` com `CREATE OR REPLACE FUNCTION` e depois:
+
+```sql
+BEGIN;
+DROP TABLE "write"."subscriptions";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798480402071;
+COMMIT;
+```
+
+As linhas de `write.entitlements` ficam e vencem na própria validade.
