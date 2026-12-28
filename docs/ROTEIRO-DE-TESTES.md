@@ -66,3 +66,27 @@ As mensagens entre aspas são o texto exato que o app mostra. Se o texto for dif
 | 4.11 | (Sem internet) Finalize um simulado com a internet desligada. | Aparece "Simulado guardado no aparelho. Ele é enviado e corrigido quando houver conexão." Com a internet de volta, o resultado aparece em "Seus resultados". | ☐ Ok ☐ Falhou | |
 | 4.12 | Toque em "Voltar aos simulados" na tela de resultado. Depois toque em um item de "Seus resultados". | Volta para a aba Simulados. O item abre o resultado daquele simulado. | ☐ Ok ☐ Falhou | |
 | 4.13 | (Opcional, pode levar muito tempo) Deixe uma prova com tempo acabar. | Aparece "O tempo da prova acabou. Você ainda pode terminar e finalizar." A prova continua aberta até você finalizar. | ☐ Ok ☐ Falhou | |
+
+## 5. Redação
+
+| Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
+| --- | --- | --- | --- | --- |
+| 5.1 | Abra a aba Redação. | Aparece "Suas redações" e o botão "Nova". Se você ainda não enviou nenhuma, aparece "Nenhuma redação por aqui", com o botão "Enviar primeira redação". | ☐ Ok ☐ Falhou | |
+| 5.2 | Toque em "Nova" (ou em "Enviar primeira redação"). | Aparece "Carregando seu plano…" e depois a tela "Nova redação", com "Escolha o tema" e a lista de temas. Se não houver temas, aparece "Nenhum tema publicado". | ☐ Ok ☐ Falhou | |
+| 5.3 | (Só se a conta for gratuita) Toque em "Nova". | Aparece a mensagem "A correção de redação é um recurso Premium. A oferta do plano ainda não está disponível neste app." Isso é o esperado para conta gratuita. Anote qual é o plano da conta de teste. | ☐ Ok ☐ Falhou | |
+| 5.4 | Toque em um tema. | Abre "Proposta de redação", com o texto da proposta e os textos de apoio. Há um botão para ouvir a proposta em voz alta. Se algum texto de apoio não puder ser mostrado, aparece "Há textos de apoio que não podem ser exibidos aqui." | ☐ Ok ☐ Falhou | |
+| 5.5 | Toque em "Fotografar a redação". | Abre a tela "Foto da redação". Se você não tiver escolhido o tema, aparece "Escolha o tema antes de fotografar a redação.", com o botão "Escolher o tema". | ☐ Ok ☐ Falhou | |
+| 5.6 | (Primeira vez) Na tela de foto, toque em "Agora não". | Você volta sem enviar nada. | ☐ Ok ☐ Falhou | |
+| 5.7 | (Primeira vez) Toque de novo em "Fotografar a redação" e leia a tela "Antes de enviar". | Aparecem quatro blocos: "O que é enviado", "Para quem", "Para quê" e "Por quanto tempo". Há o aviso "Texto provisório: a versão final ainda será definida.", que é esperado. Anote se o texto ficou claro para você. | ☐ Ok ☐ Falhou | |
+| 5.8 | Toque em "Autorizar e continuar". | A tela segue para a câmera ou para a lista de fotos da redação. | ☐ Ok ☐ Falhou | |
+| 5.9 | Na primeira vez que o app usar a câmera, toque em "Permitir câmera" e aceite a permissão do aparelho. | Aparece o visor da câmera e o botão "Capturar foto". | ☐ Ok ☐ Falhou | |
+| 5.10 | (Opcional, em outro teste) Negue a permissão da câmera. | Aparece "O acesso à câmera está desativado. Ative-o nos ajustes do aparelho para fotografar a folha.", com o botão "Abrir ajustes", que abre os ajustes do aparelho. | ☐ Ok ☐ Falhou | |
+| 5.11 | Toque em "Capturar foto" com uma folha de redação inteira, em pé e com boa luz. | A foto aparece na tela, com "Tirar outra" e "Adicionar página". Você pode usar a lanterna pelo botão de luz; a tela diz "Lanterna ligada" ou "Lanterna desligada". | ☐ Ok ☐ Falhou | |
+| 5.12 | Sem nenhuma foto, observe a tela de fotos. | Aparece "Nenhuma foto ainda", com "Tirar foto da redação". O botão "Enviar para correção" fica desativado, com a dica "Fotografe a folha para poder enviar." | ☐ Ok ☐ Falhou | |
+| 5.13 | Com uma ou mais fotos, toque em "Enviar para correção". | O app abre a tela "Sua redação". Aparecem "Redação recebida com sucesso!" e a mensagem "Estamos corrigindo sua redação. Avisaremos quando terminar.". | ☐ Ok ☐ Falhou | |
+| 5.14 | Na tela "Sua redação", quando aparecer a pergunta "Quer ser avisado quando a correção terminar?", toque em "Avisar-me" e aceite a permissão do aparelho. | A pergunta some. Ao fim da correção, o aviso chega ao aparelho. | ☐ Ok ☐ Falhou | |
+| 5.15 | (Sem internet) Desligue a internet e envie uma redação. | Aparece "Guardada neste aparelho. Aguardando o envio." ou "Sem conexão no momento. Enviaremos assim que houver internet.". Ao ligar a internet de novo, o envio acontece sozinho. | ☐ Ok ☐ Falhou | |
+| 5.16 | Espere a correção terminar (pode levar alguns minutos). | A tela mostra "Resultado", com as notas e as seções "Ponto forte" e "A melhorar". Anote se o resultado chegou e se o texto está legível. | ☐ Ok ☐ Falhou | |
+| 5.17 | (Opcional) Envie uma foto ilegível, por exemplo, tampada ou muito escura. | Aparece "Não conseguimos ler a folha. Fotografe de novo, com boa luz.", com o botão "Fotografar de novo". Os botões "Descartar" e "Cancelar envio" também aparecem. | ☐ Ok ☐ Falhou | |
+| 5.18 | (Opcional, só quando o limite do mês for atingido) Tente enviar outra redação. | Aparece "Você usou as N correções deste mês." e a data de renovação. | ☐ Ok ☐ Falhou | |
+| 5.19 | Vá em Perfil, toque em "Uso de IA na redação" e depois em "Revogar autorização". Confirme em "Revogar". | Aparece "Autorização revogada." Depois, ao fotografar outra redação, o app pede a autorização de novo, na tela "Antes de enviar". | ☐ Ok ☐ Falhou | |
