@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
@@ -170,6 +171,7 @@ export const practiceAnswers = write.table(
       columns: [t.questionId, t.answerKeyVersion],
       foreignColumns: [answerKeys.questionId, answerKeys.version],
     }),
+    index('practice_answers_user').on(t.userId, t.questionId),
   ],
 );
 
@@ -213,4 +215,27 @@ export const contentAssetView = read.table(
     ownerId: uuid('owner_id').notNull(), // prova ou tema
   },
   (t) => [primaryKey({ columns: [t.assetId, t.ownerId] }), index('content_asset_view_owner').on(t.ownerId)],
+);
+
+// Estado de cada questão que o aluno já respondeu, refeito a partir de todas as respostas (§11.1 do guia).
+// Área e matéria são copiadas: as contagens continuam depois que a prova é retirada.
+export const questionProgress = read.table(
+  'question_progress',
+  {
+    userId: uuid('user_id').notNull(),
+    questionId: uuid('question_id').notNull(),
+    exam: text('exam').$type<ExamId>().notNull(),
+    area: text('area').$type<StudyArea>().notNull(),
+    subject: text('subject'),
+    selectedOption: text('selected_option').$type<OptionId>().notNull(), // da última resposta
+    answeredAt: timestamptz('answered_at').notNull(),
+    correct: boolean('correct'), // nulo: questão anulada, que não conta
+    streak: integer('streak').notNull(),
+    timesWrong: integer('times_wrong').notNull(),
+    lastWrongAt: timestamptz('last_wrong_at'),
+    dueOn: date('due_on', { mode: 'string' }), // em America/Sao_Paulo; nulo: fora da fila de revisão
+    answerKeyVersion: integer('answer_key_version').notNull(),
+    asOf: timestamptz('as_of').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.questionId] }), index('question_progress_question').on(t.questionId)],
 );
