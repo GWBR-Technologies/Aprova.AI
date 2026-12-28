@@ -6,8 +6,8 @@ import { AppText } from '@/components/AppText';
 import { OfflineNotice } from '@/components/OfflineNotice';
 import { Colors, Spacing } from '@/constants/theme';
 import { useIsOnline } from '@/hooks/use-is-online';
+import { formatDuration } from '@/hooks/format-duration';
 
-import { formatDuration } from '../queries/focus-summary';
 import { useFocusSummary } from '../queries/use-focus-summary.query';
 
 /** Totais de hoje do método, informados pelo servidor. */

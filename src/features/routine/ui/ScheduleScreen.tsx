@@ -17,9 +17,9 @@ import { Calendar, Plus } from '@/components/icons';
 import { Colors, Radius, Vestibulares } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
 import { useStudyProfile } from '@/core/study/profile';
+import { formatDuration } from '@/hooks/format-duration';
 
 import { saveStudySchedule } from '../commands/save-study-schedule.command';
-import { formatDuration } from '../queries/focus-summary';
 import { useStudySchedule } from '../queries/use-study-schedule.query';
 import { StudyBlockForm } from './StudyBlockForm';
 import { toggleWeekday, WeekdayPicker, WEEKDAYS } from './WeekdayPicker';

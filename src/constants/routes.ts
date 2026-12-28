@@ -23,6 +23,7 @@ export const SIGNED_IN_ROUTES = [
   '(conta)/avisos',
   '(planejamento)/cronograma',
   '(planejamento)/objetivo-nota',
+  '(planejamento)/desempenho',
   '(questoes)/fila-revisao',
 ] as const;
 

@@ -10,8 +10,8 @@ import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Stepper } from '@/components/Stepper';
 import { Colors, Radius, Spacing, Typography, Vestibulares, type VestibularId } from '@/constants/theme';
+import { formatDuration } from '@/hooks/format-duration';
 
-import { formatDuration } from '../queries/focus-summary';
 import { toggleWeekday, WeekdayPicker } from './WeekdayPicker';
 
 const STEP_MINUTES = 15;

@@ -3,19 +3,21 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { HomeScreen } from './HomeScreen';
 
 const mockNavigate = jest.fn();
+const mockPush = jest.fn();
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ navigate: mockNavigate, push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true }),
+  useRouter: () => ({ navigate: mockNavigate, push: mockPush, back: jest.fn(), replace: jest.fn(), canGoBack: () => true }),
 }));
 jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
 
 describe('HomeScreen', () => {
-  beforeEach(() => mockNavigate.mockClear());
+  beforeEach(() => jest.clearAllMocks());
 
-  it('fora da prévia mostra o estado vazio, sem nome nem números de exemplo', async () => {
+  it('fora da prévia leva ao desempenho, sem nome nem números de exemplo', async () => {
     await render(<HomeScreen />);
 
-    expect(screen.getByText('Sem dados de estudo')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Abrir desempenho' }));
+    expect(mockPush).toHaveBeenCalledWith('/desempenho');
     expect(screen.queryByText(/Ana Souza/)).not.toBeOnTheScreen();
     expect(screen.queryByText(/\d+\s?XP|\d+ dias|\d{3,4} pontos/i)).not.toBeOnTheScreen();
   });
@@ -34,6 +36,6 @@ describe('HomeScreen', () => {
     await render(<HomeScreen preview />);
 
     expect(screen.getByText('Ana Souza')).toBeOnTheScreen();
-    expect(screen.queryByText('Sem dados de estudo')).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Abrir desempenho' })).not.toBeOnTheScreen();
   });
 });
