@@ -11,6 +11,7 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | [Questões e simulados](questoes-e-simulados.md) | Acervo, licença, carga, gabarito e nota | Acervo, decisões e imagens das provas aprovados; demais contratos propostos |
 | [Questões no app e modo offline](questoes-no-app-e-offline.md) | Pacote, diferenças e o que funciona sem conexão | Pedido do produto; desenho proposto |
 | [Desempenho e revisão de erros](desempenho-e-revisao.md) | Indicadores, fila de revisão e treino sem recomeçar | Proposta |
+| [Sequência, XP e conquistas](sequencia-xp-conquistas.md) | O que lançar e as regras da sequência | Proposta |
 | [Assinatura do Premium](assinatura-premium.md) | Lojas, integração, planos, preço, restauração e reembolso | Proposta |
 | [Privacidade e exclusão de conta](privacidade-e-exclusao-de-conta.md) | Inventário, consentimento, exclusão e retenção | Consentimento e exclusão aprovados; o resto depende do produto e de parecer jurídico |
 
@@ -43,7 +44,7 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | Integração, planos, preço e regras de assinatura | Produto e jurídico | [Assinatura](assinatura-premium.md) §10 | Venda do Premium |
 | Regras do modo offline e do pacote | Produto | [Offline](questoes-no-app-e-offline.md) §7 | Aprovação das telas |
 | Regras de desempenho e de revisão | Produto | [Desempenho](desempenho-e-revisao.md) §7 | Aprovação das telas |
-| Sequência, XP e conquistas | Produto | Fora destas especificações | As telas correspondentes |
+| Sequência, XP e conquistas | Produto | [Sequência](sequencia-xp-conquistas.md) §7 | As telas correspondentes |
 
 ## Ordem sugerida
 

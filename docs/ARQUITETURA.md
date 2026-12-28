@@ -143,6 +143,7 @@ Um comando ou uma consulta só existe no código depois de entrar nestas tabelas
 | `GetEntitlements` | `GET /v1/me/entitlements` | Plano e cota de correção (exceção do §14). | Inicial |
 | `GetPerformanceSummary` | `GET /v1/me/performance` | Questões e acertos, simulados, redações e foco, sem nota estimada ([`specs/desempenho-e-revisao.md`](specs/desempenho-e-revisao.md)). | Inicial, sem projetor; indicadores propostos |
 | `GetQuestionProgress` | `GET /v1/me/question-progress` | O que o aluno respondeu e a situação da revisão, só com identificadores ([`specs/desempenho-e-revisao.md`](specs/desempenho-e-revisao.md)). | Proposta |
+| `GetStudyStreak` | `GET /v1/me/study-streak` | Sequência de dias de estudo ([`specs/sequencia-xp-conquistas.md`](specs/sequencia-xp-conquistas.md)). | Proposta |
 | `GetContentChanges` | `GET /v1/content/changes` | O que mudou no acervo desde a revisão que o app tem ([`specs/questoes-no-app-e-offline.md`](specs/questoes-no-app-e-offline.md)). | Proposta |
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados. | Inicial |
 | `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | Estado e resultado de um simulado. | Inicial |
