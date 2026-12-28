@@ -6,6 +6,7 @@ import type { AccountDeletionRecord, PendingRevocation } from '../../src/applica
 import type { StoredRefreshToken } from '../../src/application/ports/auth.port.ts';
 import type { ConsentReader, ConsentRecord } from '../../src/application/ports/consent.port.ts';
 import type { AiUsageRecord, EssayRecord } from '../../src/application/ports/essay-store.port.ts';
+import type { StoredSubscription } from '../../src/application/ports/subscription.port.ts';
 import type { EssayViewRow, MockExamViewRow, ReadStore } from '../../src/application/ports/read-models.port.ts';
 import type { MockExamRecord, QuestionAnswerRecord } from '../../src/application/ports/study-records.port.ts';
 import type { Tx, UnitOfWork } from '../../src/application/ports/unit-of-work.port.ts';
@@ -34,6 +35,7 @@ type State = {
   outbox: { id: number; message: OutboxMessage; publishedAt: Date | null; attempts: number; lastError: string | null }[];
   processed: Set<string>;
   entitlements: Map<string, { plan: Plan; validUntil: Date | null }>;
+  subscriptions: Map<string, StoredSubscription>;
   essays: Map<string, EssayRecord & { promptVersion: string | null; model: string | null; commandId: string; quotaRefunded: boolean }>;
   consents: ({ userId: string; purpose: string } & ConsentRecord)[];
   quota: Map<string, number>;
@@ -58,6 +60,7 @@ const emptyState = (): State => ({
   outbox: [],
   processed: new Set(),
   entitlements: new Map(),
+  subscriptions: new Map(),
   essays: new Map(),
   consents: [],
   quota: new Map(),
@@ -173,6 +176,23 @@ function bind(s: State, now: () => Date): Tx {
       },
       async essayQuotaUsage(userId, at) {
         return { used: s.quota.get(`${userId}|${quotaPeriod(at)}`) ?? 0, resetsAt: startOfNextPeriod(at) };
+      },
+      async set(userId, grant) {
+        s.entitlements.set(userId, grant);
+      },
+    },
+    subscriptions: {
+      async find(userId) {
+        return s.subscriptions.get(userId) ?? null;
+      },
+      async ownerOf(store, purchaseId) {
+        return [...s.subscriptions].find(([, x]) => x.store === store && x.purchaseId === purchaseId)?.[0] ?? null;
+      },
+      async saveIfNewer(userId, subscription) {
+        const current = s.subscriptions.get(userId);
+        if (current && current.readAt >= subscription.readAt) return false;
+        s.subscriptions.set(userId, subscription);
+        return true;
       },
     },
     essays: {
@@ -306,6 +326,7 @@ function bind(s: State, now: () => Date): Tx {
         dropOwned(s.study.schedules, userId);
         for (const map of [s.commandLog, s.quota]) for (const key of [...map.keys()]) if (key.startsWith(`${userId}|`)) map.delete(key);
         s.entitlements.delete(userId);
+        s.subscriptions.delete(userId);
         s.consents = s.consents.filter((c) => c.userId !== userId);
         s.questionAnswers = s.questionAnswers.filter((a) => a.userId !== userId);
         s.refreshTokens = s.refreshTokens.filter((t) => t.userId !== userId);
@@ -456,6 +477,9 @@ export function memoryStore(now: () => Date = () => new Date()) {
     },
     get entitlements() {
       return bind(state, now).entitlements;
+    },
+    get subscriptions() {
+      return bind(state, now).subscriptions;
     },
     /** Publica um tema de teste e devolve o id dele. */
     addTheme(status: 'published' | 'withdrawn' = 'published') {

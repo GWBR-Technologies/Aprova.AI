@@ -19,6 +19,7 @@ import { readModelWriter } from './read-models.repository.ts';
 import { studyProfileRepository, studyScheduleRepository } from './study-plan.repository.ts';
 import { studyReadModelWriter } from './study-read-models.repository.ts';
 import { mockExamRepository, questionAnswerRepository, routineProgressRepository } from './study-records.repository.ts';
+import { subscriptionRepository } from './subscription.repository.ts';
 
 function bind(db: Executor): Tx {
   return {
@@ -26,6 +27,7 @@ function bind(db: Executor): Tx {
     outbox: outboxRepository(db),
     processedEvents: processedEventsRepository(db),
     entitlements: entitlementRepository(db),
+    subscriptions: subscriptionRepository(db),
     consents: consentRepository(db),
     essays: essayRepository(db),
     essayQuota: essayQuotaRepository(db),
