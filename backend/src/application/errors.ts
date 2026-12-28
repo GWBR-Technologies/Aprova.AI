@@ -78,5 +78,12 @@ export class AccountDeleting extends Error {
   }
 }
 
+/** Login que pediu para não criar conta, com uma identidade que não tem uma. */
+export class AccountNotFound extends Error {
+  constructor() {
+    super('Conta não encontrada');
+  }
+}
+
 /** Comando válido no formato, mas incoerente com o estado (por exemplo, essayId já usado). */
 export class InvalidCommand extends Error {}
