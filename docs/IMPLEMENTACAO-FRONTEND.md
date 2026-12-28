@@ -1025,3 +1025,12 @@ Segue a especificação de assinatura. A loja faz a cobrança, o RevenueCat avis
 - **Android.** O plugin `infra/expo/launch-mode` deixa a atividade principal em `singleTop`, porque o padrão do Expo cancela a compra quando o aluno vai ao app do banco e volta.
 
 Limitações: nenhuma compra, restauração ou cancelamento foi feito numa loja real nem num aparelho. No Expo Go, a biblioteca só simula. Falta conferir em aparelho que o `singleTop` não atrapalha o link `aprovaai://` nem o toque na notificação.
+
+### 18.13 Entrada de teste no ambiente local
+
+Para abrir o app completo num computador, com o servidor local de `infra/dev`. O ambiente define as variáveis e roda o build.
+
+- **Login.** Com `__DEV__` e `EXPO_PUBLIC_DEV_LOGIN_URL` apontando para a própria máquina, a tela de login ganha “Entrar como aluno de teste”. O app pede o token ao emissor e usa o login de sempre; o servidor local confere o token.
+- **HTTP.** Só em desenvolvimento, e só para `localhost`, `127.0.0.1` e `10.0.2.2`, a API e a URL de envio das fotos aceitam HTTP. No build publicado, só HTTPS.
+- **Build.** O app tem módulos nativos e não roda no Expo Go: é preciso `npx expo run:ios` (ou `run:android`, com as portas redirecionadas pelo `adb reverse`).
+
