@@ -3,6 +3,7 @@ export type IdentityProvider = 'google' | 'apple';
 export type LoginRequest = {
   provider: IdentityProvider;
   idToken: string;
+  createIfMissing?: boolean; // ausente vale true; com false, um login sem conta recebe ACCOUNT_NOT_FOUND e nada é criado
 };
 
 export type RefreshRequest = {

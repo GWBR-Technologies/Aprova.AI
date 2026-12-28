@@ -119,10 +119,18 @@ export function bindContent(s: ContentState, now: () => Date): Pick<Tx, 'essayTh
       async gradableQuestions(paperId) {
         return questionsOf(paperId);
       },
+      async lockAnswered(questionIds) {
+        return questionIds.flatMap((id) => {
+          const question = s.questions.get(id);
+          const paper = question && s.examPapers.get(question.paperId);
+          if (!question || !paper) return [];
+          const { area, subject, correctOption, answerKeyVersion } = question;
+          return [{ id, exam: paper.exam, area, subject, correctOption, answerKeyVersion }];
+        });
+      },
       async answerableOptions(questionId, answerKeyVersion) {
         const question = s.questions.get(questionId);
-        if (!question?.published || answerKeyVersion > question.answerKeyVersion) return null;
-        return s.examPapers.get(question.paperId)?.status === 'published' ? question.options.map((o) => o.id) : null;
+        return question && answerKeyVersion <= question.answerKeyVersion ? question.options.map((o) => o.id) : null;
       },
     },
     essayThemes: {

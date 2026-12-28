@@ -1,12 +1,11 @@
 import { and, eq } from 'drizzle-orm';
 
-import type { EntitlementPort } from '../../application/ports/entitlement.port.ts';
+import type { EntitlementRepository } from '../../application/ports/entitlement.port.ts';
 import { quotaPeriod, startOfNextPeriod } from '../../domain/essay/quota-period.ts';
 import type { Executor } from './database.ts';
 import { entitlements, essayQuota } from './schema.ts';
 
-// Lê write.entitlements; quem preenche essa tabela ainda é decisão em aberto (§1.6 do guia).
-export function entitlementRepository(db: Executor): EntitlementPort {
+export function entitlementRepository(db: Executor): EntitlementRepository {
   return {
     async get(userId, at) {
       const [row] = await db
@@ -23,6 +22,11 @@ export function entitlementRepository(db: Executor): EntitlementPort {
         .from(essayQuota)
         .where(and(eq(essayQuota.userId, userId), eq(essayQuota.period, quotaPeriod(at))));
       return { used: row?.used ?? 0, resetsAt: startOfNextPeriod(at) };
+    },
+
+    async set(userId, grant, at) {
+      const row = { ...grant, updatedAt: at };
+      await db.insert(entitlements).values({ userId, ...row }).onConflictDoUpdate({ target: entitlements.userId, set: row });
     },
   };
 }
