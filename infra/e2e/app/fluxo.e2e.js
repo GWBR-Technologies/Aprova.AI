@@ -13,13 +13,17 @@ const { apiGet, apiPost, session } = require('@/core/api/http');
 const { postUploadForm } = require('@/core/api/upload');
 const { wipeDeviceData } = require('@/core/account/device-data');
 const { grantEssayConsent } = require('@/core/consent/essay-ai');
+const { library } = require('@/core/content/instance');
+const { syncContent } = require('@/core/content/sync');
 const { getOutboxRow, listOutbox } = require('@/core/outbox/instance');
 const { startOutboxTriggers } = require('@/core/outbox/triggers');
 const { loadAttempt, saveProgress } = require('@/core/storage/mock-attempt');
+const { readProgress, refreshProgress } = require('@/core/study/progress');
 const { prepareAccountDeletion, requestAccountDeletion } = require('@/features/account/commands/request-account-deletion.command');
 const { submitEssay } = require('@/features/essay/commands/submit-essay.command');
 const { completeMockExam } = require('@/features/mock-exams/commands/complete-mock-exam.command');
 const { discardMockExam, startMockExam } = require('@/features/mock-exams/commands/start-mock-exam.command');
+const { withoutAnswerKey } = require('@/features/mock-exams/queries/attempt.mapper');
 const { answerQuestion } = require('@/features/questions/commands/answer-question.command');
 const { File, Directory, Paths } = require('expo-file-system');
 const SecureStore = require('expo-secure-store');
@@ -94,37 +98,45 @@ test('login com o Google, sessão guardada e renovação do token', async () => 
   expect(entitlements).toMatchObject({ plan: 'PREMIUM', essayQuota: { limit: 5, used: 0 } });
 });
 
-test('treino: lista as questões publicadas e registra as respostas', async () => {
-  await apiGet('/v1/topics?exam=enem');
-  const { items } = await apiGet('/v1/questions?exam=enem');
-  expect(items).toHaveLength(4);
-  for (const [index, question] of items.slice(0, 2).entries()) {
+test('questões no app: o pacote do build vem vazio e o acervo chega pela sincronização', async () => {
+  expect(await library.revision()).toBe(0);
+  expect(await syncContent(library, (path) => apiGet(path))).toBe(true);
+  expect(await library.revision()).toBeGreaterThan(0);
+  expect(await syncContent(library, (path) => apiGet(path))).toBe(false);
+  expect(await library.practiceQuestions({ exam: 'enem' })).toHaveLength(4);
+});
+
+test('treino: responde com o acervo do aparelho e o servidor devolve o progresso', async () => {
+  const refs = await library.practiceQuestions({ exam: 'enem' });
+  for (const [index, { questionId }] of refs.slice(0, 2).entries()) {
+    const question = await library.practiceQuestion(questionId);
     await answerQuestion(USER_ID, {
-      questionId: question.questionId,
+      questionId,
       selectedOption: index === 0 ? question.correctOption : 'A',
       answerKeyVersion: question.answerKeyVersion,
     });
   }
   expect(await delivered('answer-question')).toHaveLength(2);
 
-  const progress = await until('o progresso das questões', () => apiGet('/v1/me/question-progress'), (v) => v.items.length === 2);
-  expect(progress.items.filter((item) => item.review !== null)).toHaveLength(1);
+  await until('o progresso das questões', () => apiGet('/v1/me/question-progress'), (v) => v.items.length === 2);
+  await refreshProgress(USER_ID);
+  const progress = await readProgress(USER_ID);
+  expect(progress.map((entry) => entry.unsynced)).toEqual([false, false]);
+  expect(progress.filter((entry) => entry.review !== null)).toHaveLength(1);
   await until('o desempenho', () => apiGet('/v1/me/performance'), (v) => v.questions.total.answered === 2 && v.questions.total.correct === 1);
 });
 
-test('questões no app: baixa o acervo pelas mudanças e depois não há nada novo', async () => {
-  const all = await apiGet('/v1/content/changes?since=0&schema=1');
-  expect(all.questions).toHaveLength(4);
-  expect(all.revision).toBeGreaterThan(0);
-  const none = await apiGet(`/v1/content/changes?since=${all.revision}&schema=1`);
-  expect(none).toMatchObject({ reset: false, questions: [], papers: [], removedQuestionIds: [] });
-});
-
 test('simulado: baixa a imagem, responde, envia e recebe o resultado', async () => {
-  const list = await apiGet('/v1/exam-papers?exam=enem');
-  const { paper, questions } = await apiGet(`/v1/exam-papers/${list.items[0].paperId}/questions`);
+  const [offered] = await library.examPapers('enem');
+  const { paper, questions } = await library.paper(offered.paperId);
   const progress = [];
-  await startMockExam({ userId: USER_ID, paper, questions, foreignLanguage: null, onProgress: (done, total) => progress.push([done, total]) });
+  await startMockExam({
+    userId: USER_ID,
+    paper,
+    questions: questions.map(withoutAnswerKey),
+    foreignLanguage: null,
+    onProgress: (done, total) => progress.push([done, total]),
+  });
   expect(progress.at(-1)).toEqual([1, 1]);
 
   const attempt = await loadAttempt(USER_ID);
@@ -184,6 +196,7 @@ test('exclusão da conta: apaga no aparelho e no servidor, inclusive foto sem en
   expect(SecureStore.values.size).toBe(0);
   expect(await listOutbox(USER_ID)).toEqual([]);
   expect(new Directory(Paths.document, 'essay-photos', USER_ID).exists).toBe(false);
+  expect(new Directory(Paths.document, 'view-copy', USER_ID).exists).toBe(false);
 
   await until('a foto sair do armazenamento', async () => storedPhotos(), (count) => count === 0);
   // Com o mesmo login, depois de terminada a exclusão, nasce uma conta nova e vazia.

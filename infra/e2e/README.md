@@ -35,8 +35,8 @@ execução), endereçamento por caminho, POST com política assinada e nenhuma p
 
 1. Login com a Apple e logout.
 2. Login com o Google, sessão guardada no aparelho e renovação do token.
-3. Treino: lista as questões publicadas, envia respostas pelo outbox e lê o progresso e o desempenho.
-4. Questões no app: baixa o acervo por `GET /v1/content/changes`.
+3. Questões no app: o pacote do build vem vazio e o acervo chega por `GET /v1/content/changes`.
+4. Treino: responde com o acervo do aparelho, envia pelo outbox e lê o progresso e o desempenho.
 5. Simulado: baixa a imagem da prova, responde, envia e lê o resultado e o histórico.
 6. Redação por foto: aceite do uso de IA, envio das páginas, correção, resultado, cota e fotos apagadas.
 7. Exclusão da conta: aparelho limpo, fotos apagadas (inclusive uma enviada sem o comando) e conta nova no login.

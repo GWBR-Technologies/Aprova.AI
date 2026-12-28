@@ -9,6 +9,16 @@ module.exports = {
       runAsync: async (sql, params = []) => db.prepare(sql).run(...params),
       getAllAsync: async (sql, params = []) => db.prepare(sql).all(...params),
       getFirstAsync: async (sql, params = []) => db.prepare(sql).get(...params) ?? null,
+      withTransactionAsync: async (task) => {
+        db.exec('BEGIN');
+        try {
+          await task();
+          db.exec('COMMIT');
+        } catch (error) {
+          db.exec('ROLLBACK');
+          throw error;
+        }
+      },
     };
   },
 };

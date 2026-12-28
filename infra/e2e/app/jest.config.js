@@ -20,6 +20,9 @@ module.exports = {
     '^expo-crypto$': mock('expo-crypto'),
     '^expo-file-system$': mock('expo-file-system'),
     '^expo-apple-authentication$': mock('expo-apple-authentication'),
+    '^expo-notifications$': mock('expo-notifications'),
+    // O pacote do build é sempre o vazio no teste, mesmo que a máquina tenha um acervo em assets/content/.
+    '^.*/assets/content/(pack|revision)\\.json$': '<rootDir>/infra/e2e/app/mocks/$1.json',
     '^@react-native-google-signin/google-signin$': mock('google-signin'),
     '^@react-native-community/netinfo$': mock('netinfo'),
     '^@/(.*)$': '<rootDir>/src/$1',
