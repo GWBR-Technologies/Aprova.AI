@@ -49,7 +49,7 @@ export function createApiClient(config: ApiClientConfig) {
     return refreshing;
   }
 
-  async function send(method: string, path: string, body: unknown, token: string | null) {
+  async function send(method: string, path: string, body: unknown, token: string | null, accept = 'application/json') {
     const controller = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -61,7 +61,7 @@ export function createApiClient(config: ApiClientConfig) {
       return await fetchImpl(`${baseUrl}${path}`, {
         method,
         headers: {
-          Accept: 'application/json',
+          Accept: accept,
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
@@ -91,23 +91,23 @@ export function createApiClient(config: ApiClientConfig) {
     });
   }
 
-  async function request<T>(
-    method: string,
-    path: string,
-    body: unknown,
-    options: RequestOptions = {},
-  ): Promise<T> {
+  async function exchange(method: string, path: string, body: unknown, options: RequestOptions, accept?: string) {
     const authenticated = options.authenticated ?? true;
-    let response = await send(method, path, body, authenticated ? config.getAccessToken() : null);
+    let response = await send(method, path, body, authenticated ? config.getAccessToken() : null, accept);
 
     if (response.status === 401 && authenticated) {
       const renewed = await refreshOnce();
       if (renewed) {
-        response = await send(method, path, body, renewed);
+        response = await send(method, path, body, renewed, accept);
       }
     }
 
     if (!response.ok) throw await toFailure(response);
+    return response;
+  }
+
+  async function request<T>(method: string, path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
+    const response = await exchange(method, path, body, options);
     if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
   }
@@ -116,6 +116,9 @@ export function createApiClient(config: ApiClientConfig) {
     get: <T>(path: string, options?: RequestOptions) => request<T>('GET', path, undefined, options),
     post: <T>(path: string, body?: unknown, options?: RequestOptions) =>
       request<T>('POST', path, body, options),
+    /** Arquivo binário, como a imagem de uma questão. */
+    getBytes: async (path: string) =>
+      new Uint8Array(await (await exchange('GET', path, undefined, {}, '*/*')).arrayBuffer()),
   };
 }
 
