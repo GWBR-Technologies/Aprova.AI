@@ -138,14 +138,27 @@ describe('diferenças', () => {
     await expect(library.revision()).resolves.toBe(7);
   });
 
-  it('com reset, apaga o acervo antes da primeira página e volta à revisão zero até terminar', async () => {
+  it('com reset, mantém o acervo atual até a última página e troca tudo de uma vez', async () => {
     const library = testLibrary(pack);
+    const before = await ids(library);
+    const first = changes({ reset: true, papers: [packPaper('p9')], questions: [packQuestion('a', 1, { paperId: 'p9' })], nextAfter: 'x' });
 
-    await library.apply(changes({ reset: true, papers: [packPaper('p9')], questions: [packQuestion('a', 1, { paperId: 'p9' })], nextAfter: 'x' }), true);
-    await expect(library.revision()).resolves.toBe(0);
-    await library.apply(changes({ reset: true, questions: [packQuestion('b', 2, { paperId: 'p9' })] }), false);
+    await library.apply(first, true);
+    await expect(ids(library)).resolves.toEqual(before);
+    await expect(library.revision()).resolves.toBe(1);
+    await library.apply(changes({ questions: [packQuestion('b', 2, { paperId: 'p9' })] }), false);
 
     await expect(ids(library)).resolves.toEqual(['a', 'b']);
+    await expect(library.revision()).resolves.toBe(2);
+  });
+
+  it('um reset interrompido não deixa restos na tentativa seguinte', async () => {
+    const library = testLibrary(pack);
+
+    await library.apply(changes({ reset: true, papers: [packPaper('p9')], questions: [packQuestion('resto', 9, { paperId: 'p9' })], nextAfter: 'x' }), true);
+    await library.apply(changes({ reset: true, papers: [packPaper('p9')], questions: [packQuestion('a', 1, { paperId: 'p9' })] }), true);
+
+    await expect(ids(library)).resolves.toEqual(['a']);
   });
 
   it('uma página que falha não muda nada', async () => {

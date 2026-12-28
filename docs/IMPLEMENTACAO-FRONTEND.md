@@ -969,7 +969,7 @@ Sair da conta cancela tudo o que estava agendado; excluir a conta também apaga 
 Segue `docs/specs/questoes-no-app-e-offline.md`. O texto das questões, o gabarito, os assuntos e as provas ficam no aparelho; só as imagens vêm pela API.
 
 - **Pacote.** `assets/content/pack.json` e `revision.json` são criados na instalação (`infra/pacote/preparar.mjs`) e ficam fora do repositório; sem o acervo, vêm vazios. O app importa o pacote para `content.db` quando a revisão dele é maior que a local, e só então lê o arquivo grande.
-- **Diferenças.** `GET /v1/content/changes` ao entrar e na volta da conexão, no máximo uma vez por hora. Cada página é uma transação, e a revisão só é gravada com a última.
+- **Diferenças.** `GET /v1/content/changes` ao entrar e na volta da conexão, no máximo uma vez por hora. Cada página é uma transação, e a revisão só é gravada com a última. Com `reset`, as páginas vão para tabelas à parte e o acervo é trocado de uma vez, na última.
 - **Leitura.** O treino carrega só os identificadores e a questão aberta. O gabarito não vai para a prova em andamento.
 - **Sem conexão.** Questão ou prova com `requiresConnection` não aparece. Um simulado começado continua, com as imagens já baixadas. O cronograma e o perfil vêm da última resposta guardada.
 

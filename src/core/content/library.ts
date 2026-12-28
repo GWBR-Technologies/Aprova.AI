@@ -48,7 +48,15 @@ CREATE TABLE IF NOT EXISTS questions (
 CREATE INDEX IF NOT EXISTS questions_by_paper ON questions (paper_id, number);
 CREATE INDEX IF NOT EXISTS questions_by_topic ON questions (topic_id);
 CREATE TABLE IF NOT EXISTS topics (topic_id TEXT PRIMARY KEY, subject TEXT NOT NULL, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS incoming_papers AS SELECT * FROM papers WHERE 0;
+CREATE TABLE IF NOT EXISTS incoming_questions AS SELECT * FROM questions WHERE 0;
+CREATE TABLE IF NOT EXISTS incoming_topics AS SELECT * FROM topics WHERE 0;
 `;
+
+/** Onde um acervo inteiro é montado antes de substituir o atual. */
+const STAGING = 'incoming_';
+
+const tables = ['papers', 'questions', 'topics'] as const;
 
 export type PracticeFilter = { exam: ExamId; area?: StudyArea; topicId?: string };
 
@@ -77,20 +85,26 @@ export function createLibrary(db: LibraryDb, bundled: BundledContent) {
   const writeMeta = (key: string, value: number) =>
     db.runAsync('INSERT OR REPLACE INTO content_meta (key, value) VALUES (?, ?)', [key, value]);
 
-  async function clear() {
-    await db.execAsync('DELETE FROM questions; DELETE FROM papers; DELETE FROM topics;');
-  }
+  const clear = (prefix = '') => db.execAsync(tables.map((table) => `DELETE FROM ${prefix}${table};`).join(''));
 
-  async function upsert({ papers, questions, topics }: Pick<ContentPack, 'papers' | 'questions' | 'topics'>) {
+  // Uma chamada só: uma leitura feita durante a troca não encontra o acervo vazio.
+  const swap = () =>
+    db.execAsync(
+      tables
+        .map((table) => `DELETE FROM ${table}; INSERT OR REPLACE INTO ${table} SELECT * FROM ${STAGING}${table}; DELETE FROM ${STAGING}${table};`)
+        .join(''),
+    );
+
+  async function upsert({ papers, questions, topics }: Pick<ContentPack, 'papers' | 'questions' | 'topics'>, prefix = '') {
     for (const paper of papers) {
       await db.runAsync(
-        'INSERT OR REPLACE INTO papers (paper_id, exam, year, application, stage, mock_exam, data) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        `INSERT OR REPLACE INTO ${prefix}papers (paper_id, exam, year, application, stage, mock_exam, data) VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [paper.paperId, paper.exam, paper.year, paper.application, paper.stage, paper.mockExam ? 1 : 0, JSON.stringify(paper)],
       );
     }
     for (const question of questions) {
       await db.runAsync(
-        `INSERT OR REPLACE INTO questions
+        `INSERT OR REPLACE INTO ${prefix}questions
          (question_id, paper_id, number, area, topic_id, requires_connection, annulled, data)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
@@ -106,13 +120,26 @@ export function createLibrary(db: LibraryDb, bundled: BundledContent) {
       );
     }
     for (const topic of topics) {
-      await db.runAsync('INSERT OR REPLACE INTO topics (topic_id, subject, name) VALUES (?, ?, ?)', [
+      await db.runAsync(`INSERT OR REPLACE INTO ${prefix}topics (topic_id, subject, name) VALUES (?, ?, ?)`, [
         topic.topicId,
         topic.subject,
         topic.name,
       ]);
     }
   }
+
+  async function remove({ removedPaperIds, removedQuestionIds }: ContentChangesView, prefix: string) {
+    for (const paperId of removedPaperIds) {
+      await db.runAsync(`DELETE FROM ${prefix}questions WHERE paper_id = ?`, [paperId]);
+      await db.runAsync(`DELETE FROM ${prefix}papers WHERE paper_id = ?`, [paperId]);
+    }
+    for (const questionId of removedQuestionIds) {
+      await db.runAsync(`DELETE FROM ${prefix}questions WHERE question_id = ?`, [questionId]);
+    }
+  }
+
+  // Ligado pela primeira página de um `reset`, até a última.
+  let replacing = false;
 
   async function prepare() {
     await db.execAsync(LIBRARY_SCHEMA);
@@ -212,25 +239,23 @@ export function createLibrary(db: LibraryDb, bundled: BundledContent) {
 
     /**
      * Aplica uma página de diferenças por inteiro, ou não aplica. A revisão só é gravada com a última
-     * página: se parar no meio, a próxima tentativa refaz desde a revisão antiga.
+     * página: se parar no meio, a próxima tentativa refaz desde a revisão antiga. Com `reset`, as
+     * páginas são montadas à parte e o acervo é trocado de uma vez, na última.
      */
     async apply(changes: ContentChangesView, first: boolean): Promise<void> {
       await ready();
       await write(() =>
         db.withTransactionAsync(async () => {
-          if (first && changes.reset) {
-            await clear();
-            await writeMeta('revision', 0);
+          if (first) {
+            replacing = changes.reset;
+            if (replacing) await clear(STAGING);
           }
-          await upsert(changes);
-          for (const paperId of changes.removedPaperIds) {
-            await db.runAsync('DELETE FROM questions WHERE paper_id = ?', [paperId]);
-            await db.runAsync('DELETE FROM papers WHERE paper_id = ?', [paperId]);
-          }
-          for (const questionId of changes.removedQuestionIds) {
-            await db.runAsync('DELETE FROM questions WHERE question_id = ?', [questionId]);
-          }
-          if (changes.nextAfter === null) await writeMeta('revision', changes.revision);
+          const prefix = replacing ? STAGING : '';
+          await upsert(changes, prefix);
+          await remove(changes, prefix);
+          if (changes.nextAfter !== null) return;
+          if (replacing) await swap();
+          await writeMeta('revision', changes.revision);
         }),
       );
     },
