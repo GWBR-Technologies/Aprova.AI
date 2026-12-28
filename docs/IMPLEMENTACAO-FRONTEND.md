@@ -1051,7 +1051,8 @@ Feito em Linux, numa cópia limpa, em 28/12/2026. Xcode, simulador, aparelho e `
 
 - **Instalação.** Use `npm ci --legacy-peer-deps`: o lockfile é gerado assim, e sem a opção o `npm ci` recusa. CI, EAS e o workflow de build já a passam; o `README.md` ainda não diz.
 - **Prebuild.** `npx expo prebuild --clean` passa para iOS e Android, com o identificador `com.gwbrtechnologies.aprovaai`, iOS mínimo 16.4 e só a câmera com texto de permissão próprio.
-- **iPhone físico.** O app declara push e Entrar com a Apple, que a Apple não libera para conta gratuita (regra da Apple, não conferida aqui). No simulador não há assinatura.
+- **iPhone físico.** O app declara push e Entrar com a Apple, que a Apple não libera para conta gratuita (regra da Apple, não conferida aqui).
+- **Simulador.** Com o direito de Entrar com a Apple, o `expo run:ios` exige certificado de desenvolvimento até no simulador. Com `EXPO_PUBLIC_DEV_LOGIN_URL` apontando para a própria máquina, o `app.config.js` tira esse direito. A build normal o mantém e precisa do certificado no Mac.
 - **Android no tema escuro.** O `userInterfaceStyle` pede `expo-system-ui`, não aprovada; sem ela, janelas do sistema podem aparecer escuras.
 - **iPad.** O `app.json` declara suporte a tablet e o layout só foi validado em 393×852.
 
