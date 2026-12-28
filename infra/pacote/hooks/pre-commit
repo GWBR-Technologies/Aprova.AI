@@ -1,0 +1,3 @@
+#!/bin/sh
+# Ligar uma vez por clone: git config core.hooksPath infra/pacote/hooks
+exec node infra/pacote/conferir.mjs --staged

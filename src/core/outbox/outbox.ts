@@ -1,6 +1,6 @@
 import type { CommandAccepted, CommandEnvelope } from '@contracts/commands/command-envelope';
 
-import { ApiRequestError } from '../api/errors';
+import { ApiRequestError, DeliveryRefused } from '../api/errors';
 
 export type OutboxState = 'queued-locally' | 'sending' | 'received' | 'failed';
 
@@ -51,6 +51,18 @@ const BASE_DELAY_MS = 2_000;
 const MAX_DELAY_MS = 5 * 60_000;
 const JITTER_RATIO = 0.2;
 const RECEIVED_RETENTION_MS = 7 * 24 * 60 * 60_000;
+/** Comando técnico: não é trabalho do aluno e não entra no aviso de envios pendentes. */
+const SILENT_ROUTE = 'register-push-token';
+/** A recusa de uma redação fica na lista até o aluno ver; as demais recusas não têm o que ele fazer. */
+const KEPT_FAILURE_ROUTE = 'submit-essay';
+
+type Lane = 'essay' | 'general';
+/**
+ * Cada fila sai em ordem, e uma fila parada não segura a outra: o envio de fotos pode ficar
+ * indisponível por muito tempo. O aceite do uso de IA anda junto da redação, porque precisa chegar antes.
+ */
+const ESSAY_ROUTES = new Set(['record-consent', KEPT_FAILURE_ROUTE]);
+const laneOf = (route: string): Lane => (ESSAY_ROUTES.has(route) ? 'essay' : 'general');
 
 /** `min(2^attempts × 2 s, 5 min)` mais até 20% de sorteio, para não sincronizar aparelhos. */
 export function backoffDelayMs(attempts: number, random: () => number = Math.random): number {
@@ -97,6 +109,8 @@ export type OutboxConfig = {
   /** Agenda o próximo envio quando há comando com `next_attempt_at` no futuro. */
   setTimer?: (callback: () => void, delayMs: number) => unknown;
   clearTimer?: (handle: unknown) => void;
+  /** Chamado quando o conteúdo de um comando deixa de ser preciso: confirmado ou descartado. */
+  onRelease?: (route: string, body: string) => void;
 };
 
 export function createOutbox(config: OutboxConfig) {
@@ -123,6 +137,15 @@ export function createOutbox(config: OutboxConfig) {
       )
       .then(() => undefined);
     return initialized;
+  }
+
+  function release(route: string, body: string | null) {
+    if (body === null) return;
+    try {
+      config.onRelease?.(route, body);
+    } catch {
+      // A limpeza não muda o resultado do envio.
+    }
   }
 
   function notify(commandId: string, state: OutboxState) {
@@ -168,10 +191,16 @@ export function createOutbox(config: OutboxConfig) {
       [userId],
     );
 
+    const waiting = new Set<Lane>();
     for (const raw of queued) {
       const row = toRow(raw);
-      // FIFO estrito: um comando que ainda aguarda o atraso bloqueia os mais novos.
-      if (row.nextAttemptAt > now()) break;
+      const lane = laneOf(row.route);
+      // FIFO estrito na fila: um comando que ainda aguarda o atraso bloqueia os mais novos dela.
+      if (waiting.has(lane)) continue;
+      if (row.nextAttemptAt > now()) {
+        waiting.add(lane);
+        continue;
+      }
       if (row.body === null) continue;
       // Se o aluno descartou o comando depois da seleção, a linha não existe mais: não envia.
       if (!(await setState(row.commandId, { state: 'sending' }, 'queued-locally'))) continue;
@@ -179,7 +208,12 @@ export function createOutbox(config: OutboxConfig) {
         await send(row.route, JSON.parse(row.body) as CommandEnvelope<unknown>);
         // O texto só é necessário até o servidor confirmar; depois disso é apagado (§6.3).
         await setState(row.commandId, { state: 'received', clearBody: true, lastErrorCode: null });
+        release(row.route, row.body);
       } catch (error) {
+        if (error instanceof DeliveryRefused) {
+          await setState(row.commandId, { state: 'failed', lastErrorCode: error.code });
+          continue;
+        }
         const failure = error instanceof ApiRequestError ? error : null;
         // Um 401 aqui significa que a renovação do token falhou ou a sessão terminou: não é rejeição
         // do comando. Ele fica na fila, intacto, até o mesmo usuário voltar a entrar (§9.3).
@@ -190,7 +224,7 @@ export function createOutbox(config: OutboxConfig) {
           });
           continue;
         }
-        // Erro de rede, 408, 429 ou 5xx: volta para a fila e interrompe a rodada para não reordenar.
+        // Erro de rede, 408, 429 ou 5xx: volta para a fila e para esta fila, para não reordenar.
         const delay = Math.max(backoffDelayMs(row.attempts, random), failure?.retryAfterMs ?? 0);
         await setState(row.commandId, {
           state: 'queued-locally',
@@ -198,7 +232,7 @@ export function createOutbox(config: OutboxConfig) {
           nextAttemptAt: now() + delay,
           lastErrorCode: failure?.apiError?.code ?? (failure?.status ? `HTTP_${failure.status}` : 'NETWORK'),
         });
-        break;
+        waiting.add(lane);
       }
     }
   }
@@ -208,16 +242,22 @@ export function createOutbox(config: OutboxConfig) {
       clearTimer(timer);
       timer = null;
     }
-    const next = await db.getFirstAsync<{ at: number | null }>(
-      "SELECT MIN(next_attempt_at) AS at FROM outbox WHERE user_id = ? AND state = 'queued-locally'",
+    const queued = await db.getAllAsync<Pick<RawRow, 'route' | 'next_attempt_at'>>(
+      "SELECT route, next_attempt_at FROM outbox WHERE user_id = ? AND state = 'queued-locally' ORDER BY created_at, command_id",
       [userId],
     );
-    if (next?.at == null) return;
+    // Só o primeiro de cada fila pode sair: acordar pelo horário de quem vem atrás repetiria sem parar.
+    const heads = new Map<Lane, number>();
+    for (const row of queued) {
+      const lane = laneOf(row.route);
+      if (!heads.has(lane)) heads.set(lane, row.next_attempt_at);
+    }
+    if (heads.size === 0) return;
     timerUserId = userId;
     timer = setTimer(() => {
       timer = null;
       void flush(timerUserId ?? userId);
-    }, Math.max(0, next.at - now()));
+    }, Math.max(0, Math.min(...heads.values()) - now()));
   }
 
   async function drain() {
@@ -309,27 +349,47 @@ export function createOutbox(config: OutboxConfig) {
     async countPending(userId: string): Promise<number> {
       await init();
       const row = await db.getFirstAsync<{ total: number }>(
-        "SELECT COUNT(*) AS total FROM outbox WHERE user_id = ? AND state IN ('queued-locally', 'sending', 'failed')",
-        [userId],
+        `SELECT COUNT(*) AS total FROM outbox WHERE user_id = ? AND route <> ?
+         AND (state IN ('queued-locally', 'sending') OR (state = 'failed' AND route = ?))`,
+        [userId, SILENT_ROUTE, KEPT_FAILURE_ROUTE],
       );
       return row?.total ?? 0;
     },
 
+    /** Tira da fila, sem apagar o conteúdo, o que a rota ainda não enviou: fica `failed` com o código. */
+    async hold(userId: string, route: string, code: string) {
+      await init();
+      const rows = await db.getAllAsync<Pick<RawRow, 'command_id'>>(
+        "SELECT command_id FROM outbox WHERE user_id = ? AND route = ? AND state = 'queued-locally'",
+        [userId, route],
+      );
+      for (const row of rows) {
+        await setState(row.command_id, { state: 'failed', lastErrorCode: code }, 'queued-locally');
+      }
+    },
+
     async discard(commandId: string) {
       await init();
+      const raw = await db.getFirstAsync<RawRow>('SELECT * FROM outbox WHERE command_id = ?', [commandId]);
       await db.runAsync('DELETE FROM outbox WHERE command_id = ?', [commandId]);
+      if (raw) release(raw.route, raw.body);
     },
 
     /** Logout com pendências: descarta tudo o que é do usuário (a UI exige confirmação antes). */
     async discardAll(userId: string) {
       await init();
+      const rows = await db.getAllAsync<RawRow>('SELECT * FROM outbox WHERE user_id = ?', [userId]);
       await db.runAsync('DELETE FROM outbox WHERE user_id = ?', [userId]);
+      rows.forEach((raw) => release(raw.route, raw.body));
     },
 
-    /** Linhas `received` com mais de 7 dias (valor inicial a calibrar). */
+    /** Linhas `received`, e recusas que o aluno não pode resolver, com mais de 7 dias (valor inicial a calibrar). */
     async purgeReceived() {
       await init();
-      await db.runAsync("DELETE FROM outbox WHERE state = 'received' AND updated_at < ?", [now() - RECEIVED_RETENTION_MS]);
+      await db.runAsync(
+        "DELETE FROM outbox WHERE updated_at < ? AND (state = 'received' OR (state = 'failed' AND route <> ?))",
+        [now() - RECEIVED_RETENTION_MS, KEPT_FAILURE_ROUTE],
+      );
     },
   };
 }

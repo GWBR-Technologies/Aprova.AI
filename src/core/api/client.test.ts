@@ -29,6 +29,26 @@ function headersOf(fetchImpl: jest.Mock, call: number) {
   return init.headers as Record<string, string>;
 }
 
+describe('getBytes', () => {
+  it('devolve os bytes e renova a sessão no 401, como as consultas', async () => {
+    const { client, refreshAccessToken, fetchImpl } = setup([
+      jsonResponse(401),
+      new Response(new Uint8Array([137, 80, 78, 71]), { status: 200 }),
+    ]);
+
+    await expect(client.getBytes('/v1/content-assets/abc')).resolves.toEqual(new Uint8Array([137, 80, 78, 71]));
+
+    expect(refreshAccessToken).toHaveBeenCalledTimes(1);
+    expect(headersOf(fetchImpl, 1)).toMatchObject({ Accept: '*/*', Authorization: 'Bearer novo-token' });
+  });
+
+  it('lança o erro da API quando a imagem não existe', async () => {
+    const { client } = setup([jsonResponse(404, { code: 'NOT_FOUND', message: 'x', correlationId: 'c' })]);
+
+    await expect(client.getBytes('/v1/content-assets/abc')).rejects.toMatchObject({ status: 404 });
+  });
+});
+
 describe('classificação de erros', () => {
   it.each([
     [408, true],

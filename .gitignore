@@ -49,5 +49,9 @@ GoogleService-Info.plist
 /ios
 /android
 
+# Pacote de questões: gerado no build (infra/pacote) e nunca publicado
+/assets/content/pack.json
+/assets/content/revision.json
+
 # Gluestack UI Pro
 Design/*
