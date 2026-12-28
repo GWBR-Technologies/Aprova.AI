@@ -120,6 +120,65 @@ As mensagens entre aspas são o texto exato que o app mostra. Se o texto for dif
 | 7.7 | Toque em "Flowtime". Depois toque em "Iniciar" e em "Terminar e descansar". | Antes de começar, aparece "Pronto para começar". Durante o foco, aparece "Foco em andamento". Depois de terminar, aparece "Pausa sugerida", com "Voltar ao foco". Abaixo, aparecem as estatísticas "foco hoje", "maior sessão" e "sessões". | ☐ Ok ☐ Falhou | |
 | 7.8 | Em uma sessão de foco, toque no cartão "Estudando ... Trocar". | O app vai para a aba Estudo, para você trocar a matéria. | ☐ Ok ☐ Falhou | |
 
+## 8. Modo offline e questões no aparelho
+
+As questões ficam guardadas no aparelho e são atualizadas quando o app é aberto com internet, no máximo uma vez por hora. Sem internet, o app mostra o que já está guardado e esconde o que depende do servidor.
+
+| Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
+| --- | --- | --- | --- | --- |
+| 8.1 | (Com internet) Abra o app, entre na aba Estudo, toque em "Começar o treino" e responda algumas questões. | As questões aparecem com o enunciado e as alternativas, e a correção mostra "Resposta correta." ou "Resposta incorreta. A certa é a X.". | ☐ Ok ☐ Falhou | |
+| 8.2 | (Sem internet) Desligue o Wi-Fi e os dados móveis. Feche o app por completo, abra de novo e entre na aba Estudo. | O app abre sem erro. Aparece a faixa "Sem conexão. Suas ações serão enviadas quando houver internet.", no topo das telas. | ☐ Ok ☐ Falhou | |
+| 8.3 | (Sem internet) Toque em "Começar o treino" e responda as questões que aparecerem. | As questões guardadas aparecem e a correção mostra na hora. Se alguma questão estiver escondida, aparece "Algumas questões precisam de internet e estão escondidas.". | ☐ Ok ☐ Falhou | |
+| 8.4 | (Sem internet) Em uma questão, observe o link "Abrir a prova oficial". | O link não aparece sem internet. | ☐ Ok ☐ Falhou | |
+| 8.5 | (Sem internet) Responda todas as questões do filtro até acabar. | Aparece "Você já respondeu todas", com "Não sobrou questão nova neste filtro.". Se você pulou alguma, aparece o botão "Ver todas de novo". | ☐ Ok ☐ Falhou | |
+| 8.6 | Ligue o Wi-Fi de novo e espere alguns segundos. Abra o treino outra vez. | O aviso "Algumas questões precisam de internet e estão escondidas." some e o link "Abrir a prova oficial" volta. | ☐ Ok ☐ Falhou | |
+
+## 9. Desempenho e revisão de erros
+
+| Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
+| --- | --- | --- | --- | --- |
+| 9.1 | No Início, toque no cartão "Desempenho" ("Acertos, simulados, redações e tempo de foco"). | Abre a tela "Desempenho". Aparece o texto "Atualizado agora há pouco" ou "Atualizado há N min". | ☐ Ok ☐ Falhou | |
+| 9.2 | Com a conta de teste sem nenhuma atividade, observe a tela "Desempenho". | Aparece "Você ainda não tem dados de desempenho", com a mensagem "Responda questões, faça um simulado ou estude com o cronômetro para ver o seu desempenho.". | ☐ Ok ☐ Falhou | |
+| 9.3 | Responda 3 questões no treino da aba Estudo e volte ao "Desempenho". | A seção de questões mostra "N certas em M questões", com os números das suas respostas. Antes de responder, ela mostra "Você ainda não respondeu questões.". | ☐ Ok ☐ Falhou | |
+| 9.4 | Observe as seções de simulados e de redações, sem nenhum concluído. | Aparecem "Nenhum simulado concluído." e "Nenhuma redação corrigida.". Na seção de redações, aparece também "Notas estimadas por correção de IA. Não substituem a nota oficial da prova.". | ☐ Ok ☐ Falhou | |
+| 9.5 | Observe a seção "Tempo de foco". | Aparece o título "Tempo de foco" e o total "N nos últimos 30 dias". Se você concluir uma sessão de foco (seção 7), o total pode mudar. Anote se ele não muda. | ☐ Ok ☐ Falhou | |
+| 9.6 | Com erros para revisar hoje, toque no botão "Revisar N erros de hoje" na tela "Desempenho". | Abre a tela "Questões para revisar". | ☐ Ok ☐ Falhou | |
+| 9.7 | Na aba Estudo, observe o cartão "Revisão de erros". | O cartão aparece sempre. Mostra "Nada para revisar hoje" ou "N para revisar hoje". Ao tocar, abre a tela "Questões para revisar". | ☐ Ok ☐ Falhou | |
+| 9.8 | Na tela "Questões para revisar", observe as abas de área e as questões. | Cada questão mostra a situação: "PENDENTE" ou "ERROU DE NOVO". Há o botão "Revisar agora", que abre o treino de revisão. | ☐ Ok ☐ Falhou | |
+| 9.9 | Sem nada para revisar hoje, abra "Questões para revisar". | Aparece "Nada para revisar hoje", com "O que você errar volta aqui no dia de revisar.". Se houver questões para os próximos dias, aparece a linha "N questão(ões) volta(m) nos próximos dias.". | ☐ Ok ☐ Falhou | |
+| 9.10 | (Sem internet) Desligue a internet e abra "Questões para revisar" e o "Desempenho". | Em "Questões para revisar", aparece "Algumas questões precisam de internet e estão escondidas.". Em "Desempenho", aparece "O desempenho precisa de internet. A revisão de erros funciona sem ela.", com o botão "Revisar erros". A revisão das questões guardadas continua funcionando. | ☐ Ok ☐ Falhou | |
+
+## 10. Lembretes e avisos
+
+Há duas chaves, ambas desligadas no início: "Lembrar dos blocos do cronograma" e "Avisar o fim das fases do cronômetro". A tela fica em Perfil, na linha "Lembretes e avisos", e também na tela "Cronograma de estudo". A permissão de notificações do aparelho só é pedida quando você liga uma chave.
+
+| Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
+| --- | --- | --- | --- | --- |
+| 10.1 | Vá em Perfil e toque em "Lembretes e avisos". | Abre a tela "Lembretes e avisos", com as duas chaves desligadas. Cada uma tem uma linha de ajuda: "Um aviso no horário de cada bloco, nos dias marcados." e "No Pomodoro, no 52/17 e na pausa do Flowtime, mesmo com o app em segundo plano.". | ☐ Ok ☐ Falhou | |
+| 10.2 | Toque em "Lembrar dos blocos do cronograma" para ligar a chave. | Aparece o pedido de permissão de notificações do aparelho. Aceite e a chave fica ligada. | ☐ Ok ☐ Falhou | |
+| 10.3 | (Opcional, em outro teste) Negue a permissão de notificações e tente ligar uma chave. | Aparece o aviso "Este aparelho não está permitindo as notificações do app. Sem a permissão, nenhum aviso aparece.", com os botões "Permitir notificações" e "Abrir os ajustes do aparelho". O segundo abre os ajustes do aparelho. | ☐ Ok ☐ Falhou | |
+| 10.4 | Crie um bloco de estudo (passo 6.3) para daqui a 5 minutos, no dia de hoje. Com a chave de blocos ligada, feche o app e espere o horário. | No horário, aparece a notificação "Hora de estudar", com o nome do bloco. | ☐ Ok ☐ Falhou | |
+| 10.5 | Vá em Configurar tempos (passo 7.5) e ajuste Foco para 5 min e Pausa curta para 1 min. Volte ao Pomodoro e ligue "Avisar o fim das fases do cronômetro" em "Lembretes e avisos". Inicie o cronômetro e deixe o app em segundo plano. | Quando o foco acabar, aparece a notificação "Hora da pausa", com "Seu tempo de foco terminou.". Quando a pausa acabar, aparece "Hora de voltar ao foco", com "A pausa terminou.". | ☐ Ok ☐ Falhou | |
+| 10.6 | Desligue as duas chaves e espere o próximo horário de bloco. | Nenhum aviso chega. | ☐ Ok ☐ Falhou | |
+| 10.7 | (Opcional, por último) Saia da conta (passo 1.3) e entre de novo. | Nenhum aviso de bloco chega depois de sair. | ☐ Ok ☐ Falhou | |
+
+## 11. Fonte ampliada
+
+Para este passo, aumente o tamanho da fonte do aparelho até o maior valor. O caminho muda conforme o aparelho: procure "Tamanho do texto" ou "Tamanho da fonte" nos ajustes. Depois abra o app. Com fonte grande, o texto cresce, e os blocos que ficavam lado a lado passam a ficar um embaixo do outro. Os nomes das abas e os números grandes crescem até um limite, para não se sobrepor.
+
+| Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
+| --- | --- | --- | --- | --- |
+| 11.1 | Abra a aba Início. | Os textos ficam maiores, sem serem cortados. Os cartões se ajustam à altura do texto. | ☐ Ok ☐ Falhou | |
+| 11.2 | Observe os nomes das abas da barra de baixo. | Os nomes crescem até um limite e não são cortados nem se sobrepõem. | ☐ Ok ☐ Falhou | |
+| 11.3 | Abra "Desempenho" (passo 9.1). | Os números ficam embaixo do nome de cada seção, e não ao lado. | ☐ Ok ☐ Falhou | |
+| 11.4 | Abra "Questões para revisar" (passo 9.7). | A situação da questão, como "PENDENTE", fica embaixo do texto da questão. | ☐ Ok ☐ Falhou | |
+| 11.5 | Abra o resultado de uma redação (passo 5.16). | O "Ponto forte" e o "A melhorar" ficam um embaixo do outro. | ☐ Ok ☐ Falhou | |
+| 11.6 | Em Foco, abra "Configurar tempos" (passo 7.5). | O contador de cada campo fica embaixo da explicação, e os valores cabem na tela. | ☐ Ok ☐ Falhou | |
+| 11.7 | Em uma sessão de foco (passo 7.2), observe o tempo e as estatísticas de "foco hoje", "maior sessão" e "sessões" (passo 7.7). | O tempo grande e os totais aparecem inteiros, sem cortes. | ☐ Ok ☐ Falhou | |
+| 11.8 | Em um simulado em andamento (passo 4.6), observe o botão "Todas as questões". | O botão aparece inteiro, sem cortes. | ☐ Ok ☐ Falhou | |
+
+Se algum texto ficar cortado, sobreposto ou fora da tela, anote o nome da tela e o passo. Essa é uma falha, mesmo que o texto apareça.
+
 ## Anexo para a equipe: onde fica cada tela
 
 Este anexo é para a equipe, não para quem testa. Ele liga cada seção do roteiro ao código da ponta `docs/roteiroTestes`, para facilitar a correção de falhas.
@@ -133,7 +192,13 @@ Este anexo é para a equipe, não para quem testa. Ele liga cada seção do rote
 | 5. Redação | `(tabs)/redacao.tsx`, `redacao/nova.tsx`, `redacao/tema/[themeId].tsx`, `redacao/foto.tsx`, `redacao/[essayId].tsx` | `essay/ui/EssayListScreen.tsx`, `EssayThemeListScreen.tsx`, `EssayThemeScreen.tsx`, `EssayPhotoScreen.tsx` (com `PhotoCapture.tsx`, `EssayConsentScreen.tsx` e `AccessGate.tsx`), `EssayStatusScreen.tsx` (com `EssayResultView.tsx`, `PushPrompt.tsx`) |
 | 6. Perfil | `(tabs)/perfil.tsx`, `(conta)/uso-de-ia.tsx`, `(conta)/excluir-conta.tsx`, `(planejamento)/cronograma.tsx`, `(planejamento)/objetivo-nota.tsx` | `account/ui/AccountScreen.tsx`, `AiConsentScreen.tsx`, `DeleteAccountScreen.tsx`, `routine/ui/ScheduleScreen.tsx`, `performance/ui/ScoreGoalScreen.tsx` |
 | 7. Foco | `(foco)/metodos-estudo.tsx`, `(foco)/pomodoro.tsx`, `(foco)/pomodoro-config.tsx`, `(foco)/metodo-5217.tsx`, `(foco)/flowtime.tsx` | `routine/ui/FocusMethodsScreen.tsx`, `PomodoroScreen.tsx`, `PomodoroConfigScreen.tsx`, `LongBlocksScreen.tsx`, `FlowtimeScreen.tsx` (com `FocusTimer.tsx` e `FocusStats.tsx`) |
+| 8. Modo offline | `(tabs)/estudo.tsx`, `treino.tsx`, `simulado/[paperId].tsx` | `questions/ui/StudyScreen.tsx`, `PracticeScreen.tsx`, `mock-exams/ui/MockExamStartScreen.tsx`, `components/OfflineBanner.tsx` (faixa global, em `components/Screen.tsx`), `core/content/sync.ts` (sincronia do acervo, no máximo uma vez por hora) |
+| 9. Desempenho e revisão | `(planejamento)/desempenho.tsx`, `(questoes)/fila-revisao.tsx`, cartão em `(tabs)/index.tsx` | `performance/ui/PerformanceScreen.tsx`, `questions/ui/ReviewQueueScreen.tsx`, cartão "Revisão de erros" em `StudyScreen.tsx`, cartão "Desempenho" em `home/ui/HomeScreen.tsx` |
+| 10. Lembretes e avisos | `(conta)/avisos.tsx`, linha em `(tabs)/perfil.tsx` e `(planejamento)/cronograma.tsx` | `account/ui/NotificationSettingsScreen.tsx`, `core/reminders/study-reminders.ts` (blocos), `core/reminders/timer-alert.ts` e `use-timer-alert.ts` (fases do cronômetro), `features/routine/events/ReminderSync.tsx` (montado em `app/_layout.tsx`) |
+| 11. Fonte ampliada | (todas) | `hooks/use-large-text.ts` (limite de 1,3), usado em `FocusStats.tsx`, `PomodoroConfigScreen.tsx`, `EssayResultView.tsx`, `MockExamRunScreen.tsx`, `ReviewQueueScreen.tsx` e `PerformanceScreen.tsx` |
 
-Telas que só existem no build de desenvolvimento, fora do roteiro (lista em `src/constants/routes.ts`, `DEV_ONLY_ROUTES`): `(questoes)/fila-revisao`, `(questoes)/revisao-conteudo`, `(redacoes)/redacao-resultado`, `(gamificacao)/conquistas`, `(gamificacao)/compartilhar`, `(gamificacao)/paywall`, `(assistente)/assistente-texto` e `(assistente)/assistente-voz`.
+Telas que só existem no build de desenvolvimento, fora do roteiro (lista em `src/constants/routes.ts`, `DEV_ONLY_ROUTES`): `(questoes)/revisao-conteudo`, `(redacoes)/redacao-resultado`, `(gamificacao)/conquistas`, `(gamificacao)/compartilhar`, `(gamificacao)/paywall`, `(assistente)/assistente-texto` e `(assistente)/assistente-voz`. A `(questoes)/fila-revisao` já não é exclusiva do desenvolvimento.
 
 Nas telas de Início, Estudo, Perfil, Foco, Cronograma e Objetivo de nota, a prop `preview` é `__DEV__`. No build de teste ela é falsa, então essas telas mostram só dados reais ou o estado vazio.
+
+**Ainda não incluído nesta versão** (aguardam as branches do Front-End): feedback, tela de planos e sequência de dias. Também falta a conferência com TalkBack e VoiceOver em aparelho real (`docs/DESIGN.md`, pendente, e guia Front-End §11.4), que não entra no roteiro de quem testa.
