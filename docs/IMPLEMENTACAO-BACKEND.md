@@ -188,6 +188,7 @@ export type SubmitEssayPayload = {
 | `GetContentAsset` | `GET /v1/content-assets/{assetId}` | O arquivo da imagem, PNG ou JPEG, de um item publicado; `304` com `If-None-Match`; `404` depois da retirada (§9.9) |
 | `GetPracticeQuestions` | `GET /v1/questions?exam=&area=&topicId=&after=&limit=` | Questões com gabarito, sem as anuladas; `nextAfter` e `asOf` |
 | `GetTopicList` | `GET /v1/topics?exam=&subject=` | Temas de estudo com alguma questão disponível, `asOf` |
+| `GetTeamFeedback` | `GET /v1/team/feedback?since=&until=&reason=&questionId=&after=&limit=` | Só para a equipe, com chave própria (§12.5): relatos do mais recente para o mais antigo, sem dizer quem é o aluno; `nextAfter` e `asOf` |
 | `GetContentChanges` | `GET /v1/content/changes?since=&schema=&after=&limit=` | Provas, questões e temas que mudaram desde a revisão `since`, com gabarito, e os identificadores retirados; `reset`, `revision`, `nextAfter` e `asOf` (§9.11) |
 
 O `result` da redação é o `EssayResult` de `contracts/queries/essay-result.ts` (§10.4). O estado `received` do app é do **outbox local** (a API respondeu `202`); no servidor, uma redação aceita já está `processing`, e logo depois do `202` a consulta pode devolver `404` porque a projeção é assíncrona. O app trata esse `404` transitório como “em processamento”.
@@ -628,6 +629,25 @@ CREATE TABLE write.consents (          -- migração 0005; só recebe inserçõe
   recorded_at timestamptz NOT NULL
 );
 CREATE INDEX consents_user_purpose ON write.consents (user_id, purpose, id DESC);
+
+CREATE TABLE write.feedback (
+  id                 uuid PRIMARY KEY,           -- commandId do envio
+  user_id            uuid NOT NULL REFERENCES write.users (id),
+  reason             text NOT NULL CHECK (reason IN ('answer_key', 'text', 'image', 'subject', 'other')),
+  message            text,
+  question_id        uuid,                       -- nulo: relato geral
+  answer_key_version integer,
+  selected_option    text,
+  screen             text NOT NULL,
+  content_revision   bigint NOT NULL,            -- revisão do acervo no aparelho
+  app_version        text NOT NULL,
+  platform           text NOT NULL,
+  os_version         text NOT NULL,
+  created_at         timestamptz NOT NULL,       -- hora do aparelho
+  received_at        timestamptz NOT NULL
+);
+CREATE INDEX feedback_received ON write.feedback (received_at, id);
+CREATE INDEX feedback_user ON write.feedback (user_id, received_at);
 ```
 
 Sobre `write.entitlements`: é a tabela que a `EntitlementPort` lê, derivada de `write.subscriptions` pela regra do §14. Nenhuma rota concede Premium com base no que o app diz.
@@ -1271,6 +1291,8 @@ Se o projetor atrasa, a consulta devolve um `asOf` antigo e a interface sinaliza
 | `POST /v1/essay-uploads` | Autorização de envio | `200`; síncrono, não é comando (§7.5) |
 | `POST /v1/commands/submit-essay` | Comando | `202`; as recusas estão no §7.1 |
 | `POST /v1/commands/record-consent` | Comando | `202`; aceite ou revogação (§7.6) |
+| `POST /v1/commands/submit-feedback` | Comando | `202`; relato de problema, sem evento (§12.5) |
+| `GET /v1/team/feedback` | Consulta da equipe | Lê do write store; `404` sem `TEAM_API_KEYS` (§12.5) |
 | `POST /v1/commands/complete-mock-exam` | Comando | `202` |
 | `POST /v1/commands/update-study-profile` | Comando | `202`; atualização parcial, com pelo menos um campo |
 | `POST /v1/commands/save-study-schedule` | Comando | `202`; substitui o cronograma inteiro |
@@ -1323,6 +1345,7 @@ Um único tratador de erros traduz erros de domínio para o `ApiError` do §1.7 
 | `ConsentRequired` | `403` `CONSENT_REQUIRED` |
 | `EssayPagesMissing` | `409` `ESSAY_PAGES_MISSING` com `missingPages` |
 | `EssaySubmissionLimitReached` | `429` `RATE_LIMITED` com `dailyLimit` ou com `failedLimit` e `resetsAt` |
+| `FeedbackLimitReached` | `429` `RATE_LIMITED` com `dailyLimit` |
 | `EssayImagesUnavailable` | `503` `SERVICE_UNAVAILABLE` |
 | `CommandIdConflict` | `409` `COMMAND_ID_CONFLICT` |
 | `AccountDeleting` | `409` `ACCOUNT_DELETING`, no login ou na renovação de uma conta em exclusão |
@@ -1337,6 +1360,34 @@ Um único tratador de erros traduz erros de domínio para o `ApiError` do §1.7 
 - `trustProxy` ligado, porque a API fica atrás do Caddy; o IP real vem de `X-Forwarded-For` somente do proxy.
 - `bodyLimit` de 64 KiB (as fotos não passam pela API) e tempo limite de requisição.
 - O servidor escuta em `0.0.0.0` apenas dentro da rede do Compose; a única porta pública é a do proxy (guia de DevOps).
+
+### 12.5 Relatos de problemas e consulta da equipe
+
+`SubmitFeedback` guarda o relato em `write.feedback` e não publica evento. O `id` do relato é o `commandId`. Regras, todas em constantes:
+
+- Motivo `other` exige texto; um relato sem questão só pode ser `other`. O texto vai até 500 caracteres, sem os espaços das pontas, e vazio vira nulo.
+- Até 20 relatos por aluno em 24 horas; o seguinte recebe `429`. Dois envios no mesmo instante podem passar um pouco do limite.
+- A questão **não** é conferida no acervo: um relato que esperou a conexão continua valendo se ela tiver saído. Por isso a tabela não tem chave estrangeira para ela.
+- O relay apaga os relatos recebidos há mais de 12 meses, e a exclusão de conta apaga os do aluno.
+
+**Consulta da equipe.** `GET /v1/team/feedback` fica fora do grupo de rotas do aluno: o token do app não vale nela, e a chave da equipe não vale nas outras. A credencial vai em `Authorization: Bearer`. O servidor só conhece o SHA-256 de cada chave, em `TEAM_API_KEYS`, no formato `nome:hash,nome:hash`; um valor malformado impede a API de subir.
+
+- Sem a variável, a rota não existe (`404`). Chave ausente ou errada: `401`. Limite de 30 requisições por minuto.
+- Cada consulta registra no log o nome da chave e os filtros, nunca a chave.
+- `location` diz onde achar a questão. Ela vem do acervo de escrita, que ainda conhece a questão depois da retirada.
+
+Para criar uma chave e o hash dela, na máquina de quem vai usá-la:
+
+```bash
+key=$(openssl rand -base64 32); echo "chave: $key"
+printf %s "$key" | sha256sum | cut -d' ' -f1
+```
+
+**Trocar uma chave:** acrescente o hash novo à variável, com o mesmo nome se quiser, reinicie a API, passe a usar a chave nova e retire o hash antigo, reiniciando de novo. Se uma chave vazar, retire o hash na hora.
+
+No servidor, o mesmo resultado sai de `npm run --silent feedback:list -- --database <banco>`, com os filtros `--since`, `--until`, `--reason`, `--questionId`, `--after` e `--limit`.
+
+O texto livre pode conter qualquer coisa. Ele nunca vai para os logs, mas aparece na saída da rota e do comando: não a guarde em lugar público.
 
 ## 13. Autenticação e identidade
 
@@ -1418,7 +1469,7 @@ NODE_ENV=development DATABASE_URL=... npm run premium:test -- revoke <userId>
 
 Resposta (`GetEntitlements`): `plan`, `essayQuota` (`limit`, `used` do período atual, `resetsAt`) ou `null` quando o plano não dá direito, e `asOf` igual ao instante da leitura.
 
-**`GetConsents` também lê do write store**, pela `ConsentReader`, pelo mesmo motivo: o app decide com ela se mostra a tela de consentimento logo depois de um aceite ou de uma revogação.
+**`GetConsents` também lê do write store**, pela `ConsentReader`, pelo mesmo motivo: o app decide com ela se mostra a tela de consentimento logo depois de um aceite ou de uma revogação. **`GetTeamFeedback`** também, porque nenhum evento leva os relatos ao read store.
 
 ## 15. Observabilidade
 
@@ -1548,6 +1599,7 @@ Somente nomes: valores nunca entram no repositório, nos logs nem nesta document
 | `REDIS_URL` | BullMQ | Com senha |
 | `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` | Tokens de acesso | Segredo com pelo menos 32 bytes |
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_ID` | Validação do `idToken` | Valores públicos |
+| `TEAM_API_KEYS` | Consulta da equipe (§12.5), só na API | Pares `nome:sha256-da-chave` separados por vírgula. Sem ela, a rota não existe |
 | `OPENAI_API_KEY` | IA | **Segredo**; só no servidor e apenas no ambiente do Worker |
 | `AI_FAKE_URL` | IA simulada (§17.1) | Só em desenvolvimento e testes; o Worker não sobe com ela em produção. `FAKE_AI_PORT` muda a porta do servidor simulado |
 | `AI_MODEL`, `AI_TIMEOUT_MS` | IA | Modelo confirmado na documentação da API; `AI_TIMEOUT_MS` deve ficar abaixo do `stop_grace_period` do Worker (150 s), com folga para gravar o resultado. Vale para cada chamada, e cada redação faz duas: até 60000 cabe a redação inteira |
@@ -1902,3 +1954,16 @@ COMMIT;
 ```
 
 As linhas de `write.entitlements` ficam e vencem na própria validade.
+
+### 21.16 Relatos de problemas (28/12/2026)
+
+O botão de relato e a consulta por API são pedido do responsável pelo produto, de 28/12/2026. O limite de 20 por dia, a guarda de 12 meses e o acesso por chave de equipe são propostos e esperam aprovação no merge. Não há biblioteca nova.
+
+A migração `0011_feedback` cria `write.feedback` e a inclui em `write.erase_account`. Para desfazer, volte o código para a versão anterior, rode de novo o corpo da função da migração `0010` com `CREATE OR REPLACE FUNCTION` e depois o script abaixo, que **apaga os relatos**:
+
+```sql
+BEGIN;
+DROP TABLE "write"."feedback";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798480768033;
+COMMIT;
+```
