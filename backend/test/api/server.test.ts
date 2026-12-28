@@ -18,6 +18,7 @@ import { AccountDeleting, Unauthenticated } from '../../src/application/errors.t
 import { makeGetEssayThemeListHandler } from '../../src/application/queries/get-essay-theme-list.handler.ts';
 import { makeGetEssayThemeHandler } from '../../src/application/queries/get-essay-theme.handler.ts';
 import { makeGetContentAssetHandler } from '../../src/application/queries/get-content-asset.handler.ts';
+import { makeGetContentChangesHandler } from '../../src/application/queries/get-content-changes.handler.ts';
 import { makeGetConsentsHandler } from '../../src/application/queries/get-consents.handler.ts';
 import { makeGetEssayHandler } from '../../src/application/queries/get-essay.handler.ts';
 import { makeGetEssayListHandler } from '../../src/application/queries/get-essay-list.handler.ts';
@@ -94,6 +95,7 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore(), storage =
       getExamPaperList: makeGetExamPaperListHandler({ reads: store.contentReads, now: () => new Date() }),
       getExamPaperQuestions: makeGetExamPaperQuestionsHandler({ reads: store.contentReads }),
       getPracticeQuestions: makeGetPracticeQuestionsHandler({ reads: store.contentReads, now: () => new Date() }),
+      getContentChanges: makeGetContentChangesHandler({ reads: { current: async () => ({ revision: 0, asOf: new Date() }), changes: async () => { throw new Error('nada publicado'); } } }),
       getContentAsset: makeGetContentAssetHandler({ reads: store.contentReads, images: unconfiguredContentImages() }),
       getTopicList: makeGetTopicListHandler({ reads: store.contentReads, now: () => new Date() }),
     },
