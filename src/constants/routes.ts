@@ -20,6 +20,7 @@ export const SIGNED_IN_ROUTES = [
   '(entrada)/onboarding',
   '(conta)/excluir-conta',
   '(conta)/uso-de-ia',
+  '(conta)/avisos',
   '(planejamento)/cronograma',
   '(planejamento)/objetivo-nota',
 ] as const;
