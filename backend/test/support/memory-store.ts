@@ -8,6 +8,7 @@ import type { ConsentReader, ConsentRecord } from '../../src/application/ports/c
 import type { AiUsageRecord, EssayRecord } from '../../src/application/ports/essay-store.port.ts';
 import type { StoredSubscription } from '../../src/application/ports/subscription.port.ts';
 import type { EssayViewRow, MockExamViewRow, ReadStore } from '../../src/application/ports/read-models.port.ts';
+import type { FeedbackRecord } from '../../src/application/ports/feedback.port.ts';
 import type { MockExamRecord, QuestionAnswerRecord } from '../../src/application/ports/study-records.port.ts';
 import type { Tx, UnitOfWork } from '../../src/application/ports/unit-of-work.port.ts';
 import { quotaPeriod, startOfNextPeriod } from '../../src/domain/essay/quota-period.ts';
@@ -36,6 +37,7 @@ type State = {
   processed: Set<string>;
   entitlements: Map<string, { plan: Plan; validUntil: Date | null }>;
   subscriptions: Map<string, StoredSubscription>;
+  feedback: Map<string, FeedbackRecord>;
   essays: Map<string, EssayRecord & { promptVersion: string | null; model: string | null; commandId: string; quotaRefunded: boolean }>;
   consents: ({ userId: string; purpose: string } & ConsentRecord)[];
   quota: Map<string, number>;
@@ -61,6 +63,7 @@ const emptyState = (): State => ({
   processed: new Set(),
   entitlements: new Map(),
   subscriptions: new Map(),
+  feedback: new Map(),
   essays: new Map(),
   consents: [],
   quota: new Map(),
@@ -179,6 +182,21 @@ function bind(s: State, now: () => Date): Tx {
       },
       async set(userId, grant) {
         s.entitlements.set(userId, grant);
+      },
+    },
+    feedback: {
+      async insert(record) {
+        if (s.feedback.has(record.id)) return false;
+        s.feedback.set(record.id, record);
+        return true;
+      },
+      async countSince(userId, since) {
+        return [...s.feedback.values()].filter((f) => f.userId === userId && f.receivedAt >= since).length;
+      },
+      async deleteReceivedBefore(before) {
+        const old = [...s.feedback.values()].filter((f) => f.receivedAt < before);
+        for (const { id } of old) s.feedback.delete(id);
+        return old.length;
       },
     },
     subscriptions: {
@@ -320,6 +338,7 @@ function bind(s: State, now: () => Date): Tx {
           for (const usage of s.aiUsage) if (usage.essayId === id) usage.essayId = null;
           s.essays.delete(id);
         }
+        dropOwned(s.feedback, userId);
         dropOwned(s.mockExams, userId);
         dropOwned(s.study.focusSessions, userId);
         dropOwned(s.study.profiles, userId);

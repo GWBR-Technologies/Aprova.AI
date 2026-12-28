@@ -1,4 +1,5 @@
 import type { EssayPagesMissingDetails, EssayQuotaExceededDetails, EssaySubmissionLimitDetails } from '@contracts/api-error.ts';
+import type { FeedbackLimitDetails } from '@contracts/commands/submit-feedback.command.ts';
 
 // Erros de regra que a camada api traduz para o ApiError do §1.7. Lançá-los dentro de
 // UnitOfWork.run desfaz a transação inteira, inclusive a reivindicação do commandId.
@@ -30,6 +31,15 @@ export class EssaySubmissionLimitReached extends Error {
 
   constructor(details: EssaySubmissionLimitDetails) {
     super('Limite de envios de redação atingido');
+    this.details = details;
+  }
+}
+
+export class FeedbackLimitReached extends Error {
+  readonly details: FeedbackLimitDetails;
+
+  constructor(details: FeedbackLimitDetails) {
+    super('Limite diário de relatos atingido');
     this.details = details;
   }
 }

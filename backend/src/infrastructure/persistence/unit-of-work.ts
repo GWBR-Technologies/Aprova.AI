@@ -11,6 +11,7 @@ import { entitlementRepository } from './entitlement.repository.ts';
 import { essayThemeCatalog } from './essay-theme.repository.ts';
 import { aiUsageRepository, essayQuotaRepository, essayRepository } from './essay.repository.ts';
 import { examPaperCatalog } from './exam-paper.repository.ts';
+import { feedbackRepository } from './feedback.repository.ts';
 import { outboxRepository } from './outbox.repository.ts';
 import { processedEventsRepository } from './processed-events.repository.ts';
 import { pushTokenRepository } from './push-token.repository.ts';
@@ -29,6 +30,7 @@ function bind(db: Executor): Tx {
     entitlements: entitlementRepository(db),
     subscriptions: subscriptionRepository(db),
     consents: consentRepository(db),
+    feedback: feedbackRepository(db),
     essays: essayRepository(db),
     essayQuota: essayQuotaRepository(db),
     aiUsage: aiUsageRepository(db),

@@ -8,6 +8,7 @@ import {
   EssayPagesMissing,
   EssayQuotaExceeded,
   EssaySubmissionLimitReached,
+  FeedbackLimitReached,
   InvalidCommand,
   NotFound,
   PremiumRequired,
@@ -85,7 +86,7 @@ function classify(err: unknown): { code: ErrorCode; details?: Record<string, unk
   if (err instanceof ConsentRequired) return { code: 'CONSENT_REQUIRED' };
   if (err instanceof EssayQuotaExceeded) return { code: 'ESSAY_QUOTA_EXCEEDED', details: err.details };
   if (err instanceof EssayPagesMissing) return { code: 'ESSAY_PAGES_MISSING', details: err.details };
-  if (err instanceof EssaySubmissionLimitReached) return { code: 'RATE_LIMITED', details: err.details };
+  if (err instanceof EssaySubmissionLimitReached || err instanceof FeedbackLimitReached) return { code: 'RATE_LIMITED', details: err.details };
   if (err instanceof EssayImagesUnavailable || err instanceof ContentImagesUnavailable) return { code: 'SERVICE_UNAVAILABLE' };
   if (err instanceof NotFound) return { code: 'NOT_FOUND' };
   if (err instanceof CommandIdConflict) return { code: 'COMMAND_ID_CONFLICT' };
