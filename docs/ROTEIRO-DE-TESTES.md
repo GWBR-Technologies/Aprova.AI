@@ -14,7 +14,7 @@ As seções 8 a 13 são as novas desta versão: modo offline, desempenho, revis�
 - **Internet:** comece com Wi-Fi. Os passos marcados como "sem internet" pedem para desligar o Wi-Fi e os dados móveis, e depois ligar de novo.
 - **Permissões:** o app pede acesso à câmera, para fotografar a redação, e pode pedir permissão para avisos. Aceite quando o passo pedir e recuse quando o passo pedir para recusar.
 - **Servidor:** as telas que buscam dados precisam do servidor de teste. Se ele estiver fora do ar, o app mostra uma mensagem de erro. Isso é um resultado a anotar, não um erro do seu teste.
-- **Fora deste roteiro:** assistente de texto e de voz, conquistas, compartilhar, paywall e revisão de conteúdo. Essas telas só existem no build de desenvolvimento e ainda não têm dados reais. A revisão de erros faz parte do roteiro (seção 9). A compra e a restauração do Premium não são testadas aqui: a seção 13 cobre só a tela de planos.
+- **Fora deste roteiro:** assistente de texto e de voz, conquistas, compartilhar e revisão de conteúdo. Essas telas só existem no build de desenvolvimento e ainda não têm dados reais. A revisão de erros faz parte do roteiro (seção 9). A tela de planos (seção 13) vem da branch `feat/assinaturaPremium`, ainda não na `development`. A compra e a restauração do Premium não são testadas aqui.
 
 ## 1. Entrada e conta
 
@@ -226,7 +226,7 @@ Este anexo é para a equipe, não para quem testa. Ele liga cada seção do rote
 | 12. Feedback e relato | `relatar.tsx`, `(tabs)/perfil.tsx` (grupo "AJUDA") | `feedback/ui/FeedbackScreen.tsx`, `ReasonList.tsx`, `components/ReportProblemButton.tsx`, `constants/feedback.ts` (em `feat/assinaturaPremium`) |
 | 13. Planos | `(gamificacao)/paywall.tsx`, bloco do plano em `(tabs)/perfil.tsx` | `account/ui/PaywallScreen.tsx`, `PlanCard.tsx`, `core/billing/store-config.ts` (em `feat/assinaturaPremium`) |
 
-Telas que só existem no build de desenvolvimento, fora do roteiro (lista em `src/constants/routes.ts`, `DEV_ONLY_ROUTES`): `(questoes)/revisao-conteudo`, `(redacoes)/redacao-resultado`, `(gamificacao)/conquistas`, `(gamificacao)/compartilhar`, `(gamificacao)/paywall`, `(assistente)/assistente-texto` e `(assistente)/assistente-voz`. A `(questoes)/fila-revisao` já não é exclusiva do desenvolvimento.
+Telas que só existem no build de desenvolvimento, fora do roteiro (lista em `src/constants/routes.ts`, `DEV_ONLY_ROUTES`): `(questoes)/revisao-conteudo`, `(redacoes)/redacao-resultado`, `(gamificacao)/conquistas`, `(gamificacao)/compartilhar`, `(assistente)/assistente-texto` e `(assistente)/assistente-voz`. A `(questoes)/fila-revisao` já não é exclusiva do desenvolvimento.
 
 Nas telas de Início, Estudo, Perfil, Foco, Cronograma e Objetivo de nota, a prop `preview` é `__DEV__`. No build de teste ela é falsa, então essas telas mostram só dados reais ou o estado vazio.
 
