@@ -1,0 +1,31 @@
+name: aprova-local
+
+# Banco e fila do ambiente local (infra/dev/README.md), separados dos do compose.dev.yml e só em 127.0.0.1. A senha
+# vale só para este ambiente descartável.
+services:
+  postgres:
+    image: postgres:18.6
+    ports: ["127.0.0.1:35432:5432"]
+    environment: { POSTGRES_USER: aprova_admin, POSTGRES_PASSWORD: so-local, TZ: UTC, PGTZ: UTC }
+    volumes: [pg_local:/var/lib/postgresql]
+    healthcheck:
+      # Pela rede: durante a criação do banco, o servidor temporário da imagem só atende pelo soquete.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U aprova_admin -d postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  redis:
+    image: redis:8.2
+    ports: ["127.0.0.1:36379:6379"]
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    volumes: [redis_local:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+volumes:
+  pg_local: {}
+  redis_local: {}
