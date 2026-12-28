@@ -27,6 +27,7 @@
     },
     "plugins": [
       "expo-router",
+      ["expo-build-properties", { "ios": { "enableSceneSupport": true } }],
       "expo-sqlite",
       ["expo-secure-store", { "faceIDPermission": false }],
       "./infra/expo/launch-mode",
