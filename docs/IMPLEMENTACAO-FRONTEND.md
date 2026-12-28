@@ -858,7 +858,7 @@ Atualizado em 27/12/2026 (questões e simulados). Verificação: `npm run lint`,
 | F3 | Feito | Outbox em SQLite com testes sobre SQL real (`node:sqlite`). Comandos: `SubmitEssay` (com o envio das páginas), `RecordConsent`, `AnswerQuestion`, `CompleteMockExam`, `UpdateStudyProfile`, `SaveStudySchedule`, `RecordRoutineProgress` e `RegisterPushToken` |
 | F4 | Feito para redação, questões, simulados e rotina | `GetEssay`, `GetEssayList` (paginada), `GetEssayThemeList`, `GetEssayTheme`, `GetConsents`, `GetEntitlements`, `GetStudyProfile`, `GetStudySchedule`, `GetFocusSummary`, `GetTopicList`, `GetPracticeQuestions`, `GetExamPaperList`, `GetExamPaperQuestions`, `GetContentAsset`, `GetMockExamHistory` e `GetMockExamResult`; intervalo crescente e parada aos 5 minutos na redação e no simulado. Telas de desempenho dependem do F7 |
 | F5 | Feito para o envio por foto; sem conferência em aparelho | Gate Premium, cota do servidor, escolha do tema, proposta, aceite do uso de IA, envio das páginas pelo outbox, estados do §6.5, rejeições, reenvio e o resultado da correção (nota, competências, ponto forte e a melhorar, comentários, transcrição e motivo da nota zero) |
-| F6 | Código feito, sem verificação | Recebimento, validação do corpo, invalidação e abertura da tela por `aprovaai://`; o pedido de permissão aparece depois de um envio, o token vai pelo outbox e sai no logout. Sem o `projectId` do EAS o app não pede permissão nem registra |
+| F6 | Código feito, sem verificação | Recebimento, validação do corpo, invalidação e abertura da tela por `aprovaai://`; o pedido de permissão aparece depois de um envio, o token vai pelo outbox e sai no logout. Sem o `projectId` do EAS o app não pede permissão nem registra. Os lembretes dos blocos e os avisos dos cronômetros são locais (§18.7) e não dependem do `projectId` |
 | F7 | Parcial | Treino e simulados ligados, sem conferência em aparelho. Desempenho, fila de erros, XP e conquistas continuam sem contrato ou regra (abaixo) |
 | F8 | Não iniciado | Sem Sentry (P9 não aprovada), sem auditoria com TalkBack e VoiceOver, sem build de loja |
 
@@ -880,6 +880,7 @@ Como o app salva: a tela grava o comando no outbox, espera até 4 segundos pela 
 | `src/core/study/` | Leitura e gravação do perfil de estudo, usadas por conta, desempenho e rotina. Fica em `core` para os três compartilharem o cache sem um contexto importar outro |
 | `src/core/storage/` | `token-storage.ts` (refresh token no SecureStore), `essay-photos.ts` (fotos ainda não confirmadas) e `mock-attempt.ts` (simulado em andamento) |
 | `src/core/content/` | `assets.ts`: download das imagens de provas e temas, guardadas pelo `assetId` |
+| `src/core/reminders/` | Avisos criados no aparelho: permissão e canal, lembretes semanais dos blocos e aviso de fim de fase |
 | `src/features/essay/` | `commands/`, `queries/` (mapeador, estado de tela, chaves), `events/` e `ui/` |
 | `src/features/account/` | Login, perfil com plano e cota do servidor (sair com confirmação quando há envios pendentes), onboarding e planos |
 | `src/features/home/`, `questions/`, `mock-exams/`, `routine/`, `performance/`, `assistant/` | Telas de cada contexto; um contexto não importa outro |
@@ -901,7 +902,8 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | Aprovação de P1 e P9 | Produto | Sem Sentry |
 | Resumo de desempenho | Back-End e produto | `GET /v1/me/performance` responde `404`: nenhuma projeção grava o resumo, e o formato dele não está definido. O app não o consulta; os acertos aparecem no resultado de cada simulado |
 | Fila de erros e questões já respondidas | Produto e Back-End | Não há contrato: a fila existe só em desenvolvimento e o treino recomeça das provas mais recentes |
-| Regras de lembrete, XP e conquistas | Produto | Conquistas existem só em desenvolvimento |
+| Regras de lembrete | Produto | O app faz a recomendação da equipe (desligados até o aluno ligar, um aviso por dia e horário). Aviso no minuto exato no Android exigiria a permissão de alarme exato, que não foi pedida |
+| Regras de XP e conquistas | Produto | Conquistas existem só em desenvolvimento |
 | Publicação de provas | Produto e DevOps | Sem prova publicada e sem o armazenamento das imagens, Estudo e Simulados ficam vazios |
 | Logo final | Design | O monograma usa a cursiva do sistema |
 | Fonte do Premium e oferta; política de privacidade e LGPD | Produto e jurídico | `PremiumGate` só informa que o recurso é Premium |
@@ -945,3 +947,18 @@ Decidido pelo produto: a foto é a única forma de envio (27/12/2026). O app seg
 5. **Acompanhamento.** `IMAGE_UNREADABLE` e `NO_ESSAY_TEXT` pedem outra foto, com o mesmo tema. `CONSENT_REVOKED` (o aceite foi retirado antes do fim da correção) não é problema da foto: a tela explica, diz que a cota não foi gasta e leva à foto, que pede o aceite de novo.
 
 Se o `202` se perder, a repetição encontra a recusa “redação já enviada” no pedido de página e envia o comando mesmo assim, que o servidor confirma pelo `commandId`.
+
+### 18.7 Lembretes e avisos locais
+
+Nada passa pelo servidor nem pelo push. Os dois avisos começam desligados e a permissão do aparelho só é pedida quando o aluno liga um deles.
+
+| Aviso | Onde fica a escolha | Quando é agendado |
+| --- | --- | --- |
+| Blocos do cronograma | `dailyReminderEnabled` do perfil de estudo (segue a conta) | Um aviso semanal por dia e horário, com os nomes dos blocos. O app refaz a lista quando o perfil, o cronograma ou a permissão mudam, até 60 avisos |
+| Fim de fase (Pomodoro, 52/17 e pausa do Flowtime) | No aparelho, por aluno (`SecureStore`) | Ao iniciar ou retomar a fase; cancelado ao pausar, pular, reiniciar ou sair da tela antes da hora |
+
+Sair da conta cancela tudo o que estava agendado; excluir a conta também apaga a escolha do aparelho. Limitações, nenhuma conferida em aparelho real:
+
+- No Android, sem a permissão de alarme exato, o aviso pode atrasar alguns minutos.
+- Um cronograma alterado em outro aparelho só vale neste quando o app é aberto com conexão.
+- Com o app aberto, o aviso local aparece como banner do sistema; o aviso de redação do servidor continua sem banner.
