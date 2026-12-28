@@ -105,6 +105,16 @@ describe('createSession', () => {
     expect(storage.value).not.toBeNull();
   });
 
+  it('no logout envia o token deste aparelho, para o servidor parar de avisá-lo', async () => {
+    const storage = memoryStorage({ userId: 'user-1', refreshToken: 'r1' });
+    const postAuth = jest.fn(async () => undefined);
+    const session = createSession({ postAuth: postAuth as never, storage });
+    await session.restore();
+
+    await session.signOut('ExponentPushToken[abc]');
+    expect(postAuth).toHaveBeenCalledWith('/v1/auth/logout', { refreshToken: 'r1', pushToken: 'ExponentPushToken[abc]' });
+  });
+
   it('sai da conta mesmo quando o logout no servidor falha', async () => {
     const storage = memoryStorage({ userId: 'user-1', refreshToken: 'r1' });
     const postAuth = jest.fn(async () => {

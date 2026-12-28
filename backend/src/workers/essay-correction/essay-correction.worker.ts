@@ -1,3 +1,4 @@
+import { isConsentWithdrawn } from '../../application/consent-versions.ts';
 import { type EssayGrading, gradingResult, isTooShort, rubricFor, tooShortResult } from '../../application/essay-grading.ts';
 import { assessTranscription } from '../../application/essay-transcription.ts';
 import { type AiOutput, type AiPort, type AiUsage, PermanentAiError } from '../../application/ports/ai.port.ts';
@@ -59,8 +60,8 @@ export function aiCostUsd(usage: AiUsage, prices: AiPrices): number {
   return (uncached * prices.inputPerM + usage.cachedInputTokens * prices.cachedInputPerM + usage.outputTokens * prices.outputPerM) / 1_000_000;
 }
 
-/** A foto não serve para a correção. É um desfecho esperado, não uma falha de operação. */
-class UnusableImages extends Error {
+/** A foto não serve ou o aluno retirou a autorização. É um desfecho esperado, não uma falha de operação. */
+class ExpectedFailure extends Error {
   readonly failureCode: EssayFailureCode;
 
   constructor(failureCode: EssayFailureCode, reason: string) {
@@ -99,6 +100,8 @@ export function makeEssayCorrectionProcessor(deps: Deps): MessageHandler {
     const now = deps.now();
     const failed = await deps.uow.run(async (tx) => {
       if (!(await tx.processedEvents.claim(CONSUMER, message.eventId))) return null;
+      // Sem a autorização, a cópia do texto feita pela IA também sai.
+      if (failureCode === 'CONSENT_REVOKED') await tx.essays.clearTranscript(message.aggregateId, now);
       const essay = await tx.essays.fail(message.aggregateId, failureCode, now);
       if (!essay) return null;
       await tx.essayQuota.release(essay.userId, essay.quotaPeriod);
@@ -151,17 +154,24 @@ export function makeEssayCorrectionProcessor(deps: Deps): MessageHandler {
     return tx.aiUsage.countForEssay(essayId, step);
   }
 
+  /** Logo antes de cada chamada à IA: o aluno pode ter retirado a autorização depois do envio. */
+  async function assertStillAuthorized(userId: string) {
+    const consent = await deps.uow.run((tx) => tx.consents.latest(userId, 'essay_ai'));
+    if (isConsentWithdrawn(consent)) throw new ExpectedFailure('CONSENT_REVOKED', 'Autorização da IA revogada');
+  }
+
   async function transcribe(delivery: Delivery, essay: EssayRecord): Promise<string> {
     if (essay.pageCount === null) throw new MissingInput('Redação sem páginas');
     const pages: Uint8Array[] = [];
     for (const page of essayPages(essay.userId, essay.id, essay.pageCount)) {
       const image = await deps.images.read(page);
       if (!image) throw new MissingInput(`Página ${page.page} ausente no armazenamento`);
-      if (!isJpeg(image)) throw new UnusableImages('IMAGE_UNREADABLE', `Página ${page.page} não é JPEG`);
+      if (!isJpeg(image)) throw new ExpectedFailure('IMAGE_UNREADABLE', `Página ${page.page} não é JPEG`);
       pages.push(image);
     }
 
     const { promptVersion, parse, maxChars, maxIllegibleRatio } = deps.transcription;
+    await assertStillAuthorized(essay.userId);
     const output = await deps.ai.transcribeEssay({ pages, promptVersion }, { signal: AbortSignal.timeout(deps.timeoutMs) });
 
     const parsed = parse(output.raw);
@@ -177,8 +187,8 @@ export function makeEssayCorrectionProcessor(deps: Deps): MessageHandler {
     if (usable !== null) return usable;
     if (verdict?.ok === false) {
       throw verdict.reason === 'no-text'
-        ? new UnusableImages('NO_ESSAY_TEXT', 'Nenhum texto na folha')
-        : new UnusableImages('IMAGE_UNREADABLE', 'Folha ilegível');
+        ? new ExpectedFailure('NO_ESSAY_TEXT', 'Nenhum texto na folha')
+        : new ExpectedFailure('IMAGE_UNREADABLE', 'Folha ilegível');
     }
     throw new InvalidAiOutput(responses >= deps.maxInvalidOutputAttempts);
   }
@@ -236,6 +246,7 @@ export function makeEssayCorrectionProcessor(deps: Deps): MessageHandler {
     }
 
     const { promptVersion, parse } = deps.correction;
+    await assertStillAuthorized(essay.userId);
     const output = await deps.ai.correctEssay({ essayText, theme, promptVersion }, { signal: AbortSignal.timeout(deps.timeoutMs) });
     const responses = await deps.uow.run((tx) => recordUsage(tx, essay.id, 'correction', delivery, output, promptVersion));
 
@@ -254,10 +265,10 @@ export function makeEssayCorrectionProcessor(deps: Deps): MessageHandler {
     try {
       await correct(delivery, message);
     } catch (err) {
-      // O aluno resolve fotografando de novo: o job termina bem e não gera alerta na dead-letter.
-      if (err instanceof UnusableImages) {
+      // Depende só do aluno, como fotografar de novo: o job termina bem e não gera alerta na dead-letter.
+      if (err instanceof ExpectedFailure) {
         await recordFailure(delivery, message, err.failureCode, null);
-        deps.logger.info({ correlationId: message.correlationId, eventId: message.eventId, failureCode: err.failureCode }, 'Foto da redação não pôde ser usada');
+        deps.logger.info({ correlationId: message.correlationId, eventId: message.eventId, failureCode: err.failureCode }, 'Redação encerrada sem correção');
         return;
       }
       // Erros comuns são transitórios: o BullMQ repete com backoff. As falhas abaixo encerram o job.

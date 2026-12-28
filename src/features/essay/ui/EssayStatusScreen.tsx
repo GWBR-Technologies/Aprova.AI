@@ -1,19 +1,24 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
-import { AppText } from '@/components/AppText';
 import { Screen } from '@/components/Screen';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { useSessionState } from '@/core/api/use-session';
 import { discardCommand } from '@/core/outbox/instance';
+
+import { readEssayDraft } from '../commands/submit-essay.command';
 
 import { useEssayScreenState, useOutboxOfResource } from '../queries/use-essay.query';
 import { entitlementsQueryKey } from '../queries/query-keys';
 import { useEssayAccess } from '../queries/use-essay-quota.query';
 import { EssayStatusCard } from './EssayStatusCard';
+import { PushPrompt } from './PushPrompt';
 
 export type EssayStatusScreenProps = {
   essayId: string;
-  onEditAndResend: (commandId: string) => void;
+  onReview: (commandId: string) => void;
+  /** `null` quando o tema do envio não é conhecido. */
+  onRetake: (themeId: string | null) => void;
   onClose: () => void;
 };
 
@@ -23,7 +28,7 @@ export function EssayStatusScreen(props: EssayStatusScreenProps) {
   return <Status userId={session.userId} {...props} />;
 }
 
-function Status({ userId, essayId, onEditAndResend, onClose }: EssayStatusScreenProps & { userId: string }) {
+function Status({ userId, essayId, onReview, onRetake, onClose }: EssayStatusScreenProps & { userId: string }) {
   const state = useEssayScreenState(userId, essayId);
   const outbox = useOutboxOfResource(userId, essayId);
   const access = useEssayAccess(userId);
@@ -40,17 +45,21 @@ function Status({ userId, essayId, onEditAndResend, onClose }: EssayStatusScreen
   const quota = access.data?.kind === 'premium' ? access.data.quota : null;
 
   return (
-    <Screen>
-      <AppText variant="title">Sua redação</AppText>
+    <Screen header={<ScreenHeader title="Sua redação" onBack={onClose} />}>
       <EssayStatusCard
         state={state}
         quota={quota}
-        onEditAndResend={() => outbox && onEditAndResend(outbox.commandId)}
+        onReview={() => outbox && onReview(outbox.commandId)}
+        onRetake={() => {
+          const themeId = (state.kind === 'failed' ? state.themeId : null) ?? readEssayDraft(outbox?.body ?? null)?.themeId;
+          onRetake(themeId ?? null);
+        }}
         onDiscard={() => {
           const discarding = outbox ? discardCommand(outbox.commandId) : Promise.resolve();
           void discarding.then(onClose);
         }}
       />
+      {state.kind === 'received' || state.kind === 'processing' ? <PushPrompt userId={userId} /> : null}
     </Screen>
   );
 }
