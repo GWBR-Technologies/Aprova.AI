@@ -1355,7 +1355,8 @@ Um único tratador de erros traduz erros de domínio para o `ApiError` do §1.7 
 
 ### 12.4 Segurança HTTP
 
-- `@fastify/helmet` com os cabeçalhos padrão; `@fastify/cors` **desabilitado** (o app nativo não precisa de CORS); habilitar só se a web for adotada, com lista explícita de origens.
+- `@fastify/helmet` com os cabeçalhos padrão. CORS **desligado**: o app nativo não precisa dele.
+- **Exceção para a página web de exclusão de conta** (`src/api/web-access.ts`): com `ACCOUNT_DELETION_WEB_ORIGIN`, o navegador alcança `POST /v1/auth/login` e `POST /v1/commands/request-account-deletion`, só a partir dessa origem. As outras rotas continuam fechadas, e não há cookies. Sem a variável, nada muda.
 - `@fastify/rate-limit` global e mais restrito em `/v1/auth/*`. Chave de limite: `userId` quando autenticado, IP caso contrário.
 - `trustProxy` ligado, porque a API fica atrás do Caddy; o IP real vem de `X-Forwarded-For` somente do proxy.
 - `bodyLimit` de 64 KiB (as fotos não passam pela API) e tempo limite de requisição.
@@ -1397,7 +1398,7 @@ Proposta P1: login com Google e com Apple (OIDC) sem senha. Ela não exige envio
 
 Recebe `{ provider, idToken }`. A API:
 
-1. Valida o `idToken` com `jose` contra as chaves públicas do provedor (`createRemoteJWKSet`), conferindo assinatura, `iss`, `aud` (os identificadores de cliente do app: `GOOGLE_CLIENT_IDS` e `APPLE_CLIENT_ID`), `exp` e, quando usado, o `nonce`. Os endereços de chaves e os valores de `iss` dos provedores devem ser reconfirmados nas documentações do Google e da Apple na implementação.
+1. Valida o `idToken` com `jose` contra as chaves públicas do provedor (`createRemoteJWKSet`), conferindo assinatura, `iss`, `aud` (os identificadores de cliente do app, `GOOGLE_CLIENT_IDS` e `APPLE_CLIENT_ID`, e o da página web de exclusão na Apple, `APPLE_WEB_CLIENT_ID`), `exp` e, quando usado, o `nonce`. Os endereços de chaves e os valores de `iss` dos provedores devem ser reconfirmados nas documentações do Google e da Apple na implementação.
 2. Encontra ou cria `write.users` por `(provider, provider_sub)`.
 3. Emite um JWT de acesso e um refresh token opaco aleatório.
 4. Responde `{ accessToken, accessTokenExpiresAt, refreshToken }`.
@@ -1599,6 +1600,8 @@ Somente nomes: valores nunca entram no repositório, nos logs nem nesta document
 | `REDIS_URL` | BullMQ | Com senha |
 | `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` | Tokens de acesso | Segredo com pelo menos 32 bytes |
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_ID` | Validação do `idToken` | Valores públicos |
+| `ACCOUNT_DELETION_WEB_ORIGIN` | Origem da página web de exclusão de conta (§12.4), só na API | Opcional; `https://` sem barra no fim. Sem ela, nenhum navegador alcança a API |
+| `APPLE_WEB_CLIENT_ID` | Services ID do login da Apple nessa página, só na API | Opcional; valor público. O do Google entra em `GOOGLE_CLIENT_IDS` |
 | `TEAM_API_KEYS` | Consulta da equipe (§12.5), só na API | Pares `nome:sha256-da-chave` separados por vírgula. Sem ela, a rota não existe |
 | `OPENAI_API_KEY` | IA | **Segredo**; só no servidor e apenas no ambiente do Worker |
 | `AI_FAKE_URL` | IA simulada (§17.1) | Só em desenvolvimento e testes; o Worker não sobe com ela em produção. `FAKE_AI_PORT` muda a porta do servidor simulado |
@@ -1730,7 +1733,7 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 | Envio real de push | Credenciais do Firebase e da Apple e build de desenvolvimento |
 | Venda do Premium | Adaptador do provedor (§14) e contas nas lojas |
 | Revogação automática do acesso na Apple | Chave privada da Apple no servidor |
-| Página de exclusão de conta na web, exigida pelo Google Play | Produto (login ou canal de atendimento, e hospedagem) |
+| Página de exclusão de conta na web, exigida pelo Google Play | Hospedagem e identificadores de login da web |
 | Cópia periódica dos registros de exclusão para fora do banco | Agendamento pelo DevOps |
 | Prazos de retenção, inclusive os da limpeza periódica (§8.4) | LGPD |
 
@@ -1967,3 +1970,11 @@ DROP TABLE "write"."feedback";
 DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798480768033;
 COMMIT;
 ```
+
+### 21.17 Página web de exclusão de conta (28/12/2026)
+
+O servidor aceita a página com login (§12.4 e §13.1), desligada até haver configuração. Não há contrato novo, migração nem biblioteca nova. Pontos para quem fizer ou configurar a página:
+
+- **O login cria a conta que não existe.** Quem entrar na página com outro login, diferente do usado no app, cria uma conta vazia e a exclui, e a do app continua. A página precisa avisar para usar o mesmo login do app.
+- O Services ID precisa estar ligado ao identificador principal do app na Apple, para o `sub` ser o mesmo nos dois logins. Sem verificação com contas reais.
+- Na Apple, um código de autorização obtido na página pertence ao Services ID. Ao ligar a revogação (§9.10), a troca precisa usar o identificador que o emitiu.
