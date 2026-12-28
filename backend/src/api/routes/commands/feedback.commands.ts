@@ -13,12 +13,10 @@ export const feedbackReasonSchema = z.enum(['answer_key', 'text', 'image', 'subj
 const versionSchema = z.string().trim().min(1).max(30);
 const int32 = z.number().int().max(2_147_483_647);
 
-// O Postgres não guarda o caractere nulo em texto.
 const messageSchema = z
   .string()
   .trim()
   .max(MESSAGE_MAX)
-  .refine((text) => !text.includes('\0'))
   .transform((text) => text || null)
   .nullable();
 
