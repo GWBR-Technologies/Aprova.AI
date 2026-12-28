@@ -35,6 +35,12 @@ Todos os scripts estão em `backend/package.json`.
 | `npm test` | `vitest run` | Testes com `vitest.config.ts` |
 | `npm run db:generate` | `drizzle-kit generate` | Gera SQL em `migrations/` a partir do esquema |
 | `npm run db:migrate` | `node src/bootstrap/migrate.ts` | Aplica as migrações pendentes (usa `DATABASE_URL`) |
+| `npm run content:check`, `content:import`, `content:review`, `content:publish`, `content:topics`, `content:pack` e `content:withdraw` | `node src/bootstrap/content.ts <comando>` | Operação do acervo de questões: conferir, importar, revisar, publicar, listar temas, empacotar e retirar |
+| `npm run accounts:export-deletions` e `accounts:reapply-deletions` | `node src/bootstrap/account-deletions.ts export` e `reapply` | Exportar e reaplicar pedidos de exclusão de conta |
+| `npm run progress:rebuild` | `node src/bootstrap/question-progress.ts` | Reconstrói a projeção de progresso das questões |
+| `npm run premium:test` | `node src/bootstrap/test-premium.ts` | Ferramenta de teste do plano Premium (ver o cabeçalho do arquivo) |
+| `npm run essays:compare` | `node src/bootstrap/compare-essays.ts` | Compara a correção de redações entre versões de prompt, com amostra fora do repositório |
+| `npm run ai:fake` | `node test/fake-ai/run.ts` | Roda o fluxo com a IA imitada |
 
 ## Variáveis de ambiente
 
@@ -42,7 +48,7 @@ Os nomes, os valores padrão e a origem de cada variável estão em [`docs/VARIA
 
 Obrigatórias para cada processo:
 
-- **API** (`src/bootstrap/api.ts`): `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_ID` e `ESSAY_MAX_CHARS`.
+- **API** (`src/bootstrap/api.ts`): `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_ID`.
 - **Worker** (`src/bootstrap/worker.ts`): `DATABASE_URL` e `REDIS_URL` sempre. Só quando `AI_PROMPT_VERSION` está registrada, também `OPENAI_API_KEY`, `AI_MODEL`, `AI_TIMEOUT_MS` e as três `AI_PRICE_*`.
 - **Relay** (`src/bootstrap/relay.ts`): `DATABASE_URL` e `REDIS_URL`.
 - **Migrate** (`src/bootstrap/migrate.ts`): `DATABASE_URL`, que precisa ser do papel dono dos esquemas.
@@ -81,7 +87,7 @@ A API escuta em `0.0.0.0` na porta `PORT` (padrão `3000`). Ela expõe:
 - `GET /healthz`: responde `{ "status": "ok" }`, sem consultar dependências.
 - `GET /readyz`: verifica PostgreSQL (`select 1`) e Redis (`PING`). Responde `200` com `{ "status": "ready", "version": ... }` ou `503` com `"status": "unavailable"`. O campo `version` vem de `GIT_SHA`, se definida, ou `null`.
 
-O Worker só consome a fila `essay-correction` quando `AI_PROMPT_VERSION` está registrada em `src/infrastructure/ai/prompts/`. Hoje o registro (`essayCorrectionPrompts`) está vazio, então essa fila não é consumida. A fila `projections` é consumida normalmente. A fila `mock-exam-processing` ainda não tem consumidor.
+O Worker só consome a fila `essay-correction` quando `AI_PROMPT_VERSION` está definida e registrada em `src/infrastructure/ai/prompts/`, onde hoje há a versão `enem-v1`. As filas `projections`, `mock-exam-processing`, `account-deletion` e `notifications` têm consumidor.
 
 ## Testes
 
@@ -108,10 +114,10 @@ backend/
 ├── src/
 │   ├── api/                # Fastify: server.ts, errors.ts, routes/ (commands, queries, auth, health)
 │   ├── application/        # casos de uso: commands/, queries/, events/, auth/, ports/
-│   ├── bootstrap/          # composition roots: api, worker, relay, migrate, env, shutdown
+│   ├── bootstrap/          # composition roots (api, worker, relay, migrate) e scripts operacionais
 │   ├── domain/             # regras puras (essay/quota-period.ts)
-│   ├── infrastructure/     # persistence/, queue/, ai/, auth/, observability/
-│   └── workers/            # essay-correction/, projections/, relay/
+│   ├── infrastructure/     # persistence/, queue/, ai/, auth/, push/, observability/, content/, storage/, essay-sample/
+│   └── workers/            # account-deletion/, essay-correction/, mock-exam-processing/, notifications/, projections/, relay/
 └── test/                   # api, application, infrastructure, workers, integration, support
 ```
 

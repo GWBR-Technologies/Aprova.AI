@@ -1,6 +1,6 @@
 # src/core
 
-Infraestrutura do cliente, sem regra de negócio: cliente HTTP (`api/`), outbox local de comandos (`outbox/`), persistência local (`storage/`) e canal de eventos do servidor (`events/`).
+Infraestrutura do cliente: cliente HTTP (`api/`), outbox local de comandos (`outbox/`), persistência local (`storage/`), canal de eventos do servidor (`events/`), conteúdo guardado no aparelho (`content/`), lembretes locais (`reminders/`), consentimento (`consent/`), estudo local (`study/`) e conta (`account/`).
 
 - Pode importar: `contracts`.
 - Não pode importar: `src/features`, `src/app` e `src/components`.

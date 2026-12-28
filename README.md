@@ -3,7 +3,7 @@
 <p align="center">
   Aplicativo multiplataforma da GWBR Technologies, desenvolvido com Expo, React Native e TypeScript.
   <br />
-  Projeto em fase inicial, com uma base compartilhada para o desenvolvimento das versões Android, iOS e web.
+  Em desenvolvimento e ainda sem versão publicada. O código já tem as telas de entrada, estudo, simulados, redação, foco, desempenho e conta; o que ainda não está ligado ao servidor está em [Estado atual e limites conhecidos](#estado-atual-e-limites-conhecidos).
 </p>
 
 <p align="center">
@@ -59,8 +59,8 @@ em [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md), também disponível em PDF
 ([`docs/ARQUITETURA.pdf`](docs/ARQUITETURA.pdf)). Cada equipe tem um guia de
 implementação (Front-End, Back-End e DevOps) em `docs/`, com o PDF correspondente.
 
-O aplicativo Expo (Expo Router, outbox local, cliente HTTP, sessão, redação com
-Premium e cota, aviso por push) está em `src/`. O backend (API de comandos e
+O aplicativo Expo (Expo Router, outbox local, cliente HTTP, sessão, estudo, simulados, foco,
+desempenho, redação, conta, lembretes e aviso por push) está em `src/`. O backend (API de comandos e
 consultas, relay do outbox e Workers) está em `backend/`, com dependências e
 scripts próprios, e os contratos entre os dois estão em `contracts/`. O estado
 de cada marco e o que continua bloqueado estão no §21 de
@@ -142,8 +142,12 @@ ficam em `package.json`.
 Instale as dependências respeitando o `package-lock.json` versionado:
 
 ```bash
-npm ci
+npm ci --legacy-peer-deps
 ```
+
+Com npm 10 ou 11, `npm ci` sem a opção falha porque o `package.json` e o
+`package-lock.json` da raiz não estão sincronizados. O backend não tem esse
+problema: dentro de `backend/`, o comando é `npm ci`.
 
 O ponto de entrada é o `expo-router/entry`, declarado em `main` no
 `package.json`; as rotas ficam em `src/app/`. Copie `.env.example` para
@@ -190,16 +194,16 @@ npm run start:worker        # Worker de correção e projeções, em outro termi
 npm run start:relay         # relay do outbox, em outro terminal
 ```
 
-O Worker não consome a fila de correção sem `AI_PROMPT_VERSION` registrada.
-Hoje o registro de prompts em `backend/src/infrastructure/ai/prompts/` está
-vazio, então a fila fica sem consumidor. Detalhes, testes e estrutura estão em
+O Worker só consome a fila `essay-correction` quando `AI_PROMPT_VERSION` está
+definida. O registro de prompts em `backend/src/infrastructure/ai/prompts/` tem a
+versão `enem-v1`; sem a variável, a fila fica sem consumidor. Detalhes, testes e estrutura estão em
 [`backend/README.md`](backend/README.md).
 
 ## Comandos de desenvolvimento
 
 | Comando | Objetivo |
 | --- | --- |
-| `npm ci` | Instalar as dependências conforme o lockfile |
+| `npm ci --legacy-peer-deps` | Instalar as dependências da raiz conforme o lockfile (`npm ci` em `backend/`) |
 | `npm run start` | Iniciar o servidor de desenvolvimento Expo |
 | `npm run android` | Iniciar o Expo e abrir o destino Android |
 | `npm run ios` | Iniciar o Expo e abrir o destino iOS |
@@ -246,7 +250,7 @@ Aprova.AI/
 │   ├── components/      # UI compartilhada
 │   ├── constants/       # theme.ts (tokens visuais)
 │   ├── core/            # Cliente HTTP e sessão, outbox (SQLite), storage, eventos (polling e push)
-│   ├── features/        # account e essay (comandos, consultas, eventos e UI)
+│   ├── features/        # account, assistant, essay, home, mock-exams, performance, questions e routine
 │   └── hooks/           # Hooks e formatadores compartilhados
 ├── .env.example         # Variáveis públicas esperadas pelo app
 ├── app.json             # Configuração do Expo
@@ -260,7 +264,7 @@ Aprova.AI/
 
 ## Boas práticas para colaboração
 
-- Use `npm ci` em instalações novas para respeitar as versões do lockfile.
+- Use `npm ci --legacy-peer-deps` na raiz (e `npm ci` em `backend/`) em instalações novas, para respeitar as versões do lockfile.
 - Mantenha as alterações focadas no requisito solicitado e preserve as
   convenções do código existente.
 - Não versione dependências instaladas, arquivos gerados ou credenciais.
@@ -275,30 +279,31 @@ Aprova.AI/
 
 ## Estado atual e limites conhecidos
 
-- **Funcionalidades:** login (Google e Apple), redação com plano Premium e
-  cota, outbox local, consulta periódica e aviso por push. O app já envia
-  redação digitada (`EssayComposerScreen`). Por decisão do produto em
-  27/12/2026, a redação será só por foto, com 5 correções por mês. A captura
-  local da foto da folha existe (`PhotoCapture`), mas o envio da foto ainda
-  aguarda o contrato e a API. Até a configuração de produção ser ajustada, a
-  API usa o padrão 4 do código. Questões,
-  rotina, simulados e desempenho não têm tela: faltam os contratos do produto
-  (`docs/IMPLEMENTACAO-FRONTEND.md`, seção 17).
-- **Suporte web:** existe o script `web`, mas `react-dom` e
-  `react-native-web` ainda não estão declarados nas dependências.
+- **Funcionalidades:** login (Google e Apple), estudo por questões, simulados,
+  foco, desempenho, redação por foto, conta, lembretes locais, outbox local e
+  consulta periódica. Algumas telas ainda usam dados de exemplo; elas só
+  aparecem no build de desenvolvimento (rotas em `DEV_ONLY_ROUTES`, em
+  `src/constants/routes.ts`). Por decisão do produto em 27/12/2026, a redação é
+  só por foto, com 5 correções por mês, e o servidor usa 5 por padrão
+  (`backend/src/bootstrap/api.ts`). O estado do envio da foto está em
+  [`docs/IMPLEMENTACAO-FRONTEND.md`](docs/IMPLEMENTACAO-FRONTEND.md), §18.
+- **Suporte web:** existe o script `web` e `react-dom` está declarado, mas
+  `react-native-web` ainda não está nas dependências.
 - **Navegação:** Expo Router, com rotas protegidas pela sessão.
 - **Validação:** na raiz existem `npm run lint`, `npm run typecheck` e `npm test`
   (limitado a `src/`); não há teste de ponta a ponta nem verificação em aparelho
   real (TalkBack e VoiceOver) registrada. O `backend/` tem `npm run typecheck`,
   `npm run lint` e `npm test` (execute dentro de `backend/`).
-- **Arquitetura:** o backend está implementado até o marco B4 e o app usa os
+- **Arquitetura:** segundo [`docs/IMPLEMENTACAO-BACKEND.md`](docs/IMPLEMENTACAO-BACKEND.md)
+  (§21), os marcos B0 a B5 estão feitos, com B4 sem a chamada real à IA e B5
+  sem provas publicadas; B6 está parcial e B7 não foi iniciado. O app usa os
   contratos de `contracts/`. As decisões em aberto estão em
   `docs/ARQUITETURA.md` (seção 14).
-- **DevOps:** a camada está implementada (`infra/`, `.github/`, `backend/Dockerfile` e `eas.json`), mas
-  nenhuma VM foi provisionada e nada foi executado fora do ambiente de desenvolvimento. Estado por
-  marco e desvios em `docs/IMPLEMENTACAO-DEVOPS.md` (seção 21).
-- **Design:** identidade registrada em `docs/DESIGN.md`. Poppins e Inter ainda
-  não foram instaladas (dependência não aprovada); o app usa a fonte do sistema.
+- **DevOps:** a camada está implementada no repositório (`infra/`, `.github/`, `backend/Dockerfile` e
+  `eas.json`). O estado de cada item, os desvios e o que depende de provisionamento estão em
+  `docs/IMPLEMENTACAO-DEVOPS.md`.
+- **Design:** identidade registrada em `docs/DESIGN.md`. Poppins e Inter estão
+  instaladas (`src/constants/fonts.ts`), mas a conferência em aparelho ainda falta.
 
 ## Documentação complementar
 

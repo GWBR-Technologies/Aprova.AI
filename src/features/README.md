@@ -1,6 +1,6 @@
 # src/features
 
-Contextos de negócio do app. Hoje existem `account` (somente `ui/`) e `essay` (`commands/`, `queries/`, `events/` e `ui/`). Os contextos `questions`, `routine`, `mock-exams` e `performance` ainda não têm pasta: cada um nasce com `commands/`, `queries/`, `events/` e `ui/` no primeiro uso.
+Contextos de negócio do app: `account`, `assistant`, `essay`, `home`, `mock-exams`, `performance`, `questions` e `routine`. Cada um tem só as pastas que usa, entre `commands/`, `queries/`, `events/` e `ui/`.
 
 - Pode importar: `src/core`, `src/components`, `src/hooks`, `src/constants` e `contracts`.
 - Não pode importar: outro contexto e `src/app`. Contextos se comunicam por eventos e contratos.
