@@ -10,6 +10,8 @@ import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
+import { parseXcode, pickIphone, xcodeProblem } from './apoio/xcode.mjs';
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
 const BACKEND = path.join(ROOT, 'backend');
@@ -42,6 +44,7 @@ const COLLECTION = {
 const OPENED = { 'imagens.tar.gz': { file: 'imagens.tar', hash: 'ee2bf80cdab7abedbd62d2d94607dc890ab78a8cacfedbcbb98559885f7aaa07' } };
 const IMAGE_COUNT = 607;
 
+const USE_26 = 'Use o 26.4, o 26.5 ou o 26.6, que podem ficar ao lado dele: DEVELOPER_DIR=/Applications/Xcode-26.app/Contents/Developer';
 const isMac = process.platform === 'darwin';
 
 /** Erro com o que fazer a seguir: vai para a tela sem a pilha. */
@@ -399,20 +402,8 @@ async function prepareTestAccount() {
 
 // --- App --------------------------------------------------------------------------------------------------------
 
-/**
- * iPhone com o iOS da mesma linha do Xcode, de preferência um que já esteja aberto. Com dois Xcodes instalados, o Expo
- * pegaria o último usado, que pode ser do outro, e o build não o aceitaria.
- */
-function chooseIphone() {
-  const line = read('xcodebuild', ['-version'])?.match(/Xcode (\d+)/)?.[1];
-  const list = read('xcrun', ['simctl', 'list', 'devices', 'available', '-j']);
-  if (!line || !list) return null;
-  const iphones = Object.entries(JSON.parse(list).devices)
-    .filter(([runtime]) => runtime.includes(`.iOS-${line}-`))
-    .flatMap(([, devices]) => devices)
-    .filter(({ name }) => name.startsWith('iPhone'));
-  return (iphones.find(({ state }) => state === 'Booted') ?? iphones.at(-1))?.udid ?? null;
-}
+const xcodeVersion = () => parseXcode(read('xcodebuild', ['-version']));
+const chooseIphone = () => pickIphone(read('xcrun', ['simctl', 'list', 'devices', 'available', '-j']), xcodeVersion());
 
 /** O que falta para compilar o app. Não impede o servidor de subir. */
 function appProblems(platform) {
@@ -422,7 +413,7 @@ function appProblems(platform) {
   }
   if (!isMac) return ['O simulador do iPhone só existe no macOS.'];
   const problems = [];
-  const xcode = read('xcodebuild', ['-version'])?.match(/Xcode (\d+)\.(\d+)/);
+  const xcode = xcodeVersion();
   if (!xcode) {
     problems.push(
       existsSync('/Applications/Xcode.app')
@@ -430,13 +421,13 @@ function appProblems(platform) {
         : 'Falta o Xcode 26.4, 26.5 ou 26.6. Baixe em https://developer.apple.com/download/all e abra uma vez, para ele terminar a instalação.',
     );
   } else {
-    const version = Number(xcode[1]) * 100 + Number(xcode[2]);
-    if (version < 2604) problems.push(`Atualize o Xcode: esta versão do app pede a 26.4, e a instalada é a ${xcode[1]}.${xcode[2]}.`);
-    // O Expo 57 só abre no iOS 27 com o ciclo de vida por cenas, que o app ainda não liga.
-    if (version >= 2700 && !readFileSync(path.join(ROOT, 'app.json'), 'utf8').includes('enableSceneSupport')) {
-      problems.push(`O app ainda não abre com o Xcode ${xcode[1]}.${xcode[2]}. Use o 26.4, o 26.5 ou o 26.6, que podem ficar ao lado dele: DEVELOPER_DIR=/Applications/Xcode-26.app/Contents/Developer ${COMMAND}`);
-    }
-    if (!chooseIphone()) problems.push(`Falta um simulador de iPhone com o iOS ${xcode[1]}: xcodebuild -downloadPlatform iOS`);
+    const problem = xcodeProblem({
+      xcode,
+      hasSceneSupport: readFileSync(path.join(ROOT, 'app.json'), 'utf8').includes('enableSceneSupport'),
+      simulatorApp: read('osascript', ['-e', 'id of app "Simulator"']),
+    });
+    if (problem) problems.push(`${problem} ${USE_26} ${COMMAND}`);
+    if (!chooseIphone()) problems.push(`Falta um simulador de iPhone com o iOS ${xcode.major}: xcodebuild -downloadPlatform iOS`);
   }
   if (!read('pod', ['--version'], { env: { ...process.env, LANG: 'en_US.UTF-8' } })) problems.push('Falta o CocoaPods: brew install cocoapods');
   return problems;
