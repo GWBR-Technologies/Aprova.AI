@@ -163,10 +163,10 @@ function Paywall({ userId }: { userId: string }) {
         ))}
       </View>
 
-      {!online ? (
-        <OfflineNotice message="A assinatura precisa de internet." />
-      ) : confirming ? (
+      {confirming ? (
         <Confirmation active={premium} delayed={delayed} />
+      ) : !online ? (
+        <OfflineNotice message="A assinatura precisa de internet." />
       ) : plan.isError ? (
         <Banner tone="error" announce message="Não foi possível carregar seu plano. Verifique a conexão e tente de novo.">
           <Button label="Tentar de novo" variant="outline" onPress={() => void plan.refetch()} />

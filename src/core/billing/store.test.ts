@@ -61,6 +61,13 @@ describe('loja', () => {
     expect(mockLogIn).toHaveBeenCalledWith('u2');
   });
 
+  it('pode ser ligada na entrada do app, antes de qualquer tela', async () => {
+    await loadStore().connectStore('u1');
+
+    expect(mockConfigure).toHaveBeenCalledWith({ apiKey: expect.stringMatching(/^(appl|goog)_teste$/), appUserID: 'u1' });
+    expect(mockOfferings).not.toHaveBeenCalled();
+  });
+
   it('lê os preços da oferta atual, como a loja os escreve', async () => {
     const offer = await loadStore().loadStoreOffer('u1');
 

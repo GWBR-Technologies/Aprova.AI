@@ -19,7 +19,7 @@ export type RestoreOutcome = 'restored' | 'nothing' | 'other-account' | 'failed'
 let identified: string | null = null;
 
 /** A biblioteca usa o id da conta, e a troca de conta acontece antes de qualquer operação. */
-async function identify(userId: string): Promise<void> {
+export async function connectStore(userId: string): Promise<void> {
   const apiKey = storeApiKey();
   if (!apiKey) throw new Error('STORE_NOT_CONFIGURED');
   if (identified === null) Purchases.configure({ apiKey, appUserID: userId });
@@ -29,7 +29,7 @@ async function identify(userId: string): Promise<void> {
 
 /** Os planos da oferta atual do RevenueCat; `null` quando a loja não tem os dois. */
 export async function loadStoreOffer(userId: string): Promise<StoreOffer | null> {
-  await identify(userId);
+  await connectStore(userId);
   const { current } = await Purchases.getOfferings();
   const { monthly, annual } = current ?? {};
   if (!monthly || !annual) return null;
@@ -48,7 +48,7 @@ const errorCode = (error: unknown) => (error as { code?: PURCHASES_ERROR_CODE } 
 
 export async function purchasePlan(userId: string, plan: PurchasesPackage): Promise<PurchaseOutcome> {
   try {
-    await identify(userId);
+    await connectStore(userId);
     await Purchases.purchasePackage(plan);
     return 'purchased';
   } catch (error) {
@@ -69,7 +69,7 @@ export async function purchasePlan(userId: string, plan: PurchasesPackage): Prom
 
 export async function restorePurchases(userId: string): Promise<RestoreOutcome> {
   try {
-    await identify(userId);
+    await connectStore(userId);
     const info = await Purchases.restorePurchases();
     return info.activeSubscriptions.length > 0 ? 'restored' : 'nothing';
   } catch (error) {
