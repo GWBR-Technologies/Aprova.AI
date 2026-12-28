@@ -842,6 +842,34 @@ As contas existem (D12). Pontos que dependem do produto e bloqueiam a publicaç�
 
 EAS Update é gratuito até 1.000 usuários ativos por mês (Starter inclui 3.000; Production, 50.000). Sem EAS Update, toda mudança segue por versão de loja e não há custo. Se for adotado, a contagem de usuários ativos precisa ser acompanhada, e a equipe avisa antes de ultrapassar o limite.
 
+### 12.5 Pacote de questões no build
+
+O app importa `assets/content/pack.json` e lê `assets/content/revision.json` para saber se o pacote mudou. Os dois ficam **fora do Git**, porque o repositório é público e o que entra nele não sai do histórico. O `postinstall` (`infra/pacote/preparar.mjs`) os cria antes do typecheck, dos testes e do bundle:
+
+| Variável | Resultado |
+| --- | --- |
+| nenhuma | pacote vazio (revisão 0), ou o que já estiver na máquina |
+| `CONTENT_PACK_URL` | baixa o pacote por HTTPS |
+| `CONTENT_PACK_FILE` | copia um arquivo da máquina |
+
+Com uma origem configurada, qualquer falha derruba o build. Sem origem, o app é montado com o estado vazio. O log mostra `pacote de questões: revisão N, M questões`: **confira essa linha antes de enviar uma versão às lojas**. Quem instalou as dependências com `--ignore-scripts` roda `node infra/pacote/preparar.mjs`.
+
+O pacote não vai como arquivo de segredo do EAS porque uma variável secreta guarda até 32 KiB ([perguntas frequentes](https://docs.expo.dev/eas/environment-variables/faq/)). O que o EAS guarda é o endereço.
+
+**O que fazer quando houver provas publicadas** (exige o servidor e as contas da Oracle e do EAS):
+
+1. No servidor, em `infra/`, gere o pacote numa pasta em que o usuário 1000 grave (o comando chega com a mudança do backend que cria o pacote):
+   `docker compose run --rm -v "<pasta>:/saida" acervo node src/bootstrap/content.ts pack /saida/pack.json --database aprovaai`
+2. Envie `pack.json` ao bucket privado `aprovaai-provas`, no prefixo `pacote/`.
+3. Na Console da Oracle, crie um *pre-authenticated request* **só de leitura e só desse objeto**. A validade é obrigatória e você escolhe o prazo ([documentação](https://docs.oracle.com/iaas/Content/Object/Tasks/usingpreauthenticatedrequests.htm)). Copie o endereço na hora da criação.
+4. Guarde o endereço no EAS, uma vez por ambiente (`production` e, se quiser o acervo nos candidatos, `preview`):
+   `eas env:set --name CONTENT_PACK_URL --value "<endereço>" --environment production --visibility secret`
+5. A cada publicação de conteúdo, gere o pacote, substitua o objeto e faça um build novo. Quem já tem o app recebe as correções pela API, sem esperar o build.
+
+O endereço dá acesso ao pacote inteiro, com os gabaritos: trate como segredo. Se vazar, apague o *pre-authenticated request* e crie outro. Depois de vencido, o build falha na instalação até o endereço ser trocado. Num build local (`eas build --local` ou `npx expo run`), use `CONTENT_PACK_FILE`.
+
+**Trava contra publicar o conteúdo.** O CI roda `node infra/pacote/conferir.mjs`, que falha se os dois arquivos ou outro JSON com questões estiver rastreado. O CI só avisa depois do push; para barrar antes, ligue o hook uma vez em cada clone: `git config core.hooksPath infra/pacote/hooks`. Dados de teste com questões inventadas vão em `.ts`, não em `.json`.
+
 ## 13. Observabilidade e alertas
 
 ### 13.1 Ferramentas gratuitas (P9)

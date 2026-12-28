@@ -27,6 +27,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: 24, cache: npm }
       - run: npm ci
+      # O repositório é público: falha se o pacote de questões ou outro conteúdo de prova estiver rastreado.
+      - run: node infra/pacote/conferir.mjs
+      - run: node --test infra/pacote/pacote.test.mjs
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
