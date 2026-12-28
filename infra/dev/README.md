@@ -9,11 +9,11 @@ o app no simulador. Não usa conta, chave nem serviço real, e nada daqui entra 
 2. **Node 24 e CocoaPods:** `brew install node@24 cocoapods`
 3. **Banco e fila**, um dos dois: Docker Desktop aberto, ou `brew install postgresql@18 redis` (não precisa iniciar
    nenhum deles).
-4. **Xcode 26.4, 26.5 ou 26.6**, de https://developer.apple.com/download/all. O da App Store já é o 27, e o app ainda não
-   abre com ele: o Expo 57 pede o
-   [ciclo de vida por cenas](https://github.com/expo/fyi/blob/main/ios-scene-lifecycle.md#staying-on-sdk-57-with-xcode-27).
-   Abra uma vez para ele terminar a instalação, e baixe o simulador com `xcodebuild -downloadPlatform iOS`. Com os dois
-   instalados, ponha `DEVELOPER_DIR=/Applications/Xcode-26.app/Contents/Developer` antes dos comandos.
+4. **Xcode 26.4 a 26.6**, de https://developer.apple.com/download/all. Abra uma vez para ele terminar a instalação, e baixe
+   o simulador com `xcodebuild -downloadPlatform iOS`. O 27, da App Store, também é aceito, mas ainda não foi confirmado
+   num Mac. Em alguns, o [Expo não reconhece o simulador do 27.2](https://github.com/expo/expo/issues/52721): o comando
+   percebe e avisa antes do build. Com os dois instalados, para usar o 26, ponha
+   `DEVELOPER_DIR=/Applications/Xcode-26.app/Contents/Developer` antes dos comandos.
 5. **Acervo do Enem:** `pacote-enem.json`, `imagens.tar.gz` e `banco-local.dump` na pasta Downloads, ou em
    `Downloads/acervo-enem`. Eles não estão no repositório, que é público. Se o Safari abrir o `imagens.tar.gz` sozinho
    e deixar só `imagens.tar`, serve do mesmo jeito.
@@ -69,6 +69,7 @@ Terminal fechado, até o `parar`. Rodar o comando de novo reinicia o servidor co
 | `A porta ... já está em uso` | Feche o programa citado e rode de novo |
 | `Da outra vez foi usado o Docker` | Abra o Docker Desktop e espere ele ficar pronto |
 | `não subiu. Fim do registro dele` | O motivo está nas linhas abaixo da mensagem; o registro inteiro está em `infra/dev/.local/registros/` |
+| `O Expo ainda não reconhece o simulador` | Use o Xcode 26, ao lado do 27, como a mensagem mostra |
 | `a pasta ios/ não corresponde a esta versão do app` | `./infra/dev/app.sh --refazer-nativo` |
 | `APP NÃO ABRIU: ele foi instalado, mas não carregou` | Toque no ícone do aprovaAi no simulador. Se o iPhone perguntar se pode abrir, toque em Abrir |
 | `APP NÃO ABRIU: o build falhou` | O servidor continua no ar. Copie as últimas linhas do erro; quase sempre é o Xcode ou o CocoaPods |
