@@ -11,9 +11,10 @@ const STALE_MS = 30_000;
 
 export const studyScheduleKey = (userId: string) => ['study-schedule', userId] as const;
 
-export function useStudySchedule(userId: string) {
+export function useStudySchedule(userId: string, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: studyScheduleKey(userId),
+    enabled,
     queryFn: async () => {
       const view = await apiGet<StudyScheduleView>('/v1/me/study-schedule');
       // Salvar substitui o cronograma inteiro: o último envio pendente é o que vale.
