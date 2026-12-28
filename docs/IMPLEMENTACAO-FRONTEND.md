@@ -72,7 +72,7 @@ Duas observações que importam para todos. Primeiro, as regras do projeto citam
 | D6 | A IA só é chamada por Workers, atrás de `AiPort`. |
 | D7 | Repositório único: app Expo na raiz, `backend/` e `contracts/`, sem workspaces nesta fase. |
 | D8 | O lado de leitura é eventualmente consistente; a interface mostra estados explícitos. |
-| D9 | Correção de redação por IA é exclusiva do plano `PREMIUM`, com 4 correções por mês (§1.6). |
+| D9 | Correção de redação por IA é exclusiva do plano `PREMIUM`, com 5 correções por mês (§1.6). |
 | D10 | Todo recurso precisa de opção gratuita; custo só com aprovação explícita, exceto a IA (§1.8). |
 | D11 | Hospedagem inicial na Oracle Cloud Always Free com Docker Compose; migração planejada para o Render (pago). |
 | D12 | Lançamento em Android e iOS; as contas de desenvolvedor da Apple e do Google já existem e as licenças ficam fora do orçamento. |
@@ -101,7 +101,7 @@ A coluna de custo vale enquanto o uso ficar dentro dos limites gratuitos do §1.
 
 Esta é uma regra de produto que atravessa as três equipes.
 
-**Regra.** Apenas usuários com plano `PREMIUM` ativo podem enviar redação para correção por IA, e cada um tem direito a 4 correções por mês. A regra é aplicada pelo servidor no comando `SubmitEssay`; o app apenas reflete o resultado.
+**Regra.** Apenas usuários com plano `PREMIUM` ativo podem enviar redação para correção por IA, e cada um tem direito a 5 correções por mês (eram 4 até 27/12/2026). A regra é aplicada pelo servidor no comando `SubmitEssay`; o app apenas reflete o resultado.
 
 **Premissas a confirmar com o produto** (nenhuma foi definida na conversa de arquitetura):
 
@@ -150,9 +150,9 @@ export type CommandAccepted = {
 
 // contracts/commands/submit-essay.command.ts
 export type SubmitEssayPayload = {
-  essayId: string; // UUID gerado no app
-  text: string;
-  // Tema e limites de tamanho do texto são definidos com o produto (§14).
+  essayId: string; // UUID gerado no app, o mesmo usado no envio das páginas
+  themeId: string; // UUID de um tema publicado
+  pageCount: number; // as páginas são 1..pageCount
 };
 ```
 
@@ -163,7 +163,7 @@ export type SubmitEssayPayload = {
 | Consulta | Rota | Resposta (resumo) |
 | --- | --- | --- |
 | `GetEssay` | `GET /v1/essays/{essayId}` | `status` (`processing`, `completed`, `failed`), `result` quando concluída, `failure` quando falhou, `asOf`; `404` enquanto a projeção ainda não foi aplicada |
-| `GetEssayList` (proposta, precisa de aprovação) | `GET /v1/me/essays` | Redações do usuário com `status` e data, paginadas, `asOf` |
+| `GetEssayList` (aprovada em 27/12/2026) | `GET /v1/me/essays` | Redações do usuário com `status` e data, paginadas, `asOf` |
 | `GetEntitlements` | `GET /v1/me/entitlements` | `plan` (`FREE` ou `PREMIUM`) e `essayQuota` (`limit`, `used`, `resetsAt`) ou `null` quando não há direito, `asOf` |
 | `GetPerformanceSummary` | `GET /v1/me/performance` | Estatísticas de desempenho do read store, `asOf` |
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados, `asOf` |
@@ -197,7 +197,7 @@ Regra de reenvio do outbox: reenviar erros de rede, `408`, `429` e `5xx`; nunca 
 
 **Autenticação.** `POST /v1/auth/login` (`{ provider, idToken }`, com `provider` igual a `google` ou `apple`), `POST /v1/auth/refresh` e `POST /v1/auth/logout` são endpoints HTTP síncronos, fora do modelo de comandos, porque devolvem tokens e não `202`. O login devolve `{ accessToken, accessTokenExpiresAt, refreshToken }`. Dependem da proposta P1.
 
-**Comando técnico proposto.** `RegisterPushToken` (idempotente por token) só existe se a proposta P4 for aprovada; não faz parte do conjunto inicial.
+**Comando técnico.** `RegisterPushToken` (idempotente por token) foi aprovado em 27/12/2026; não faz parte do conjunto inicial.
 
 **Aviso por push.** O push do Expo é só um aviso para o app consultar de novo. O corpo é `{ type, aggregateId, correlationId }`, com `type` igual a `EssayCorrected`, `EssayCorrectionFailed` ou `MockExamProcessed`. Nunca carrega texto de redação, nota ou dado pessoal.
 
@@ -226,15 +226,15 @@ Regra do projeto: toda decisão deve ter opção gratuita, exceto a IA. A tabela
 
 **Custo da IA (GPT 6.1 - Terra), único custo que cresce por usuário.** Preços por 1 milhão de tokens na página oficial de preços da OpenAI (modelo `gpt-6.1-terra`, camada padrão): entrada US$ 1,00; entrada em cache US$ 0,05; saída US$ 5,00; gravação em cache de 30 minutos US$ 1,25; de 12 horas US$ 2,50. A mesma página mostra uma segunda linha para o modelo com metade desses valores, que parece ser a camada flex ou batch (o rótulo não está explícito, por isso não é usada nas contas).
 
-As quantidades de tokens abaixo são **estimativas de arquitetura, não medições**: cerca de 3.500 tokens de entrada por correção (texto da redação mais prompt e critérios, dos quais cerca de 1.500 formam um prefixo estável) e 1.000 de saída. A tabela de custo por 1.000 assinantes Premium assume o teto de uso (todos usam as 4 correções do mês, ou seja, 4.000 correções):
+As quantidades de tokens abaixo são **estimativas de arquitetura, não medições**: cerca de 3.500 tokens de entrada por correção (texto da redação mais prompt e critérios, dos quais cerca de 1.500 formam um prefixo estável) e 1.000 de saída. A tabela de custo por 1.000 assinantes Premium assume o teto de uso (todos usam as 5 correções do mês, ou seja, 5.000 correções):
 
 | Cenário | Custo por correção | Custo por mês a cada 1.000 assinantes Premium |
 | --- | --- | --- |
-| Sem cache (3.500 de entrada e 1.000 de saída) | US$ 0,0085 | **US$ 34,00** |
-| Prefixo de 1.500 tokens servido do cache em todas as chamadas | US$ 0,0071 | US$ 28,30 |
-| Saída de 2.000 tokens, sem cache | US$ 0,0135 | US$ 54,00 |
+| Sem cache (3.500 de entrada e 1.000 de saída) | US$ 0,0085 | **US$ 42,50** |
+| Prefixo de 1.500 tokens servido do cache em todas as chamadas | US$ 0,0071 | US$ 35,38 |
+| Saída de 2.000 tokens, sem cache | US$ 0,0135 | US$ 67,50 |
 
-O custo por assinante fica em no máximo US$ 0,034 por mês no cenário base. Para estimar o custo por mil usuários totais, multiplique pela fração de assinantes: com 10% de Premium, US$ 3,40 a cada 1.000 usuários; com 25%, US$ 8,50. O cache só compensa se o prefixo for reaproveitado: escrever custa 25% a mais que a entrada comum e cada leitura economiza cerca de 95%, então basta uma leitura a cada quatro escritas para valer a pena. Todos os números serão substituídos pelo consumo real registrado pelo Worker (tabela `ai_usage`, guia do Back-End) logo nas primeiras semanas.
+O custo por assinante fica em no máximo US$ 0,043 por mês no cenário base. Para estimar o custo por mil usuários totais, multiplique pela fração de assinantes: com 10% de Premium, US$ 4,25 a cada 1.000 usuários; com 25%, US$ 10,63. O cache só compensa se o prefixo for reaproveitado: escrever custa 25% a mais que a entrada comum e cada leitura economiza cerca de 95%, então basta uma leitura a cada quatro escritas para valer a pena. Todos os números serão substituídos pelo consumo real registrado pelo Worker (tabela `ai_usage`, guia do Back-End) logo nas primeiras semanas.
 
 **Custos que dependem do Premium e ainda não foram decididos.** Se o Premium for vendido pelas lojas, as comissões consultadas hoje são: Apple 15% no Small Business Program (receita de até US$ 1 milhão no ano anterior); Google Play 15% sobre assinaturas nos mercados que não estão entre os de estrutura nova (a página lista Austrália, Espaço Econômico Europeu, Japão, Reino Unido e EUA com 10% mais 5% de cobrança). Se for usado o RevenueCat para gerir assinaturas, a página informa que não há cobrança até US$ 2.500 de receita mensal rastreada e 1% acima disso (a página não esclarece se o 1% incide só sobre o excedente). Se o Premium precisa ou não usar a cobrança das lojas depende das diretrizes de cada loja e deve ser confirmado antes de implementar. Nada disso está aprovado: o item segue em aberto (§14 do documento de arquitetura).
 
@@ -254,7 +254,7 @@ O custo por assinante fica em no máximo US$ 0,034 por mês no cenário base. Pa
 | `asOf` | Instante da última projeção aplicada; indica o possível atraso do dado. |
 | Dead-letter | Fila de mensagens que esgotaram as tentativas ou falharam de forma permanente. |
 | AOF | Persistência do Redis por log de comandos, exigida pelo BullMQ em produção. |
-| Premium | Plano com direito à correção de redação por IA (4 por mês). |
+| Premium | Plano com direito à correção de redação por IA (5 por mês). |
 | MAU | Usuários ativos por mês (base de cobrança do EAS Update). |
 
 ### 1.10 Fontes consultadas em 30/10/2026
@@ -325,10 +325,10 @@ src/
 │   ├── routine/            # Rotina de estudo
 │   ├── mock-exams/         # Simulados
 │   ├── essay/              # Redação
-│   │   ├── commands/       # submit-essay.command.ts
+│   │   ├── commands/       # submit-essay.command.ts, record-consent.command.ts
 │   │   ├── queries/        # use-essay.query.ts, use-essay-quota.query.ts, essay.mapper.ts
 │   │   ├── events/         # essay-events.ts (reação a push e invalidação)
-│   │   └── ui/             # EssayComposerScreen.tsx, EssayStatusCard.tsx, PremiumGate.tsx
+│   │   └── ui/             # EssayThemeListScreen.tsx, EssayPhotoScreen.tsx, EssayStatusCard.tsx
 │   └── performance/        # Desempenho e evolução
 ├── core/
 │   ├── api/                # Cliente HTTP, classificação de erro, renovação de token
@@ -357,7 +357,7 @@ A regra mais fácil de quebrar sem perceber: **um contexto nunca importa outro**
 
 ### 4.2 Convenções
 
-- Pastas em kebab-case e um arquivo por responsabilidade. Sufixos por papel: `*.command.ts`, `*.query.ts`, `*.event.ts`, `*.mapper.ts`. Componentes React em PascalCase (`EssayComposerScreen.tsx`).
+- Pastas em kebab-case e um arquivo por responsabilidade. Sufixos por papel: `*.command.ts`, `*.query.ts`, `*.event.ts`, `*.mapper.ts`. Componentes React em PascalCase (`EssayPhotoScreen.tsx`).
 - Arquivos específicos de plataforma ficam ao lado do nativo (`Button.web.tsx`).
 - Tipos ficam junto do único consumidor; só vão para `contracts/` quando o app e o backend usam o mesmo tipo.
 - Comandos e telas chamam o handler diretamente: não existe barramento genérico de comandos.
@@ -461,33 +461,31 @@ CREATE INDEX IF NOT EXISTS outbox_due ON outbox (user_id, state, next_attempt_at
 
 - **Gravar antes de enviar.** O comando é gravado no SQLite e só depois enviado. Se o app for encerrado entre as duas etapas, nada se perde.
 - **Recuperação de queda.** Na inicialização, toda linha em `sending` volta para `queued-locally`. Isso é seguro porque o `commandId` é a chave de idempotência: um reenvio que já havia chegado ao servidor devolve o mesmo `202` sem repetir o efeito.
-- **Ordem.** O envio é sequencial por ordem de `created_at`. Um erro de rede interrompe a rodada (evita reordenar); uma rejeição permanente marca só aquele comando como `failed` e segue para o próximo.
+- **Ordem.** O envio é sequencial por ordem de `created_at`, em duas filas: a da redação (`record-consent` e `submit-essay`) e a dos demais comandos. Um erro reenviável para só a fila dele (evita reordenar, e um envio de foto indisponível não segura o resto); uma rejeição permanente marca só aquele comando como `failed` e segue para o próximo.
 - **Atraso crescente.** `delay = min(2^attempts × 2 s, 5 min)` mais um sorteio de até 20% (jitter), para que muitos aparelhos não reenviem ao mesmo tempo. Se a resposta for `429` com `Retry-After`, vale o maior dos dois.
 - **Gatilhos de envio.** Abertura do app, volta ao primeiro plano (`AppState`), volta da rede (`NetInfo`), logo após gravar um comando e um temporizador para o próximo `next_attempt_at`. Só uma rodada roda por vez.
-- **Privacidade.** Depois de `received`, o campo `body` é apagado (o servidor já tem o texto). Linhas `failed` mantêm o `body` até o usuário reenviar ou descartar, para que ele não perca o que escreveu.
+- **Privacidade.** Depois de `received`, o campo `body` é apagado. Linhas `failed` mantêm o `body` até o usuário reenviar ou descartar, para que ele não perca o envio. O envio da redação guarda no `body` o comando e o caminho das fotos, nunca os bytes.
 - **Troca de conta.** Só linhas do `user_id` atual são enviadas. O logout com comandos pendentes exige confirmação explícita e descarta os pendentes daquele usuário.
 - **Limpeza.** Linhas `received` com mais de 7 dias são removidas (valor inicial a calibrar).
 
 ### 6.4 Exemplo: comando de envio de redação
 
-O arquivo vive em `src/features/essay/commands/submit-essay.command.ts`. A função é o único ponto que a tela chama; ela não faz rede.
+O arquivo vive em `src/features/essay/commands/submit-essay.command.ts`. A função é o único ponto que a tela chama; ela não faz rede. As fotos entram no corpo guardado e saem antes de o comando ser enviado.
 
 ```ts
 import * as Crypto from 'expo-crypto';
-import type { CommandEnvelope } from '@contracts/commands/command-envelope';
-import type { SubmitEssayPayload } from '@contracts/commands/submit-essay.command';
-import { enqueueCommand } from '@/core/outbox/outbox';
+import { newCommand } from '@/core/outbox/commands';
+import type { EssayDraft } from '@/core/outbox/essay-submission';
+import { enqueueCommand } from '@/core/outbox/instance';
 
-export async function submitEssay(userId: string, text: string) {
-  const command: CommandEnvelope<SubmitEssayPayload> = {
-    commandId: Crypto.randomUUID(),
-    issuedAt: new Date().toISOString(),
-    payload: { essayId: Crypto.randomUUID(), text },
-  };
-  await enqueueCommand({ userId, route: 'submit-essay', command });
+export async function submitEssay(userId: string, { themeId, photos }: { themeId: string; photos: string[] }) {
+  const command = newCommand<EssayDraft>({ essayId: Crypto.randomUUID(), themeId, pageCount: photos.length, photos });
+  await enqueueCommand({ userId, route: 'submit-essay', resourceId: command.payload.essayId, command });
   return { commandId: command.commandId, essayId: command.payload.essayId };
 }
 ```
+
+Quem envia é `src/core/outbox/essay-submission.ts`: para cada página, lê o tamanho do arquivo, pede `POST /v1/essay-uploads` e faz o POST multipart no armazenamento; só então envia o comando com `essayId`, `themeId` e `pageCount`. Repetir tudo é seguro, porque a página sobrescreve a anterior e o comando leva o mesmo `commandId`.
 
 O núcleo do outbox (`src/core/outbox/outbox.ts`) expõe quatro operações. O esboço abaixo mostra o contrato, não a implementação final:
 
@@ -516,19 +514,19 @@ A tela mostra um único estado, derivado do outbox e da consulta:
 
 | Estado | Origem | Texto sugerido | Ação |
 | --- | --- | --- | --- |
-| `queued-locally` | Outbox | “Sem conexão no momento. Enviaremos assim que houver internet.” | Nenhuma; opção de cancelar |
+| `queued-locally` | Outbox | Ainda não tentou: “Guardada neste aparelho. Aguardando o envio.”; sem rede: “Sem conexão no momento. Enviaremos assim que houver internet.”; serviço recusando: “O envio está indisponível no momento…” | Cancelar o envio |
 | `sending` | Outbox | “Enviando…” (com indicador de carregamento) | Botão de envio desabilitado |
 | `received` | Outbox (`202`) | “Redação recebida com sucesso!” | Mostrar que a correção está na fila |
 | `processing` | Consulta (`processing` ou `404` transitório) | “Estamos corrigindo sua redação. Avisaremos quando terminar.” | Pode sair da tela |
 | `completed` | Consulta (`completed`) | Mostrar a correção | — |
-| `failed` | Outbox (rejeição) ou consulta (`failed`) | Mensagem do código de erro (§12.2) | Reenviar, descartar ou ver a oferta Premium |
+| `failed` | Outbox (rejeição) ou consulta (`failed`) | Mensagem do código de erro (§12.2) | Rever e reenviar as fotos guardadas, autorizar o uso de IA, fotografar de novo ou descartar |
 
 Os textos são sugestões: o produto pode alterá-los, mas a confirmação “Redação recebida com sucesso!” só aparece **depois do `202`**, nunca no toque do botão. Todo estado é comunicado por texto, e mudanças são anunciadas por tecnologia assistiva (§11.3).
 
 ### 6.6 Reenvio depois de falha
 
-- Rejeições `PREMIUM_REQUIRED` e `ESSAY_QUOTA_EXCEEDED` não gravaram nada no servidor: o texto continua no outbox como `failed`. Depois de assinar o Premium ou na renovação da cota, o usuário reenvia criando **novo `commandId`** (é uma nova intenção).
-- `EssayCorrectionFailed` (a redação chegou, a correção falhou) já existe no servidor. Até existir um comando de reprocesso aprovado, “reenviar” cria uma nova redação com novo `essayId`, e o servidor devolveu a cota da falha (§1.6).
+- Rejeições `PREMIUM_REQUIRED`, `ESSAY_QUOTA_EXCEEDED`, `CONSENT_REQUIRED` e os limites de envio não gravaram nada no servidor: o envio continua no outbox como `failed`, com as fotos. Depois de resolver o motivo, o usuário reenvia com **novo `commandId`** e novo `essayId` (é uma nova intenção).
+- `EssayCorrectionFailed` (a redação chegou, a correção falhou) já existe no servidor. Reenviar é fotografar de novo, com o mesmo tema: uma nova redação com novo `essayId`, e o servidor devolveu a cota da falha (§1.6).
 - Nunca reutilize um `commandId` com payload diferente: o servidor responde `COMMAND_ID_CONFLICT`.
 
 ## 7. Consultas e consistência eventual
@@ -613,7 +611,7 @@ O esboço original somava no máximo os seis primeiros degraus (79 s) e por isso
 O push é só um aviso para o app consultar de novo. Dependências: `expo-notifications`, build de desenvolvimento e credenciais (Android: projeto Firebase para FCM; iOS: chave APNs gerenciada pelo EAS, usando a conta Apple que já existe). Detalhes de credenciais estão no guia de DevOps.
 
 1. **Pedir permissão no contexto certo**, por exemplo depois do primeiro envio de redação (“Quer ser avisado quando a correção terminar?”), nunca na abertura do app. Se negada, o app segue só com consulta periódica.
-2. **Registrar o token.** O app obtém o token do Expo e o envia à API pelo comando técnico `RegisterPushToken` (idempotente por token). Esse comando não está no conjunto inicial e **precisa de aprovação junto da P4**; ele passa pelo mesmo outbox.
+2. **Registrar o token.** O app obtém o token do Expo e o envia à API pelo comando técnico `RegisterPushToken` (idempotente por token). Esse comando foi aprovado em 27/12/2026 e passa pelo mesmo outbox.
 3. **Android:** criar o canal `essay` (importância padrão) antes de pedir o token.
 4. **Receber:** em primeiro plano, o app não mostra banner duplicado se a tela do recurso estiver aberta; em qualquer caso invalida a consulta do `aggregateId`. Ao tocar na notificação, abre a tela do recurso pelo esquema `aprovaai://` (necessita Expo Router, §5.3, ou configuração equivalente de links).
 5. **Conteúdo.** O push traz só `{ type, aggregateId, correlationId }` (§1.7). Texto de redação, nota e dado pessoal nunca viajam em push.
@@ -641,9 +639,11 @@ Proposta P1: login com Google e com Apple, sem senha. Os endpoints de autentica�
 
 Ao receber `401`, o cliente faz **uma única** renovação compartilhada (as demais requisições aguardam a mesma promessa), grava o novo par de tokens e repete a requisição original uma vez. Se a renovação falhar, apaga os tokens e leva o usuário ao login; os comandos pendentes ficam no outbox, intactos, e só seguem quando o mesmo usuário voltar a entrar.
 
+Quem entrou com a Apple pode retirar o acesso do app nos ajustes da conta Apple. O app trata o aviso `credentialRevokedNotification` e, como ele só chega com o app aberto, confere a situação com `getCredentialStateAsync` ao entrar e ao voltar ao primeiro plano (retirado ou não encontrado; no simulador a consulta falha e nada acontece). Nesse caso sai da conta, sem descartar o outbox, e a tela de entrada diz o que ficou guardado.
+
 ### 9.4 Exclusão de conta e LGPD
 
-A tela de conta precisará oferecer sair, e a política de exclusão de dados (§14 da arquitetura) ainda está em aberto: nenhum fluxo de exclusão é implementado sem essa decisão. O fornecimento do termo de privacidade e do consentimento para enviar o texto da redação à IA também depende do produto.
+A tela de conta oferece sair e excluir a conta. A exclusão foi aprovada em 27/12/2026: `request-account-deletion` vai direto ao servidor, fora do outbox, e só com conexão; sem resposta, o app reenvia o mesmo comando. Depois do `202` ele descarta a fila do aluno, esquece a conta Google lembrada pelo SDK, apaga a sessão sem chamar o logout e volta à entrada. Para o caso de o `202` se perder, a sessão grava no `SecureStore`, depois de renovar e antes de enviar, que a exclusão foi pedida: um `409 ACCOUNT_DELETING` na renovação, ou um `401` com essa marca, é a conta excluída, e o app limpa o aparelho. Uma renovação aceita ou uma recusa definitiva tiram a marca. Quem entrou com a Apple refaz o login na confirmação, para o servidor poder revogar o acesso, e recebe a orientação de retirá-lo à mão. O login de uma conta ainda em exclusão responde `409`, e a tela mostra a mensagem do servidor. O termo de privacidade e o texto do consentimento da IA ainda dependem do produto.
 
 ## 10. Telas e fluxos por contexto
 
@@ -653,21 +653,33 @@ Antes de criar qualquer tela, leia o percurso afetado, os componentes reutilizá
 
 | Passo | Comportamento |
 | --- | --- |
-| Entrada | Lê `GetEntitlements`. Plano `FREE`: mostra `PremiumGate` no lugar do campo de envio, com a oferta definida pelo produto. Plano `PREMIUM`: mostra o editor e “Restam N de 4 correções neste mês. Renova em dd/mm” (com `limit`, `used` e `resetsAt` do servidor). |
-| Cota zerada | Editor visível para rascunho, botão de envio desabilitado, com o texto “Você usou as 4 correções deste mês. Renova em dd/mm.” e o motivo acessível. |
-| Edição | Campo multilinha, contador de caracteres e o limite de tamanho definido pelo produto (não inventado aqui). O rascunho pode ser guardado localmente. |
-| Envio | `submitEssay` grava no outbox. Estados do §6.5. A confirmação “Redação recebida com sucesso!” aparece só após o `202`. |
-| Rejeição | `PREMIUM_REQUIRED` leva ao `PremiumGate`; `ESSAY_QUOTA_EXCEEDED` mostra quando renova. O texto é preservado. |
+| Entrada | Lê `GetEntitlements`. Plano `FREE`: mostra `PremiumGate`, com a oferta definida pelo produto. Plano `PREMIUM`: mostra “Restam N de 5 correções neste mês. Renova em dd/mm” (com `limit`, `used` e `resetsAt` do servidor; o app não fixa o número). |
+| Cota zerada | Temas e propostas continuam visíveis; o botão de enviar fica desabilitado, com “Você usou as 5 correções deste mês. Renova em dd/mm.” como motivo acessível. |
+| Tema | `GET /v1/essay-themes?exam=enem` (só o Enem tem correção) e `GET /v1/essay-themes/:themeId`, com instruções, textos de apoio, crédito e o endereço da prova oficial. |
+| Aceite | Antes da primeira foto, `GET /v1/me/consents`. Sem aceite vigente, a tela explica o que é enviado e grava `record-consent`. O app só aceita a versão do texto que ele mostra. Em Configurações, o aluno vê a situação e revoga: as redações que ainda estão no aparelho são descartadas com as fotos (se o servidor recusar a revogação, ficam paradas), o servidor interrompe as que aguardam correção e novas ficam bloqueadas até outro aceite. |
+| Foto | Até 4 páginas de até 8 MiB, em JPEG, com tirar outra e remover. |
+| Envio | `submitEssay` grava no outbox, que envia as páginas e depois o comando. Estados do §6.5. A confirmação “Redação recebida com sucesso!” aparece só após o `202`. |
+| Rejeição | As fotos são preservadas. `ESSAY_QUOTA_EXCEEDED` mostra quando renova; `CONSENT_REQUIRED` leva ao aceite; `503` deixa o envio na fila. |
 | Acompanhamento | Lista das redações do usuário com o estado de cada uma (§6.5) e a data. |
-| Resultado | Renderiza o `result` da consulta. O formato depende da rubrica (em aberto): até lá, não criar tela de resultado com estrutura inventada. |
+| Resultado | Renderiza o `result` da consulta (`EssayResult`): nota total, quando a rubrica a define, os critérios (forte a partir de 80% do máximo, 160 de 200 no Enem), ponto forte e a melhorar, comentários com o trecho citado, a transcrição, o motivo da nota zero e os dois avisos (nota estimada por IA; a IA pode errar ao ler a letra). |
 
-Casos de teste obrigatórios: FREE vê o gate e não vê o editor; Premium com 0, 3 e 4 usos; falha offline seguida de envio ao voltar a rede; duas rejeições seguidas; troca de conta com envio pendente.
+Casos de teste obrigatórios: FREE vê o gate e não vê temas; Premium com 0, 3 e 4 usos; sem aceite não há câmera; falha offline seguida de envio ao voltar a rede; duas rejeições seguidas; troca de conta com envio pendente.
 
 ### 10.2 Simulados (`mock-exams`)
 
-`CompleteMockExam` segue o mesmo padrão do §6: confirmação de recebimento imediata e, em seguida, “Calculando seu desempenho” até o evento `MockExamProcessed` e a consulta `GetMockExamResult` retornarem `completed`. Os campos do simulado (questões, tempo, pontuação) vêm do produto.
+| Passo | Comportamento |
+| --- | --- |
+| Lista | `GET /v1/exam-papers?exam=` (o vestibular do perfil é só o filtro inicial). Sem prova publicada, diz isso. Os resultados juntam `GET /v1/me/mock-exams` com o que ainda está no outbox. |
+| Antes de começar | `GET /v1/exam-papers/{paperId}/questions`, sem gabarito. Se a prova tem inglês e espanhol, o aluno escolhe. Todas as imagens da língua escolhida são baixadas **antes** de o cronômetro começar (poucas por vez, repetindo `429` e `503`); se alguma falhar, não começa. `404` de uma imagem não impede: a tela mostra a descrição. |
+| Durante | A prova e as respostas ficam em arquivos do aparelho (`core/storage/mock-attempt.ts`) e a tela funciona sem conexão. O tempo é contado a partir de `startedAt`, então continua correndo com o app fechado; passado o limite, avisa e não bloqueia. Um simulado em andamento por vez. |
+| Fim | Confirma, com o número de questões em branco, e grava `complete-mock-exam` no outbox. Depois apaga a prova e as imagens. |
+| Resultado | `GET /v1/mock-exams/{mockExamId}`: enquanto o envio está no aparelho ou o servidor corrige, a tela diz isso e consulta de novo (§8.1). Concluído, mostra acertos no total e por área, o tempo, as anuladas e as erradas ou em branco. Não há nota nem estimativa dela. |
+
+A exclusão da conta apaga o simulado em andamento; sair da conta não apaga.
 
 ### 10.3 Questões e rotina (`questions`, `routine`)
+
+O treino lê `GET /v1/questions?exam=&area=&topicId=&after=`, que traz o gabarito, e mostra certo ou errado na hora, com a explicação quando houver; a resposta segue pelo outbox com a `answerKeyVersion` recebida. Os temas vêm de `GET /v1/topics?exam=`. Não há contrato do que o aluno já respondeu, então cada visita começa das provas mais recentes.
 
 `AnswerQuestion` e `RecordRoutineProgress` são comandos rápidos, sem IA. A interface registra a ação localmente na hora (estado visual de “respondida”) e o servidor atualiza as estatísticas de forma assíncrona. As telas de estatística exibem o `asOf` e não prometem que a resposta recém-dada já está contabilizada.
 
@@ -715,7 +727,7 @@ Toda mensagem é compreensível e oferece uma ação de recuperação; **nunca**
 | `VALIDATION_FAILED` | “Não foi possível enviar. Confira o texto e tente de novo.” | Editar e reenviar |
 | `UNAUTHENTICATED` | “Sua sessão terminou. Entre de novo para continuar.” | Ir ao login |
 | `PREMIUM_REQUIRED` | “A correção de redação é um recurso Premium.” | Ver a oferta do Premium |
-| `ESSAY_QUOTA_EXCEEDED` | “Você usou as 4 correções deste mês. Renova em dd/mm.” | Aguardar renovação |
+| `ESSAY_QUOTA_EXCEEDED` | “Você usou as 5 correções deste mês. Renova em dd/mm.” | Aguardar renovação |
 | `COMMAND_ID_CONFLICT` | “Algo deu errado ao enviar. Tente novamente.” | Reenviar com novo identificador e registrar no Sentry |
 | `RATE_LIMITED`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR` | “Estamos com instabilidade. Vamos tentar de novo automaticamente.” | Automática, com atraso crescente |
 | Falha de correção (`failed`) | “Não conseguimos corrigir sua redação. Você pode enviar de novo.” | Reenviar (§6.6) |
@@ -729,10 +741,10 @@ Listas longas com `FlatList` e `keyExtractor` estável; telas não renderizam al
 - O app não contém segredos. Variáveis `EXPO_PUBLIC_*` são públicas (§5.4).
 - Tokens somente no `expo-secure-store` e em memória (§9.2). Nunca em log, em evento do Sentry ou em URL.
 - Tráfego somente HTTPS; não habilitar tráfego em texto claro no Android nem exceções do ATS no iOS.
-- O texto da redação é dado pessoal: não aparece em log, em evento do Sentry (configure `sendDefaultPii: false` e remova o corpo das requisições no `beforeSend`) nem em push.
-- O texto pendente fica só no SQLite local e é apagado depois do `202` (§6.3).
+- A foto e o texto da redação são dados pessoais: não aparecem em log, em evento do Sentry (configure `sendDefaultPii: false` e remova o corpo das requisições no `beforeSend`) nem em push. A autorização de envio da foto (`url` e `fields`) também não é registrada.
+- Ao guardar um envio, o app copia as fotos do cache para a pasta de documentos (`essay-photos/<aluno>/<comando>`), e o SQLite guarda só o caminho delas. As cópias são apagadas quando o servidor responde `202`, quando o aluno descarta o envio (ou sai descartando), quando revoga o uso de IA e quando exclui a conta; antes disso, nada as remove. As originais da câmera são apagadas ao sair da tela da foto.
 - Links profundos (`aprovaai://`) validam os parâmetros e abrem apenas telas permitidas.
-- Declarar, nas lojas, o que o app coleta e que o texto da redação é enviado a um provedor de IA. A política de privacidade em URL pública é exigida pelas lojas e depende do produto (§17).
+- Declarar, nas lojas, o que o app coleta e que a foto da redação é enviada a um provedor de IA. A política de privacidade em URL pública é exigida pelas lojas e depende do produto (§17).
 - Dependências novas só com aprovação; rodar `npm audit` e registrar o resultado ao adicionar pacotes.
 
 ## 14. Testes
@@ -741,7 +753,7 @@ Não existe executor de testes hoje. Com P7 aprovada (`jest-expo` e `@testing-li
 
 | Alvo | O que verificar |
 | --- | --- |
-| Outbox | Gravar antes de enviar; recuperação de `sending` órfão; ordem FIFO; atraso crescente com limite de 5 min; `429` com `Retry-After`; rejeição permanente não bloqueia a fila; apagamento do `body` após `received`; isolamento por `user_id` |
+| Outbox | Gravar antes de enviar; recuperação de `sending` órfão; ordem FIFO por fila; atraso crescente com limite de 5 min; `429` com `Retry-After`; rejeição permanente não bloqueia a fila; apagamento do `body` após `received`; isolamento por `user_id` |
 | Cliente HTTP | Classificação reenviável ou permanente de cada status do §1.7; renovação única de token com requisições concorrentes; tempo limite |
 | Intervalo de consulta | Sequência 3, 5, 8, 13, 20 e 30 s e parada aos 5 min (temporizadores falsos) |
 | Mapeadores | DTO para modelo de tela, incluindo `asOf` e estados `failed` |
@@ -777,7 +789,7 @@ O plano gratuito oferece 15 builds Android e 15 iOS por mês, em fila de baixa p
 
 ### 15.2 Identidade do app e das lojas
 
-`bundleIdentifier` (iOS) e `package` (Android) são **permanentes depois da primeira publicação** e precisam ser definidos pelo responsável pelo produto antes de qualquer build de loja; não os invente. `app.json` hoje não tem esses campos.
+`bundleIdentifier` (iOS) e `package` (Android) são **permanentes depois da primeira publicação**. O responsável pelo produto definiu `com.gwbrtechnologies.aprovaai` para os dois (27/12/2026), e o `app.json` já traz o valor, com `ios.usesAppleSignIn`. O `APPLE_CLIENT_ID` da API é esse mesmo identificador.
 
 ### 15.3 Publicação
 
@@ -825,7 +837,7 @@ Os marcos `B#` e `D#` referem-se aos guias do Back-End e do DevOps. Cada marco s
 | Aprovação de P1, P4, P5, P7 e P8 | Responsável pelo produto | F0 a F6 |
 | Comando técnico `RegisterPushToken` | Responsável pelo produto | F6 |
 | Identidade visual em `docs/DESIGN.md` | Produto e design | F1 em diante (telas) |
-| `bundleIdentifier` e `package` | Produto | Builds de loja |
+| Cliente OAuth do Google para iOS (`iosUrlScheme`) | Produto | Login com Google no build nativo |
 | Campos de negócio dos comandos e limites de texto | Produto | F3, F5, F7 |
 | Rubrica e formato do resultado da correção | Produto | Tela de resultado da redação |
 | Fonte do plano Premium e oferta | Produto | `PremiumGate` real |
@@ -834,7 +846,7 @@ Os marcos `B#` e `D#` referem-se aos guias do Back-End e do DevOps. Cada marco s
 
 ## 18. Estado da implementação
 
-Atualizado em 02/11/2026. Verificação: `npm run lint`, `npm run typecheck` e `npm test` passam; `npx expo export` gera os bundles de Android e iOS. **Nada foi verificado em aparelho real** (login nativo, SQLite, push e leitores de tela dependem de build de desenvolvimento).
+Atualizado em 27/12/2026 (questões e simulados). Verificação: `npm run lint`, `npm run typecheck` e `npm test` passam; `npx expo export` gera os bundles de Android e iOS (o `app.json` declara só essas duas plataformas: a web não é alvo e `react-native-web` não é dependência). As telas foram conferidas em 393×852 num navegador, com sessão e rede simuladas numa cópia descartável. **Nada foi verificado em aparelho real** (login nativo, botão da Apple, câmera, SQLite, push e leitores de tela dependem de build de desenvolvimento).
 
 ### 18.1 Marcos
 
@@ -842,79 +854,111 @@ Atualizado em 02/11/2026. Verificação: `npm run lint`, `npm run typecheck` e `
 | --- | --- | --- |
 | F0 | Feito | `.gitignore` cobre `.env`; aliases; scripts `lint`, `typecheck` e `test`; dependências de P5, P7 e P8 (sem Sentry, que é P9) |
 | F1 | Feito | `theme.ts` (identidade em `docs/DESIGN.md`), componentes, cliente HTTP com classificação de erro e renovação única, Expo Router |
-| F2 | Código feito, sem verificação | Sessão, refresh rotativo, login Google e Apple. Falta a API (B2), o client id do Google, `bundleIdentifier` e `package` para configurar os plugins nativos |
-| F3 | Feito | Outbox em SQLite com testes sobre SQL real (`node:sqlite`). Só o comando `SubmitEssay` existe |
-| F4 | Feito para redação | `GetEssay` e `GetEntitlements`, intervalo crescente e parada aos 5 minutos; `asOf` formatado em `useUpdatedAgo` e usado na redação concluída. Telas de estatística dependem do F7 |
-| F5 | Feito para texto; foto parcial | Gate Premium, cota do servidor, envio de texto pelo outbox, estados do §6.5, rejeições e reenvio com novo `commandId`. A captura local da foto (câmera, várias páginas, tirar outra, remover) existe em `redacao/foto`, mas o envio da foto depende do contrato |
-| F6 | Parcial | Recebimento, validação do corpo, invalidação e abertura da tela por `aprovaai://`. Falta registrar o token (depende de `RegisterPushToken` e de credenciais) |
-| F7 | Bloqueado | Faltam contratos do produto (abaixo) |
+| F2 | Código feito, sem verificação | Sessão, refresh rotativo, login Google e Apple. A API de autenticação (B2) está pronta; falta o cliente OAuth do Google para iOS, para configurar o plugin `@react-native-google-signin` com o `iosUrlScheme` e conferir o login em aparelho |
+| F3 | Feito | Outbox em SQLite com testes sobre SQL real (`node:sqlite`). Comandos: `SubmitEssay` (com o envio das páginas), `RecordConsent`, `AnswerQuestion`, `CompleteMockExam`, `UpdateStudyProfile`, `SaveStudySchedule`, `RecordRoutineProgress` e `RegisterPushToken` |
+| F4 | Feito para redação, questões, simulados e rotina | `GetEssay`, `GetEssayList` (paginada), `GetEssayThemeList`, `GetEssayTheme`, `GetConsents`, `GetEntitlements`, `GetStudyProfile`, `GetStudySchedule`, `GetFocusSummary`, `GetTopicList`, `GetPracticeQuestions`, `GetExamPaperList`, `GetExamPaperQuestions`, `GetContentAsset`, `GetMockExamHistory` e `GetMockExamResult`; intervalo crescente e parada aos 5 minutos na redação e no simulado. Telas de desempenho dependem do F7 |
+| F5 | Feito para o envio por foto; sem conferência em aparelho | Gate Premium, cota do servidor, escolha do tema, proposta, aceite do uso de IA, envio das páginas pelo outbox, estados do §6.5, rejeições, reenvio e o resultado da correção (nota, competências, ponto forte e a melhorar, comentários, transcrição e motivo da nota zero) |
+| F6 | Código feito, sem verificação | Recebimento, validação do corpo, invalidação e abertura da tela por `aprovaai://`; o pedido de permissão aparece depois de um envio, o token vai pelo outbox e sai no logout. Sem o `projectId` do EAS o app não pede permissão nem registra. Os lembretes dos blocos e os avisos dos cronômetros são locais (§18.7) e não dependem do `projectId` |
+| F7 | Parcial | Treino e simulados ligados, sem conferência em aparelho. Desempenho, fila de erros, XP e conquistas continuam sem contrato ou regra (abaixo) |
 | F8 | Não iniciado | Sem Sentry (P9 não aprovada), sem auditoria com TalkBack e VoiceOver, sem build de loja |
+
+As telas do canvas foram trazidas para o app (tema único, cinco abas, rotas de foco). O que não tem backend nem conteúdo aprovado só existe em desenvolvimento: fila e revisão de conteúdo, resultado de redação, conquistas, compartilhar, planos e assistentes. Início, Redação e Perfil mostram estado vazio ou só o que já funciona; Estudo e Simulados mostram o conteúdo publicado ou dizem que não há. Histórico de redações e de simulados, questionário, objetivo de nota, cronograma, tempos do Pomodoro e sessões de foco usam dados do servidor.
+
+Os contratos e as rotas usados pelo histórico, perfil, cronograma, foco, registro do aparelho, temas, aceite e envio da foto vêm das branches do Back-End, que entram antes desta; como `SubmitEssay` perdeu o campo `text`, app e backend entram juntos. **Nenhuma chamada foi feita contra a API real**: os testes usam respostas simuladas no formato dos contratos.
+
+Como o app salva: a tela grava o comando no outbox, espera até 4 segundos pela resposta e volta se ele foi recebido ou ficou na fila; a recusa definitiva tira o comando da fila e mostra o erro. Enquanto o servidor não confirma, a consulta mostra por cima o que está na fila. Como a projeção é assíncrona, perfil, cronograma e resumo de foco só são relidos depois de 30 segundos.
 
 ### 18.2 Mapa do código
 
 | Caminho | Responsabilidade |
 | --- | --- |
-| `contracts/` | Tipos de comando, consulta, evento, erro (`api-error.ts`), autenticação (`auth/auth.ts`) e aviso de push; mantidos pelo Back-End, o app só os importa (`import type`) |
-| `src/core/api/` | `client.ts` (fetch com timeout, HTTPS, 401 com renovação única), `errors.ts`, `session.ts`, `http.ts` (instâncias), `provider-sign-in.ts`, `query-client.ts` |
-| `src/core/outbox/` | `outbox.ts` (fábrica com banco e envio injetados), `instance.ts` (instância com `expo-sqlite`), `triggers.ts` (abertura, `AppState` e `NetInfo`) |
-| `src/core/events/` | `poll-interval.ts`, `push-notice.ts` e `push-listeners.ts` |
-| `src/core/storage/` | `token-storage.ts` (refresh token no SecureStore) |
+| `contracts/` | Tipos de comando, consulta, evento, erro (`api-error.ts`), envio da foto (`uploads/`), autenticação (`auth/auth.ts`) e aviso de push; mantidos pelo Back-End, o app só os importa (`import type`) |
+| `src/core/api/` | `client.ts` (fetch com timeout, HTTPS, 401 com renovação única), `errors.ts`, `session.ts`, `http.ts` (instâncias), `upload.ts` (tamanho do arquivo e POST multipart da foto), `provider-sign-in.ts`, `query-client.ts` |
+| `src/core/outbox/` | `outbox.ts` (fábrica com banco e envio injetados), `instance.ts` (instância com `expo-sqlite`), `triggers.ts` (abertura, `AppState` e `NetInfo`), `commands.ts` (criação do comando, espera da resposta e conteúdo pendente), `essay-submission.ts` (páginas antes do comando) |
+| `src/core/events/` | `poll-interval.ts`, `push-notice.ts`, `push-listeners.ts` e `push-registration.ts` |
+| `src/core/consent/` | Aceite do uso de IA: a redação o pede e a conta o mostra e revoga |
+| `src/core/study/` | Leitura e gravação do perfil de estudo, usadas por conta, desempenho e rotina. Fica em `core` para os três compartilharem o cache sem um contexto importar outro |
+| `src/core/storage/` | `token-storage.ts` (refresh token no SecureStore), `essay-photos.ts` (fotos ainda não confirmadas) e `mock-attempt.ts` (simulado em andamento) |
+| `src/core/content/` | `assets.ts`: download das imagens de provas e temas, guardadas pelo `assetId` |
+| `src/core/reminders/` | Avisos criados no aparelho: permissão e canal, lembretes semanais dos blocos e aviso de fim de fase |
 | `src/features/essay/` | `commands/`, `queries/` (mapeador, estado de tela, chaves), `events/` e `ui/` |
-| `src/features/account/` | Login e conta (sair com confirmação quando há envios pendentes) |
-| `src/components/`, `src/hooks/`, `src/constants/theme.ts` | UI compartilhada, formatadores e tokens |
+| `src/features/account/` | Login, perfil com plano e cota do servidor (sair com confirmação quando há envios pendentes), onboarding e planos |
+| `src/features/home/`, `questions/`, `mock-exams/`, `routine/`, `performance/`, `assistant/` | Telas de cada contexto; um contexto não importa outro |
+| `src/mocks/` | Dados de exemplo das telas sem backend, usados só em desenvolvimento. É uma camada nova, ainda fora da tabela do §10.3 da arquitetura: só `src/features/` importa, e ela só importa `src/constants/` |
+| `src/app/` | Rotas finas, grupos por contexto e `_layout.tsx` com sessão, outbox, push e rotas protegidas |
+| `src/components/`, `src/hooks/`, `src/constants/` | UI compartilhada, cronômetros, formatadores, tokens e o registro de rotas |
 
-Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável e os guias de importação usam `@/core/outbox/instance` (não `outbox`); a tabela ganhou a coluna `resource_id`, porque depois do `202` o `body` é apagado e o app perderia o `essayId`; a seleção do outbox é FIFO estrito (um comando que aguarda o atraso bloqueia os mais novos); um `401` depois da tentativa de renovação mantém o comando na fila, em vez de marcá-lo como `failed`.
+Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável e os guias de importação usam `@/core/outbox/instance` (não `outbox`); a tabela ganhou a coluna `resource_id`, porque depois do `202` o `body` é apagado e o app perderia o `essayId`; a seleção do outbox é FIFO estrito dentro de cada uma das duas filas (um comando que aguarda o atraso bloqueia os mais novos da mesma fila); um `401` depois da tentativa de renovação mantém o comando na fila, em vez de marcá-lo como `failed`.
 
 ### 18.3 Pendências que exigem decisão ou outra equipe
 
 | Pendência | Quem resolve | Efeito |
 | --- | --- | --- |
 | Login por e-mail e senha (canvas) | Produto (decidido em 02/11/2026) | Mantido só Google e Apple (P1): evita banco remoto de credenciais, custo e criptografia. O canvas deve ser atualizado |
-| Redação por foto com transcrição pela IA (decidido em 02/11/2026) | Produto, Back-End e DevOps | Falta o contrato de envio de imagem (arquivo ou URL pré-assinada), o armazenamento, o passo de transcrição no Worker e o estado de tela correspondente. No app falta guardar a imagem no outbox até o `202` e enviar; a captura e a revisão local já existem. Até lá o app envia texto e o botão de enviar da foto fica desabilitado com o motivo |
-| Aprovação de P1, P4 e P9; comando `RegisterPushToken`; consulta `GetEssayList` | Produto | O acompanhamento de redações vem do outbox deste aparelho (7 dias) até `GetEssayList` existir |
-| Formato de `result` e `failure` de `GetEssay` e rubrica | Produto e Back-End | A tela de redação concluída avisa que o resultado ainda não é exibido |
-| Campos de `AnswerQuestion`, `RecordRoutineProgress` e `CompleteMockExam`; formato de `GetPerformanceSummary`, `GetMockExamHistory` e `GetMockExamResult`; limites de texto | Produto | Sem telas de questões, rotina, simulados e desempenho |
+| Armazenamento real das fotos | Back-End e DevOps | Até existir, todo pedido de envio responde `503`: o envio fica na fila, com o aviso de indisponibilidade |
+| Texto do aceite do uso de IA (versão `provisorio-1`) | Produto e jurídico | A tela mostra um texto marcado como provisório. O que acontece com o que já foi corrigido depois de uma revogação é decisão de retenção, em aberto |
+| Limites de 4 páginas e 8 MiB, e o formato de `url` e `fields` | Produto e Back-End | O app repete os limites do servidor; o formato fica isolado em `core/api/upload.ts` |
+| Chave da Apple no servidor | DevOps | A conta é excluída, mas o acesso pela Apple não é revogado sozinho: o app orienta o aluno a retirá-lo |
+| Aprovação de P1 e P9 | Produto | Sem Sentry |
+| Resumo de desempenho | Back-End e produto | `GET /v1/me/performance` responde `404`: nenhuma projeção grava o resumo, e o formato dele não está definido. O app não o consulta; os acertos aparecem no resultado de cada simulado |
+| Fila de erros e questões já respondidas | Produto e Back-End | Não há contrato: a fila existe só em desenvolvimento e o treino recomeça das provas mais recentes |
+| Regras de lembrete | Produto | O app faz a recomendação da equipe (desligados até o aluno ligar, um aviso por dia e horário). Aviso no minuto exato no Android exigiria a permissão de alarme exato, que não foi pedida |
+| Regras de XP e conquistas | Produto | Conquistas existem só em desenvolvimento |
+| Publicação de provas | Produto e DevOps | Sem prova publicada e sem o armazenamento das imagens, Estudo e Simulados ficam vazios |
+| Logo final | Design | O monograma usa a cursiva do sistema |
 | Fonte do Premium e oferta; política de privacidade e LGPD | Produto e jurídico | `PremiumGate` só informa que o recurso é Premium |
-| `bundleIdentifier`, `package`, client id do Google, credenciais do Firebase e da Apple, `projectId` do EAS | Produto e DevOps | Plugins nativos e token de push não configurados em `app.json` |
+| Cliente OAuth do Google para iOS, credenciais do Firebase e da Apple, `projectId` do EAS | Produto e DevOps | O plugin do Google Sign-In e o token de push não estão configurados em `app.json` |
 | `EXPO_PUBLIC_API_URL` de desenvolvimento | DevOps | Sem ela o cliente falha na primeira chamada |
-| Poppins e Inter; biblioteca de gráficos; Gluestack citado no Design System | Aprovação | App usa fonte do sistema, `StyleSheet` e barras próprias |
+| Biblioteca de gráficos; Gluestack citado no Design System | Aprovação | App usa `StyleSheet` e gráficos próprios |
 | Variantes de cor `successText`, `warningText` e `errorText`; texto escuro no botão coral | Design | Necessárias para contraste AA (ver `docs/DESIGN.md`) |
 
 ### 18.4 Dependências adicionadas além das listadas no §3
 
 `jest` e `@types/jest` (exigidos por `jest-expo`), `@react-native/jest-preset` na versão 0.86.3 (peer do `jest-expo`; a 0.88 é incompatível com o React Native 0.86) e `test-renderer` (peer do `@testing-library/react-native` 14). Todas são de desenvolvimento. `expo-doctor` aponta uma divergência de patch já existente no pacote `expo` (`57.0.24` instalado, `~57.0.31` esperado), que não foi alterada.
 
+Para as telas do canvas entraram `lucide-react-native`, `react-native-svg` e `react-dom` (na mesma versão exata do `react`), com o lockfile gerado com `legacy-peer-deps`. Os ícones são importados um a um em `src/components/icons.ts`, para o bundle não levar a biblioteca inteira; o Jest aponta esses subcaminhos para o build CommonJS (`moduleNameMapper` no `package.json`).
+
+Aprovadas em 27/12/2026: `expo-font`, `@expo-google-fonts/poppins`, `@expo-google-fonts/inter` (fontes, licença OFL) e `expo-speech` (leitura em voz alta com a voz do aparelho).
+
 ### 18.5 Limitações conhecidas
 
-- As fotos ficam só em memória e no cache do aparelho (`expo-camera` as salva lá). Apagá-las explicitamente exigiria `expo-file-system`, que não foi aprovado; até o envio existir, o sistema as limpa quando precisar de espaço. Como a foto é dado pessoal, isso deve ser resolvido junto com o envio.
-- A qualidade da foto é 0,9 (escolha técnica para manter o manuscrito legível); o limite de páginas e o tamanho máximo dependem do produto e do contrato.
+- Se o app for encerrado durante a captura, a foto ainda não enviada pode ficar no cache da câmera até o sistema limpá-lo ou a conta ser excluída.
+- A qualidade da foto é 0,9 (escolha técnica para manter o manuscrito legível). A leitura do tamanho e o envio multipart usam o `XMLHttpRequest` do React Native e **não foram conferidos em aparelho**.
 - A captura não foi verificada em aparelho real (permissão, lanterna e orientação).
 
-- Rascunho da redação só existe em memória; sair da tela o perde (guardá-lo em disco exigiria nova decisão de armazenamento).
-- `EssayListItem` abre uma consulta por redação enquanto ela não concluir; com muitos itens em processamento há várias consultas simultâneas.
+- As fotos escolhidas e ainda não enviadas só existem em memória; sair da tela as descarta.
+- Na lista, cada redação que só existe no aparelho abre a própria consulta; as do histórico do servidor não.
 - Um comando `submit-essay` descartado depois de o servidor já tê-lo aceito não cancela a correção.
+- O som de troca de fase do Pomodoro não existe; a preferência é guardada no perfil, mas o ajuste só aparece em desenvolvimento.
+- `breakSeconds` é a soma das pausas dentro do período de foco, e não a pausa que vem depois dele. Cada foco interrompido (pular, reiniciar ou sair da tela) é gravado com `completed: false`. Se o sistema encerrar o app no meio do foco, a sessão se perde.
+- Uma sessão de foco recusada de forma definitiva não tem o que o aluno fazer: fica fora do aviso de envios pendentes e é apagada depois de 7 dias.
+- O simulado em andamento e o download das imagens só foram testados com substitutos do sistema de arquivos. Trocar de aparelho ou reinstalar o app perde a prova em andamento.
+- A leitura em voz alta e as fontes não foram conferidas em aparelho; no iPhone, a voz pode não tocar com o modo silencioso ligado. A opção “Reproduzir automaticamente ao abrir” da revisão de conteúdo (só em desenvolvimento) ainda não faz nada.
 - Os testes de interface usam mocks de módulo para rede e outbox; o SQL do outbox é testado com `node:sqlite`, que não é o mesmo motor do `expo-sqlite`.
 
-### 18.6 Envio da redação por foto: o que o app precisa do contrato
+### 18.6 Envio da redação por foto
 
-Decidido pelo produto em 02/11/2026: o aluno fotografa a folha manuscrita, a IA transcreve preservando a formatação, corrige e devolve o resultado. O app já captura e revisa as fotos (`redacao/foto`); o envio **não** foi implementado porque `SubmitEssayPayload` só aceita `text` e não existe contrato de imagem em `contracts/`. Esta seção é uma **proposta do Front-End, não um contrato aprovado**: o Back-End e o DevOps decidem o desenho e o registram em `contracts/` e na arquitetura.
+Decidido pelo produto: a foto é a única forma de envio (27/12/2026). O app segue a especificação de redação por foto e os contratos do Back-End.
 
-**Decisões que o Front-End precisa receber**
+1. **Tema.** Lista dos temas do Enem e, no tema, a proposta completa. Texto e descrição de imagem podem ser ouvidos.
+2. **Aceite.** Antes da primeira foto, a tela explica o que é enviado, para quem, para quê e por quanto tempo fica.
+3. **Foto.** Até 4 páginas, revisadas no aparelho. A tela pede para não escrever nome nem outro dado pessoal na folha, porque a foto vai para o provedor de IA.
+4. **Envio.** O outbox envia cada página (`POST /v1/essay-uploads` e o POST no armazenamento) e depois o comando. Uma foto apagada do aparelho, ou um limite de envios atingido, encerra o envio com o motivo, sem repetir sozinho.
+5. **Acompanhamento.** `IMAGE_UNREADABLE` e `NO_ESSAY_TEXT` pedem outra foto, com o mesmo tema. `CONSENT_REVOKED` (o aceite foi retirado antes do fim da correção) não é problema da foto: a tela explica, diz que a cota não foi gasta e leva à foto, que pede o aceite de novo.
 
-| Ponto | Por que o app precisa saber |
-| --- | --- |
-| Transporte da imagem: URL pré-assinada para armazenamento de objetos (o app pede a URL e envia os bytes) ou envio direto à API | Define se há uma chamada nova antes do `SubmitEssay` e onde o app guarda o arquivo até o `202`. O envio de arquivo não é um comando (como o login, devolve resposta síncrona) |
-| Formato do `SubmitEssay` para foto (por exemplo `source: 'photo'` e a lista ordenada de páginas, com o identificador de cada imagem enviada) | O `essayId` e o `commandId` continuam gerados no app; as páginas precisam de ordem estável |
-| Número máximo de páginas, tamanho máximo por imagem e tipo aceito (o app hoje gera JPEG com qualidade 0,9) | O app valida antes de enfileirar e explica o limite ao aluno |
-| Idempotência do envio de cada página (chave por `essayId` e posição) | Reenvio depois de queda de rede não pode duplicar páginas nem consumir cota duas vezes |
-| Se a cota é consumida no `202` do `SubmitEssay` (como no texto) ou só depois da transcrição, e se a falha de transcrição devolve a cota | O texto da cota na tela e a mensagem de falha dependem disso |
-| Novos códigos de falha (por exemplo imagem ilegível ou sem texto) em `EssayFailureCode` | O app só mostra mensagens para códigos conhecidos (§12.2) e nunca o texto do provedor |
-| O que `GetEssay` devolve a mais (a transcrição, para o aluno conferir, ou só a correção) e se existe um estado intermediário de transcrição | Define o estado de tela e o texto de acompanhamento |
-| Retenção e exclusão das imagens depois da transcrição; consentimento para enviar a foto ao provedor de IA | A foto é dado pessoal (LGPD, §13): a política precisa estar definida antes de o app enviar qualquer imagem |
+Se o `202` se perder, a repetição encontra a recusa “redação já enviada” no pedido de página e envia o comando mesmo assim, que o servidor confirma pelo `commandId`.
 
-**O que o app implementa depois do contrato**
+### 18.7 Lembretes e avisos locais
 
-- Guardar as imagens até o `202` e apagá-las em seguida (o outbox só guarda JSON). Apagar o arquivo exige `expo-file-system`, e reduzir o tamanho antes do envio talvez exija `expo-image-manipulator`: ambas dependem de aprovação.
-- Um passo de envio das imagens antes do comando, retomável pelo outbox, com os mesmos estados do §6.5 e as mesmas regras de repetição e de descarte.
-- Habilitar o botão de enviar de `redacao/foto`, os novos textos de erro e a exibição da transcrição, se o contrato a trouxer.
-- Testes de sucesso, entrada inválida (limite excedido), falha de rede no meio do envio e retomada.
+Nada passa pelo servidor nem pelo push. Os dois avisos começam desligados e a permissão do aparelho só é pedida quando o aluno liga um deles.
+
+| Aviso | Onde fica a escolha | Quando é agendado |
+| --- | --- | --- |
+| Blocos do cronograma | `dailyReminderEnabled` do perfil de estudo (segue a conta) | Um aviso semanal por dia e horário, com os nomes dos blocos. O app refaz a lista quando o perfil, o cronograma ou a permissão mudam, até 60 avisos |
+| Fim de fase (Pomodoro, 52/17 e pausa do Flowtime) | No aparelho, por aluno (`SecureStore`) | Ao iniciar ou retomar a fase; cancelado ao pausar, pular, reiniciar ou sair da tela antes da hora |
+
+Sair da conta cancela tudo o que estava agendado; excluir a conta também apaga a escolha do aparelho. Limitações, nenhuma conferida em aparelho real:
+
+- No Android, sem a permissão de alarme exato, o aviso pode atrasar alguns minutos.
+- Um cronograma alterado em outro aparelho só vale neste quando o app é aberto com conexão.
+- Com o app aberto, o aviso local aparece como banner do sistema; o aviso de redação do servidor continua sem banner.

@@ -12,15 +12,13 @@ export type PushListener = {
   onOpened: (notice: PushNotice) => void;
 };
 
-// Com o app aberto o aviso só invalida a consulta: a tela anuncia a mudança, então um banner
-// do sistema seria duplicado.
+// Com o app aberto, o aviso do servidor só invalida a consulta: a tela anuncia a mudança, então um
+// banner do sistema seria duplicado. Os lembretes que o aluno ligou aparecem normalmente.
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: false,
-    shouldShowList: false,
-    shouldPlaySound: false,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async (notification) => {
+    const local = notification.request.content.data?.local === true;
+    return { shouldShowBanner: local, shouldShowList: local, shouldPlaySound: local, shouldSetBadge: false };
+  },
 });
 
 /** Canal `essay` (importância padrão); precisa existir antes de pedir o token no Android. */
