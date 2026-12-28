@@ -47,6 +47,16 @@ const dayLabel = (date: string) => `${weekday[new Date(`${date}T12:00:00Z`).getU
 
 const examName = (exam: ExamId | string) => (Object.hasOwn(Vestibulares, exam) ? Vestibulares[exam as ExamId].label : exam);
 
+/** Há quanto tempo foi a última atualização do servidor; vazio se a data não der para ler. */
+function updatedAgo(asOf: string, now: number): string | null {
+  const minutes = Math.floor(Math.max(0, now - Date.parse(asOf)) / 60_000);
+  if (Number.isNaN(minutes)) return null;
+  if (minutes < 1) return 'Atualizado agora há pouco';
+  if (minutes < 60) return `Atualizado há ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `Atualizado há ${hours}h` : `Atualizado há ${plural(Math.floor(hours / 24), 'dia', 'dias')}`;
+}
+
 const isEmpty = (view: PerformanceSummaryView) =>
   view.questions.total.answered === 0 &&
   view.mockExams.completed === 0 &&
@@ -87,15 +97,22 @@ function Performance({ userId, onClose, onReview }: PerformanceScreenProps & { u
       <Screen header={header}>
         <EmptyState
           icon={ChartLine}
-          title="Sem dados ainda"
+          title="Você ainda não tem dados de desempenho"
           message="Responda questões, faça um simulado ou estude com o cronômetro para ver o seu desempenho."
         />
       </Screen>
     );
   }
 
+  const updated = updatedAgo(view.asOf, summary.dataUpdatedAt);
+
   return (
     <Screen header={header}>
+      {updated ? (
+        <AppText variant="tiny" tone="muted">
+          {updated}
+        </AppText>
+      ) : null}
       {view.reviewDueCount > 0 ? (
         <Button
           label={`Revisar ${plural(view.reviewDueCount, 'erro', 'erros')} de hoje`}
