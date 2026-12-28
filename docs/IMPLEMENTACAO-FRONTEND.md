@@ -846,7 +846,7 @@ Os marcos `B#` e `D#` referem-se aos guias do Back-End e do DevOps. Cada marco s
 
 ## 18. Estado da implementação
 
-Atualizado em 28/12/2026 (preço do Premium). Verificação: `npm run lint`, `npm run typecheck` e `npm test` passam; `npx expo export` gera os bundles de Android e iOS (o `app.json` declara só essas duas plataformas: a web não é alvo e `react-native-web` não é dependência). As telas foram conferidas em 393×852 num navegador, com sessão e rede simuladas numa cópia descartável. **Nada foi verificado em aparelho real** (login nativo, botão da Apple, câmera, SQLite, push e leitores de tela dependem de build de desenvolvimento).
+Atualizado em 28/12/2026 (compra do Premium). Verificação: `npm run lint`, `npm run typecheck` e `npm test` passam; `npx expo export` gera os bundles de Android e iOS (o `app.json` declara só essas duas plataformas: a web não é alvo e `react-native-web` não é dependência). As telas foram conferidas em 393×852 num navegador, com sessão e rede simuladas numa cópia descartável. **Nada foi verificado em aparelho real** (login nativo, botão da Apple, câmera, SQLite, push e leitores de tela dependem de build de desenvolvimento).
 
 ### 18.1 Marcos
 
@@ -862,7 +862,7 @@ Atualizado em 28/12/2026 (preço do Premium). Verificação: `npm run lint`, `np
 | F7 | Parcial | Treino, simulados, desempenho e revisão de erros ligados, sem conferência em aparelho. XP e conquistas continuam sem regra (abaixo) |
 | F8 | Não iniciado | Sem Sentry (P9 não aprovada), sem auditoria com TalkBack e VoiceOver, sem build de loja |
 
-As telas do canvas foram trazidas para o app (tema único, cinco abas, rotas de foco). O que não tem backend nem conteúdo aprovado só existe em desenvolvimento: fila e revisão de conteúdo, resultado de redação, conquistas, compartilhar, planos e assistentes. Conquistas e compartilhamento não têm entrada em nenhuma tela. A tela de planos tem os preços decididos (R$ 39,99 por mês e R$ 407,90 por ano), com a assinatura desativada até a compra ser ligada. Início, Redação e Perfil mostram estado vazio ou só o que já funciona; Estudo e Simulados mostram o conteúdo publicado ou dizem que não há. Histórico de redações e de simulados, questionário, objetivo de nota, cronograma, tempos do Pomodoro e sessões de foco usam dados do servidor.
+As telas do canvas foram trazidas para o app (tema único, cinco abas, rotas de foco). O que não tem backend nem conteúdo aprovado só existe em desenvolvimento: fila e revisão de conteúdo, resultado de redação, conquistas, compartilhar e assistentes. Conquistas e compartilhamento não têm entrada em nenhuma tela. A tela de planos compra e restaura pela loja quando as chaves do RevenueCat existem (§18.12); sem elas, mostra os preços decididos (R$ 39,99 por mês e R$ 407,90 por ano) com a assinatura desativada. Início, Redação e Perfil mostram estado vazio ou só o que já funciona; Estudo e Simulados mostram o conteúdo publicado ou dizem que não há. Histórico de redações e de simulados, questionário, objetivo de nota, cronograma, tempos do Pomodoro e sessões de foco usam dados do servidor.
 
 Os contratos e as rotas usados pelo histórico, perfil, cronograma, foco, registro do aparelho, temas, aceite e envio da foto vêm das branches do Back-End, que entram antes desta; como `SubmitEssay` perdeu o campo `text`, app e backend entram juntos. **Nenhuma chamada foi feita contra a API real**: os testes usam respostas simuladas no formato dos contratos.
 
@@ -877,7 +877,7 @@ Como o app salva: a tela grava o comando no outbox, espera até 4 segundos pela 
 | `src/core/outbox/` | `outbox.ts` (fábrica com banco e envio injetados), `instance.ts` (instância com `expo-sqlite`), `triggers.ts` (abertura, `AppState` e `NetInfo`), `commands.ts` (criação do comando, espera da resposta e conteúdo pendente), `essay-submission.ts` (páginas antes do comando) |
 | `src/core/events/` | `poll-interval.ts`, `push-notice.ts`, `push-listeners.ts` e `push-registration.ts` |
 | `src/core/consent/` | Aceite do uso de IA: a redação o pede e a conta o mostra e revoga |
-| `src/core/billing/` | `premium-offer.ts`: os preços do Premium e a comparação do anual com o mensal, num lugar só |
+| `src/core/billing/` | `premium-offer.ts` (preços de referência e comparação do anual com o mensal), `store.ts` (o único arquivo que chama a biblioteca da loja), `store-config.ts` (chave pública de cada plataforma) e `subscription.ts` (pedido de atualização do plano e atalho para gerenciar a assinatura) |
 | `src/core/study/` | Leitura e gravação do perfil de estudo, usadas por conta, desempenho e rotina. Fica em `core` para os três compartilharem o cache sem um contexto importar outro |
 | `src/core/storage/` | `token-storage.ts` (refresh token no SecureStore), `essay-photos.ts` (fotos ainda não confirmadas), `mock-attempt.ts` (simulado em andamento) e `view-copy.ts` (última resposta do cronograma e do perfil, para abrir sem conexão) |
 | `src/core/content/` | `assets.ts`: imagens de provas e temas, guardadas pelo `assetId`; `library.ts` (acervo em SQLite), `bundled.ts` (pacote que vem no app), `instance.ts` e `sync.ts` (diferenças) |
@@ -890,7 +890,7 @@ Como o app salva: a tela grava o comando no outbox, espera até 4 segundos pela 
 | `src/app/` | Rotas finas, grupos por contexto e `_layout.tsx` com sessão, outbox, push e rotas protegidas |
 | `src/components/`, `src/hooks/`, `src/constants/` | UI compartilhada, cronômetros, formatadores, tokens e o registro de rotas |
 
-Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável e os guias de importação usam `@/core/outbox/instance` (não `outbox`); a tabela ganhou a coluna `resource_id`, porque depois do `202` o `body` é apagado e o app perderia o `essayId`; a seleção do outbox é FIFO estrito dentro de cada uma das duas filas (um comando que aguarda o atraso bloqueia os mais novos da mesma fila); um `401` depois da tentativa de renovação mantém o comando na fila, em vez de marcá-lo como `failed`.
+Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável e os guias de importação usam `@/core/outbox/instance` (não `outbox`); a tabela ganhou a coluna `resource_id`, porque depois do `202` o `body` é apagado e o app perderia o `essayId`; a seleção do outbox é FIFO estrito dentro de cada fila (redação, geral, relatos e assinatura) (um comando que aguarda o atraso bloqueia os mais novos da mesma fila); um `401` depois da tentativa de renovação mantém o comando na fila, em vez de marcá-lo como `failed`.
 
 ### 18.3 Pendências que exigem decisão ou outra equipe
 
@@ -908,7 +908,8 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | Publicação de provas e direito de uso | Produto e DevOps | O pacote vai dentro do app: só entra conteúdo com licença confirmada. Sem pacote, Estudo e Simulados ficam vazios até a primeira sincronização |
 | Regras do modo offline e do acervo | Produto | Marcadas como proposta na spec: diferenças ao conectar, simulado começado continua sem rede, resultado do simulado só pelo servidor |
 | Logo final | Design | O monograma usa a cursiva do sistema |
-| Compra do Premium (RevenueCat, aprovado em 28/12/2026) | Front-End e Back-End | A tela de planos mostra os preços, com a assinatura desativada; `PremiumGate` só informa que o recurso é Premium |
+| Contas nas lojas e no RevenueCat: produtos, permissão `premium`, oferta padrão com os planos mensal e anual e as duas chaves públicas | DevOps e Produto | Sem as chaves, a assinatura fica desativada no app |
+| Campo `subscription` em `GetEntitlements` e comando `refresh-entitlements` no servidor | Back-End | Sem o campo, o plano aparece sem a data de renovação nem o aviso de cobrança |
 | Política de privacidade e LGPD | Produto e jurídico | A tela de planos ainda não tem os links de termos e privacidade |
 | Cliente OAuth do Google para iOS, credenciais do Firebase e da Apple, `projectId` do EAS | Produto e DevOps | O plugin do Google Sign-In e o token de push não estão configurados em `app.json` |
 | `EXPO_PUBLIC_API_URL` de desenvolvimento | DevOps | Sem ela o cliente falha na primeira chamada |
@@ -922,6 +923,8 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 Para as telas do canvas entraram `lucide-react-native`, `react-native-svg` e `react-dom` (na mesma versão exata do `react`), com o lockfile gerado com `legacy-peer-deps`. Os ícones são importados um a um em `src/components/icons.ts`, para o bundle não levar a biblioteca inteira; o Jest aponta esses subcaminhos para o build CommonJS (`moduleNameMapper` no `package.json`).
 
 Aprovadas em 27/12/2026: `expo-font`, `@expo-google-fonts/poppins`, `@expo-google-fonts/inter` (fontes, licença OFL) e `expo-speech` (leitura em voz alta com a voz do aparelho).
+
+Aprovada em 28/12/2026: `react-native-purchases` 11.1.1 (SDK do RevenueCat, licença MIT), para comprar e restaurar o Premium. A série 12 exige o React Native 0.88, e o app está na 0.86. Só essa biblioteca foi aprovada; as telas prontas do `react-native-purchases-ui` não são usadas.
 
 ### 18.5 Limitações conhecidas
 
@@ -1005,3 +1008,17 @@ O aluno relata um problema numa questão (treino, revisão e cada questão errad
 Vão junto a questão com a versão do gabarito e a alternativa marcada, a tela de origem, a revisão do acervo no aparelho, a versão do app e o sistema. Nada identifica o aluno além da conta. O envio passa pelo outbox, então funciona sem conexão; “Recebemos” só aparece depois do `202`. O limite de 20 por dia é do servidor: acima dele o relato espera na fila própria.
 
 Não conferido contra o servidor real nem em aparelho.
+
+### 18.12 Assinatura do Premium
+
+Segue a especificação de assinatura. A loja faz a cobrança, o RevenueCat avisa o servidor, e **só o servidor diz quem é Premium**: a resposta da loja, sozinha, não libera nada.
+
+- **Identificação.** A biblioteca recebe o id da conta do app, nunca nome nem e-mail, e é ligada na entrada para concluir uma compra interrompida. A troca de conta acontece antes de qualquer operação.
+- **Preços.** Vêm da oferta atual do RevenueCat, como a loja os escreve. Sem a chave da plataforma, a tela mostra os preços de referência e não vende.
+- **Compra e restauração.** Depois delas, o app envia `POST /v1/commands/refresh-entitlements` pelo outbox, numa fila própria e sem aviso de pendência, e consulta o plano a cada 3 segundos. Passado um minuto, diz que a compra foi registrada e que a liberação continua em segundo plano.
+- **Recusas.** Desistência não mostra erro. Pagamento pendente, assinatura presa a outra conta do app, assinatura que a conta da loja já tem e falha da loja têm texto próprio.
+- **Gerenciar.** Cancelar e trocar de plano é na loja, pelo botão “Gerenciar assinatura” (planos, Configurações e exclusão de conta). Excluir a conta não cancela a cobrança, e a tela diz isso.
+- **Sem conexão.** Não há compra nem restauração.
+- **Android.** O plugin `infra/expo/launch-mode` deixa a atividade principal em `singleTop`, porque o padrão do Expo cancela a compra quando o aluno vai ao app do banco e volta.
+
+Limitações: nenhuma compra, restauração ou cancelamento foi feito numa loja real nem num aparelho. No Expo Go, a biblioteca só simula. Falta conferir em aparelho que o `singleTop` não atrapalha o link `aprovaai://` nem o toque na notificação.
