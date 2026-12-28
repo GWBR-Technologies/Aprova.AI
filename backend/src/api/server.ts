@@ -19,6 +19,7 @@ import { registerEssayCommands } from './routes/commands/essay.commands.ts';
 import { registerPushTokenCommands } from './routes/commands/push-token.commands.ts';
 import { registerStudyCommands, type StudyCommandHandlers } from './routes/commands/study.commands.ts';
 import { registerHealthRoutes } from './routes/health.routes.ts';
+import { type ContentQueryHandlers, registerContentRoutes } from './routes/queries/content.routes.ts';
 import { registerEntitlementsRoutes } from './routes/queries/entitlements.routes.ts';
 import { registerEssayRoutes } from './routes/queries/essays.routes.ts';
 import { registerMockExamRoutes } from './routes/queries/mock-exams.routes.ts';
@@ -49,7 +50,7 @@ export type ApiDeps = {
     submitEssay: ReturnType<typeof makeSubmitEssayHandler>;
     registerPushToken: ReturnType<typeof makeRegisterPushTokenHandler>;
   };
-  queries: StudyQueryHandlers & {
+  queries: StudyQueryHandlers & ContentQueryHandlers & {
     getEntitlements: ReturnType<typeof makeGetEntitlementsHandler>;
     getEssay: ReturnType<typeof makeGetEssayHandler>;
     getEssayList: ReturnType<typeof makeGetEssayListHandler>;
@@ -115,6 +116,7 @@ export async function buildServer(deps: ApiDeps): Promise<FastifyInstance> {
       registerPerformanceRoutes(scope, deps.queries.getPerformanceSummary);
       registerMockExamRoutes(scope, deps.queries);
       registerStudyRoutes(scope, deps.queries);
+      registerContentRoutes(scope, deps.queries);
     },
     { prefix: '/v1' },
   );

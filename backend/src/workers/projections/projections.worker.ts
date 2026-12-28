@@ -1,3 +1,4 @@
+import { projectEssayThemeView } from '../../application/events/essay-theme-view.projector.ts';
 import { projectEssayView } from '../../application/events/essay-view.projector.ts';
 import { projectFocusDaily } from '../../application/events/focus-daily.projector.ts';
 import { projectMockExamView } from '../../application/events/mock-exam-view.projector.ts';
@@ -28,6 +29,10 @@ export function makeProjectionsProcessor(deps: Deps): MessageHandler {
         return;
       case 'StudyScheduleSaved':
         await deps.uow.run((tx) => projectStudyScheduleView(tx, message.aggregateId));
+        return;
+      case 'EssayThemePublished':
+      case 'EssayThemeWithdrawn':
+        await deps.uow.run((tx) => projectEssayThemeView(tx, message.aggregateId));
         return;
       default:
         // O projetor de desempenho depende dos campos definidos com o produto. Os fatos continuam
