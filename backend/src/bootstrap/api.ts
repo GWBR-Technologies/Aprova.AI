@@ -39,9 +39,11 @@ import { makeGetPracticeQuestionsHandler } from '../application/queries/get-prac
 import { makeGetQuestionProgressHandler } from '../application/queries/get-question-progress.handler.ts';
 import { makeGetStudyProfileHandler } from '../application/queries/get-study-profile.handler.ts';
 import { makeGetStudyScheduleHandler } from '../application/queries/get-study-schedule.handler.ts';
+import { makeGetStudyStreakHandler } from '../application/queries/get-study-streak.handler.ts';
 import { makeGetTeamFeedbackHandler } from '../application/queries/get-team-feedback.handler.ts';
 import { makeGetTopicListHandler } from '../application/queries/get-topic-list.handler.ts';
 import { localDay } from '../domain/study/local-day.ts';
+import { studyStreak } from '../domain/study/study-streak.ts';
 import { jwtAccessTokens } from '../infrastructure/auth/jwt.access-token.adapter.ts';
 import { oidcIdentityProvider } from '../infrastructure/auth/oidc.identity-provider.adapter.ts';
 import { createLogger } from '../infrastructure/observability/logger.ts';
@@ -56,6 +58,7 @@ import { performanceReadStore } from '../infrastructure/persistence/performance.
 import { questionProgressReadStore } from '../infrastructure/persistence/question-progress.repository.ts';
 import { readStore } from '../infrastructure/persistence/read-models.repository.ts';
 import { subscriptionRepository } from '../infrastructure/persistence/subscription.repository.ts';
+import { studyDayReadStore } from '../infrastructure/persistence/study-day.repository.ts';
 import { studyReadStore } from '../infrastructure/persistence/study-read-models.repository.ts';
 import { drizzleUnitOfWork } from '../infrastructure/persistence/unit-of-work.ts';
 import { createProducerConnection } from '../infrastructure/queue/connections.ts';
@@ -165,6 +168,7 @@ const app = await buildServer({
     getStudyProfile: makeGetStudyProfileHandler({ reads: studyReads, now }),
     getStudySchedule: makeGetStudyScheduleHandler({ reads: studyReads, now }),
     getFocusSummary: makeGetFocusSummaryHandler({ reads: studyReads, now, dayOf: localDay }),
+    getStudyStreak: makeGetStudyStreakHandler({ reads: studyDayReadStore(db), now, dayOf: localDay, streakOf: studyStreak }),
     getEssayThemeList: makeGetEssayThemeListHandler({ reads: contentReads, now }),
     getEssayTheme: makeGetEssayThemeHandler({ reads: contentReads }),
     getExamPaperList: makeGetExamPaperListHandler({ reads: contentReads, now }),
