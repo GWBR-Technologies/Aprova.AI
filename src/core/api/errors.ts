@@ -42,3 +42,17 @@ export class ApiRequestError extends Error {
     return this.status === undefined ? true : isRetryableStatus(this.status);
   }
 }
+
+/**
+ * Envio que o próprio app desistiu de repetir (a foto sumiu do aparelho ou o limite de envios foi
+ * atingido). O outbox o marca como `failed` com este código, para a tela explicar o motivo.
+ */
+export class DeliveryRefused extends Error {
+  readonly code: string;
+
+  constructor(code: string) {
+    super(`Envio interrompido (${code})`);
+    this.name = 'DeliveryRefused';
+    this.code = code;
+  }
+}
