@@ -28,6 +28,8 @@ const API = `http://127.0.0.1:${PORTS.api}`;
 const LOGIN = `http://127.0.0.1:${PORTS.login}`;
 const STORAGE = `http://127.0.0.1:${PORTS.armazenamento}`;
 const GOOGLE_CLIENT_ID = 'local.apps.googleusercontent.com';
+// Quem chama este script por outro comando diz qual, para as mensagens mostrarem o que a pessoa deve digitar.
+const COMMAND = process.env.APP_LOCAL_COMANDO ?? './infra/dev/app.sh';
 const TEST_ACCOUNT = 'aluno-teste';
 
 // Os três arquivos do acervo são um conjunto: os identificadores do banco são os mesmos do pacote.
@@ -245,7 +247,7 @@ function collectionFolder(chosen) {
   throw new Stop(
     `Faltam arquivos do acervo do Enem em ${folders.at(-1)}: ${missing.join(', ')}.
    Baixe os três (${Object.keys(COLLECTION).join(', ')}) para a mesma pasta, com esses nomes.
-   Se estiverem em outro lugar: ./infra/dev/app.sh --acervo /caminho/da/pasta`,
+   Se estiverem em outro lugar: ${COMMAND} --acervo /caminho/da/pasta`,
   );
 }
 
@@ -424,7 +426,7 @@ function prepareNativeFolder(platform, rebuild) {
     throw new Stop(
       `O servidor está no ar, mas a pasta ${platform}/ não corresponde a esta versão do app. Ela não vai para o Git e
    pode ser refeita. Se você não mexeu nela à mão, rode:
-   ./infra/dev/app.sh${platform === 'android' ? ' --android' : ''} --refazer-nativo`,
+   ${COMMAND}${platform === 'android' ? ' --android' : ''} --refazer-nativo`,
     );
   }
   step(`Projeto nativo (${platform}/)`);
@@ -504,8 +506,8 @@ async function up({ acervo, platform, rebuildNative, onlyServer }) {
   console.log(`
 SERVIDOR NO AR em ${API}
    Conta de teste: ${TEST_ACCOUNT}, com Premium. As notas da redação são inventadas: não há IA de verdade aqui.
-   Relatos enviados pelo app:  ./infra/dev/app.sh relatos
-   Parar tudo:                 ./infra/dev/app.sh parar`);
+   Relatos enviados pelo app:  ${COMMAND} relatos
+   Parar tudo:                 ${COMMAND} parar`);
   if (onlyServer) return;
 
   const problems = appProblems(platform);
@@ -528,7 +530,7 @@ function check({ acervo, platform }) {
   problems.push(...appProblems(platform));
   for (const problem of problems) info(`FALTA  ${problem}`);
   if (problems.length > 0) process.exitCode = 1;
-  else info('Tudo pronto: rode ./infra/dev/app.sh');
+  else info(`Tudo pronto: rode ${COMMAND}`);
 }
 
 async function status() {
@@ -557,7 +559,7 @@ async function erase() {
 }
 
 async function reports(args) {
-  if (!(await portInUse(PORTS.postgres))) throw new Stop('O servidor está parado. Suba com ./infra/dev/app.sh servidor e tente de novo.');
+  if (!(await portInUse(PORTS.postgres))) throw new Stop(`O servidor está parado. Suba com ${COMMAND} servidor e tente de novo.`);
   run(process.execPath, ['src/bootstrap/feedback.ts', ...args, '--database', DATABASE], {
     cwd: BACKEND,
     env: cleanEnv({ NODE_ENV: 'development', DATABASE_URL: databaseUrl(DATABASE) }),
@@ -566,14 +568,14 @@ async function reports(args) {
 
 const HELP = `App completo nesta máquina, sem conta externa.
 
-   ./infra/dev/app.sh                 sobe tudo e abre o app no simulador do iPhone
-   ./infra/dev/app.sh --android       o mesmo, no emulador do Android já aberto
-   ./infra/dev/app.sh conferir        diz o que falta instalar, sem mudar nada
-   ./infra/dev/app.sh servidor        sobe só o servidor
-   ./infra/dev/app.sh situacao        mostra o que está no ar
-   ./infra/dev/app.sh relatos         mostra os problemas relatados pelo app
-   ./infra/dev/app.sh parar           para tudo e guarda os dados
-   ./infra/dev/app.sh limpar          para tudo e apaga as contas e respostas de teste
+   ${COMMAND}                 sobe tudo e abre o app no simulador do iPhone
+   ${COMMAND} --android       o mesmo, no emulador do Android já aberto
+   ${COMMAND} conferir        diz o que falta instalar, sem mudar nada
+   ${COMMAND} servidor        sobe só o servidor
+   ${COMMAND} situacao        mostra o que está no ar
+   ${COMMAND} relatos         mostra os problemas relatados pelo app
+   ${COMMAND} parar           para tudo e guarda os dados
+   ${COMMAND} limpar          para tudo e apaga as contas e respostas de teste
 
    --acervo /caminho    pasta com os três arquivos do Enem (padrão: Downloads)
    --refazer-nativo     gera de novo a pasta ios/ ou android/ antes de abrir o app
