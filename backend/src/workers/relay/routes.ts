@@ -5,6 +5,8 @@ import type { QueueName } from '../../application/ports/queue.port.ts';
 export const ROUTES: Record<MessageType, QueueName[]> = {
   QuestionAnswered: ['projections'],
   RoutineProgressRecorded: ['projections'],
+  StudyProfileUpdated: ['projections'],
+  StudyScheduleSaved: ['projections'],
   EssaySubmitted: ['essay-correction', 'projections'],
   EssayCorrected: ['projections', 'notifications'],
   EssayCorrectionFailed: ['projections', 'notifications'],

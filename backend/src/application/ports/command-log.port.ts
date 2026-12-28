@@ -1,6 +1,6 @@
 import type { CommandAccepted, CommandEnvelope } from '@contracts/commands/command-envelope.ts';
 
-export type CommandType = 'AnswerQuestion' | 'RecordRoutineProgress' | 'SubmitEssay' | 'CompleteMockExam' | 'RegisterPushToken';
+export type CommandType = 'AnswerQuestion' | 'RecordRoutineProgress' | 'SubmitEssay' | 'CompleteMockExam' | 'UpdateStudyProfile' | 'SaveStudySchedule' | 'RegisterPushToken';
 
 export type CommandClaim = { replayed: true; response: CommandAccepted } | { replayed: false };
 

@@ -23,6 +23,7 @@ import { registerEntitlementsRoutes } from './routes/queries/entitlements.routes
 import { registerEssayRoutes } from './routes/queries/essays.routes.ts';
 import { registerMockExamRoutes } from './routes/queries/mock-exams.routes.ts';
 import { registerPerformanceRoutes } from './routes/queries/performance.routes.ts';
+import { registerStudyRoutes, type StudyQueryHandlers } from './routes/queries/study.routes.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -48,7 +49,7 @@ export type ApiDeps = {
     submitEssay: ReturnType<typeof makeSubmitEssayHandler>;
     registerPushToken: ReturnType<typeof makeRegisterPushTokenHandler>;
   };
-  queries: {
+  queries: StudyQueryHandlers & {
     getEntitlements: ReturnType<typeof makeGetEntitlementsHandler>;
     getEssay: ReturnType<typeof makeGetEssayHandler>;
     getEssayList: ReturnType<typeof makeGetEssayListHandler>;
@@ -113,6 +114,7 @@ export async function buildServer(deps: ApiDeps): Promise<FastifyInstance> {
       registerEssayRoutes(scope, deps.queries);
       registerPerformanceRoutes(scope, deps.queries.getPerformanceSummary);
       registerMockExamRoutes(scope, deps.queries);
+      registerStudyRoutes(scope, deps.queries);
     },
     { prefix: '/v1' },
   );

@@ -6,7 +6,8 @@ import type {
   RoutineProgressRepository,
 } from '../../application/ports/study-records.port.ts';
 import type { Executor } from './database.ts';
-import { mockExams, questionAnswers, routineProgress } from './schema.ts';
+import { focusSessions } from './schema-study.ts';
+import { mockExams, questionAnswers } from './schema.ts';
 
 export function questionAnswerRepository(db: Executor): QuestionAnswerRepository {
   return {
@@ -18,8 +19,13 @@ export function questionAnswerRepository(db: Executor): QuestionAnswerRepository
 
 export function routineProgressRepository(db: Executor): RoutineProgressRepository {
   return {
-    async insert(progress) {
-      await db.insert(routineProgress).values(progress);
+    async insert(session) {
+      await db.insert(focusSessions).values(session);
+    },
+
+    async find(id) {
+      const [row] = await db.select().from(focusSessions).where(eq(focusSessions.id, id));
+      return row ?? null;
     },
   };
 }

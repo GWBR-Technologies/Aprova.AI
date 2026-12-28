@@ -10,6 +10,8 @@ import { outboxRepository } from './outbox.repository.ts';
 import { processedEventsRepository } from './processed-events.repository.ts';
 import { pushTokenRepository } from './push-token.repository.ts';
 import { readModelWriter } from './read-models.repository.ts';
+import { studyProfileRepository, studyScheduleRepository } from './study-plan.repository.ts';
+import { studyReadModelWriter } from './study-read-models.repository.ts';
 import { mockExamRepository, questionAnswerRepository, routineProgressRepository } from './study-records.repository.ts';
 
 function bind(db: Executor): Tx {
@@ -24,10 +26,13 @@ function bind(db: Executor): Tx {
     questionAnswers: questionAnswerRepository(db),
     routineProgress: routineProgressRepository(db),
     mockExams: mockExamRepository(db),
+    studyProfiles: studyProfileRepository(db),
+    studySchedules: studyScheduleRepository(db),
     users: userRepository(db),
     refreshTokens: refreshTokenRepository(db),
     pushTokens: pushTokenRepository(db),
     readModels: readModelWriter(db),
+    studyReadModels: studyReadModelWriter(db),
   };
 }
 

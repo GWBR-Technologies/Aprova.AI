@@ -3,11 +3,14 @@ import type { EventEnvelope } from '@contracts/events/event-envelope.ts';
 import type { MockExamCompleted, MockExamProcessed } from '@contracts/events/mock-exam.event.ts';
 import type { QuestionAnswered } from '@contracts/events/question.event.ts';
 import type { RoutineProgressRecorded } from '@contracts/events/routine.event.ts';
+import type { StudyProfileUpdated, StudyScheduleSaved } from '@contracts/events/study-plan.event.ts';
 
 /** Eventos do catálogo do §5 da arquitetura. */
 export type DomainEvent =
   | QuestionAnswered
   | RoutineProgressRecorded
+  | StudyProfileUpdated
+  | StudyScheduleSaved
   | EssaySubmitted
   | EssayCorrected
   | EssayCorrectionFailed

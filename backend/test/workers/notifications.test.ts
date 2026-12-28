@@ -85,6 +85,18 @@ describe('Worker de avisos', () => {
     expect(sent).toHaveLength(0);
   });
 
+  it('respeita quem desligou os avisos no perfil', async () => {
+    const { store, sent, deliver } = setup();
+    const setPreference = (pushEnabled: boolean) => store.uow.run((tx) => tx.studyProfiles.merge('user-1', { pushEnabled }, { answeredAt: now(), now: now() }));
+    await setPreference(false);
+    await deliver();
+    expect(sent).toHaveLength(0);
+
+    await setPreference(true);
+    await deliver();
+    expect(sent).toHaveLength(1);
+  });
+
   it('remove o token inválido sem falhar o job', async () => {
     const { store, deliver } = setup([['invalid-token', 'sent']]);
     store.state.pushTokens.set('aparelho-2', 'user-1');

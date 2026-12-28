@@ -10,6 +10,8 @@ import type { Tx, UnitOfWork } from '../../src/application/ports/unit-of-work.po
 import { quotaPeriod, startOfNextPeriod } from '../../src/domain/essay/quota-period.ts';
 import { canonicalJson } from '../../src/infrastructure/persistence/canonical-json.ts';
 
+import { bindStudy, emptyStudyState, studyReadStoreOf, type StudyState } from './study-memory-store.ts';
+
 import type { CommandAccepted } from '@contracts/commands/command-envelope.ts';
 import type { Plan } from '@contracts/queries/get-entitlements.query.ts';
 
@@ -26,7 +28,7 @@ type State = {
   quota: Map<string, number>;
   aiUsage: AiUsageRecord[];
   questionAnswers: { id: string; payload: Record<string, unknown>; answeredAt: Date }[];
-  routineProgress: { id: string; payload: Record<string, unknown>; recordedAt: Date }[];
+  study: StudyState;
   mockExams: Map<string, MockExamRecord & { payload: Record<string, unknown> }>;
   users: Map<string, string>;
   refreshTokens: (StoredRefreshToken & { token: string })[];
@@ -46,7 +48,7 @@ const emptyState = (): State => ({
   quota: new Map(),
   aiUsage: [],
   questionAnswers: [],
-  routineProgress: [],
+  study: emptyStudyState(),
   mockExams: new Map(),
   users: new Map(),
   refreshTokens: [],
@@ -194,11 +196,7 @@ function bind(s: State, now: () => Date): Tx {
         s.questionAnswers.push(answer);
       },
     },
-    routineProgress: {
-      async insert(progress) {
-        s.routineProgress.push(progress);
-      },
-    },
+    ...bindStudy(s.study, now),
     mockExams: {
       async insert(exam) {
         if (s.mockExams.has(exam.id)) return false;
@@ -304,6 +302,7 @@ export function memoryStore(now: () => Date = () => new Date()) {
   return {
     uow,
     reads,
+    studyReads: studyReadStoreOf(() => state.study),
     /** Acesso direto ao estado confirmado, para montar cenários e verificar efeitos. */
     get state() {
       return state;
