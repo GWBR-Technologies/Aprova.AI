@@ -1,6 +1,7 @@
 import type { ApiError } from '@contracts/api-error';
 
 import { ApiRequestError, parseRetryAfter } from './errors';
+import { isSecureUrl } from './secure-url';
 
 export type ApiClientConfig = {
   baseUrl: string;
@@ -20,7 +21,7 @@ export type RequestOptions = {
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 function assertHttps(baseUrl: string) {
-  if (!baseUrl.startsWith('https://')) {
+  if (!isSecureUrl(baseUrl)) {
     throw new Error('A URL da API precisa usar HTTPS.');
   }
 }
