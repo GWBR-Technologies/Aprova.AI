@@ -16,6 +16,7 @@ describe('handleEssayNotice', () => {
     handleEssayNotice({ type, aggregateId: id, correlationId }, client);
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['essay', id] });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['entitlements'] });
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['essays'] });
   });
 
   it('ignora avisos de simulado', () => {

@@ -1,41 +1,168 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
+import type { EntitlementsView } from '@contracts/queries/get-entitlements.query';
+import type { StudyProfileView } from '@contracts/queries/get-study-profile.query';
+
 import { AccountScreen } from './AccountScreen';
 
-const mockSignOut = jest.fn(async () => undefined);
+const mockSignOut = jest.fn(async (_pushToken?: string) => undefined);
 const mockCountPending = jest.fn<Promise<number>, [string]>();
 const mockDiscardAll = jest.fn(async (_userId: string) => undefined);
+const mockApiGet = jest.fn<Promise<unknown>, [string]>();
+const mockPush = jest.fn();
 
-jest.mock('@/core/api/http', () => ({ session: { signOut: () => mockSignOut() } }));
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: mockPush, back: jest.fn(), replace: jest.fn(), canGoBack: () => true }),
+}));
+jest.mock('@/core/api/http', () => ({
+  session: { signOut: (pushToken?: string) => mockSignOut(pushToken) },
+  apiGet: (path: string) => mockApiGet(path),
+}));
 jest.mock('@/core/api/use-session', () => ({
   useSessionState: () => ({ status: 'signedIn', userId: 'user-1' }),
 }));
 jest.mock('@/core/outbox/instance', () => ({
   countPendingCommands: (userId: string) => mockCountPending(userId),
   discardAllCommands: (userId: string) => mockDiscardAll(userId),
+  listOutbox: async () => [],
 }));
+jest.mock('@/core/events/push-registration', () => ({ registeredPushToken: () => 'ExponentPushToken[abc]' }));
 jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
+
+const premium: EntitlementsView = {
+  plan: 'PREMIUM',
+  asOf: '2026-10-31T12:00:00Z',
+  essayQuota: { limit: 5, used: 1, resetsAt: '2026-11-01T03:00:00Z' },
+};
+const free: EntitlementsView = { plan: 'FREE', asOf: '2026-10-31T12:00:00Z', essayQuota: null };
+const profile: StudyProfileView = {
+  targetExam: 'fuvest',
+  examHorizon: null,
+  examHorizonSetAt: null,
+  dailyStudyMinutes: null,
+  hardestArea: null,
+  scoreGoals: { enem: null, fuvest: 720, unicamp: null },
+  pushEnabled: null,
+  dailyReminderEnabled: null,
+  pomodoro: null,
+  asOf: '2026-10-31T12:00:00Z',
+};
+
+const consents = {
+  consents: [{ purpose: 'essay_ai', requiredVersion: 'provisorio-1', granted: true, recorded: null }],
+  asOf: '2026-10-31T12:00:00Z',
+};
+
+let client: QueryClient;
+
+async function renderAccount(preview = false, waitForPlan = true) {
+  // gcTime 0 evita temporizadores abertos depois do teste.
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  await render(
+    <QueryClientProvider client={client}>
+      <AccountScreen preview={preview} />
+    </QueryClientProvider>,
+  );
+  // Espera a consulta do plano para o estado não mudar depois do teste.
+  if (waitForPlan) await screen.findByText(/^Plano /);
+}
 
 beforeEach(() => {
   mockSignOut.mockClear();
   mockCountPending.mockReset();
   mockDiscardAll.mockClear();
+  mockPush.mockClear();
+  mockApiGet.mockReset();
+  mockApiGet.mockImplementation(async (path) => {
+    if (path === '/v1/me/study-profile') return profile;
+    if (path === '/v1/me/consents') return consents;
+    return premium;
+  });
 });
 
 afterEach(() => {
+  client.clear();
   jest.restoreAllMocks();
 });
 
 describe('AccountScreen', () => {
+  it('mostra o plano e a cota que o servidor informou', async () => {
+    await renderAccount();
+
+    expect(screen.getByText('Plano Premium')).toBeOnTheScreen();
+    expect(screen.getByText(/1 de 5 usadas\. Renova em 01\/11/)).toBeOnTheScreen();
+    expect(mockApiGet).toHaveBeenCalledWith('/v1/me/entitlements');
+  });
+
+  it('no plano gratuito não promete redações ilimitadas nem oferece planos fora da prévia', async () => {
+    mockApiGet.mockImplementation(async (path) => (path === '/v1/me/study-profile' ? profile : free));
+    await renderAccount();
+
+    expect(screen.getByText('Plano gratuito')).toBeOnTheScreen();
+    expect(screen.queryByText(/ilimitad/i)).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Ver planos' })).not.toBeOnTheScreen();
+  });
+
+  it('oferece nova tentativa quando o plano não carrega', async () => {
+    let failures = 1;
+    mockApiGet.mockImplementation(async (path) => {
+      if (path === '/v1/me/study-profile') return profile;
+      if (failures-- > 0) throw new Error('rede');
+      return premium;
+    });
+    await renderAccount(false, false);
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Tentar de novo' }));
+
+    expect(await screen.findByText('Plano Premium')).toBeOnTheScreen();
+  });
+
+  it('mostra o vestibular e o objetivo do perfil, sem dados de exemplo', async () => {
+    await renderAccount(false);
+
+    expect(await screen.findByRole('button', { name: 'Vestibular principal, Fuvest' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Objetivo de nota, 720 pontos' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Cronograma de estudo' })).toBeOnTheScreen();
+    expect(screen.queryByText('Conquistas')).not.toBeOnTheScreen();
+    expect(screen.queryByText(/Ana Souza|750 pontos/)).not.toBeOnTheScreen();
+  });
+
+  it('mostra a autorização de IA e leva à tela de revogação', async () => {
+    await renderAccount();
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Uso de IA na redação, Autorizado' }));
+
+    expect(mockPush).toHaveBeenCalledWith('/uso-de-ia');
+  });
+
+  it('leva à exclusão da conta', async () => {
+    await renderAccount();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Excluir minha conta' }));
+
+    expect(mockPush).toHaveBeenCalledWith('/excluir-conta');
+  });
+
+  it('na prévia também oferece as conquistas', async () => {
+    await renderAccount(true);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Conquistas' }));
+
+    expect(mockPush).toHaveBeenCalledWith('/conquistas');
+  });
+
   it('sai direto quando não há envios pendentes', async () => {
     mockCountPending.mockResolvedValue(0);
     const alert = jest.spyOn(Alert, 'alert');
-    await render(<AccountScreen />);
+    await renderAccount();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Sair da conta' }));
 
     await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1));
+    // O servidor para de avisar este aparelho sobre a conta que saiu.
+    expect(mockSignOut).toHaveBeenCalledWith('ExponentPushToken[abc]');
     expect(alert).not.toHaveBeenCalled();
     expect(mockDiscardAll).not.toHaveBeenCalled();
   });
@@ -43,7 +170,7 @@ describe('AccountScreen', () => {
   it('exige confirmação explícita antes de descartar envios pendentes ao sair', async () => {
     mockCountPending.mockResolvedValue(2);
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-    await render(<AccountScreen />);
+    await renderAccount();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Sair da conta' }));
 
@@ -63,7 +190,7 @@ describe('AccountScreen', () => {
   it('mostra erro com ação de tentar de novo quando a saída falha', async () => {
     mockCountPending.mockResolvedValue(0);
     mockSignOut.mockRejectedValueOnce(new Error('falha'));
-    await render(<AccountScreen />);
+    await renderAccount();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Sair da conta' }));
 
