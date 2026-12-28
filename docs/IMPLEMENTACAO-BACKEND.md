@@ -1161,6 +1161,41 @@ Com esses registros, as estimativas do §1.8 (US$ 97,50 por mês a cada 1.000 as
 
 Não devolve a saída bruta da IA ao app, não expõe detalhes de erro do provedor em nenhuma resposta, não mantém conexão de banco aberta durante a chamada à IA e não envia dado além do necessário ao provedor.
 
+### 10.7 Comparação com corretores
+
+`npm run essays:compare` corrige uma amostra autorizada pelas mesmas regras do Worker e compara as notas com as de um corretor. É o passo exigido antes de liberar uma versão do prompt (§10.4). Não usa o banco nem grava nada, e a saída só tem códigos e notas.
+
+```bash
+npm run essays:compare -- check <pasta>   # confere a amostra, sem chamar a IA
+npm run essays:compare -- run <pasta>     # corrige e compara; as chamadas são cobradas
+```
+
+O comando lê `AI_PROMPT_VERSION`, `AI_MODEL`, `AI_TIMEOUT_MS`, os três preços e `OPENAI_API_KEY`. Com `AI_FAKE_URL` (§17.1), roda sem custo, e o critério sai como "sem valor". O `check` só precisa de `AI_PROMPT_VERSION`.
+
+A pasta fica fora do repositório, e o comando recusa uma que esteja dentro de um. Ela traz as fotos ou os textos e o arquivo `amostra.json`:
+
+```json
+{
+  "authorization": "Quem autorizou o uso destas redações e o envio à IA, e quando",
+  "themes": { "tema-1": "../temas/tema-1" },
+  "essays": [
+    { "id": "r01", "theme": "tema-1", "pages": ["r01-1.jpg"], "scores": { "C1": 160, "C2": 120, "C3": 120, "C4": 140, "C5": 80 } },
+    { "id": "r02", "theme": "tema-1", "text": "r02.txt", "scores": { "C1": 120, "C2": 120, "C3": 80, "C4": 120, "C5": 40 } }
+  ]
+}
+```
+
+- `id` é um código, nunca o nome de quem escreveu.
+- `themes` aponta para pastas de tema no formato do §9.9. Como em produção, a IA só recebe os textos de apoio com licença liberada.
+- `pages` mede a leitura da letra e a correção juntas; `text` mede só a correção.
+- `scores` vai de 20 em 20, porque pode ser a média de dois corretores.
+
+O resultado mostra, por competência e no total, a média do corretor, a da IA, a diferença média sem o sinal e a tendência, que é positiva quando a IA dá notas mais altas.
+
+**Critério, ainda a aprovar:** diferença média de até 80 pontos no total, sem o sinal, para um erro para cima não compensar outro para baixo. O valor está em `MAX_MEAN_TOTAL_DIFFERENCE`. Se alguma redação ficar de fora, por folha ilegível ou falha da IA, o critério sai como inconclusivo. O comando não ativa nada: a decisão de liberar é de quem responde pelo produto.
+
+Se a IA continuar falhando depois de duas novas tentativas, o comando para e mostra o que já foi corrigido. Uma nova execução corrige a amostra inteira de novo, com novo custo.
+
 ## 11. Projeções e lado de leitura
 
 ### 11.1 Projetores
@@ -1538,7 +1573,7 @@ Os marcos `F#` e `D#` referem-se aos guias do Front-End e do DevOps.
 | Aprovação de P1, P2, P3, P6, P7, P8 e P9 | Responsável pelo produto | B0 em diante |
 | Exceção de `GetEntitlements` (leitura do write store) | Arquiteto responsável | B2 |
 | Fonte do plano Premium e preenchimento de `write.entitlements` | Produto | Premium real em produção |
-| Comparação das notas da `enem-v1` com as de corretores, numa amostra autorizada | Produto | Ativar a correção em produção |
+| Comparação das notas da `enem-v1` com as de corretores (§10.7): quem corrige, o tamanho da amostra autorizada e o critério de aceite | Produto | Ativar a correção em produção |
 | Texto da tela de consentimento | Produto e jurídico | Trocar a versão provisória (§7.6) |
 | Bucket, credencial e regra de ciclo de vida das fotos | DevOps, com a conta do produto | Envio real em produção (§7.5) |
 | Limite de taxa da conta na OpenAI e tokens por imagem | Equipe do backend | B4 |
@@ -1603,7 +1638,7 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 | --- | --- |
 | Envio de lembretes do cronograma, XP, sequência e conquistas | Regras não definidas pelo produto |
 | Publicação de questões com imagem | Bucket e credenciais na Oracle (§9.9) e direito de uso de cada item |
-| Chamada real à IA e correção em produção | Comparação com corretores (§10.4) e chave da OpenAI |
+| Chamada real à IA e correção em produção | Comparação com corretores (§10.7) e chave da OpenAI |
 | Envio real das fotos | Bucket e credencial na Oracle (§7.5) |
 | Correção da Fuvest e de outros vestibulares | Rubrica não aprovada |
 | Freio orçamentário (`AI_MONTHLY_BUDGET_USD`) | Aprovação (§10.5) |
@@ -1814,3 +1849,9 @@ COMMIT;
 ```
 
 As consultas `GetExamPaperList`, `GetExamPaperQuestions`, `GetPracticeQuestions` e `GetTopicList` continuam no ar. Podem sair quando nenhuma versão do app as usar.
+
+### 21.14 Comparação com corretores (28/12/2026)
+
+O comando do §10.7 está pronto, sem biblioteca nova, contrato novo nem migração. As regras dos dois passos da correção saíram de `worker.ts` para `bootstrap/ai.ts`, e o Worker e o comando usam as mesmas.
+
+Validação em `backend/`, com PostgreSQL 18, Redis 8.2 e um servidor MinIO local: `typecheck` e `lint` sem erros, 431 testes passando e o fluxo do §21.11 repetido. As redações e as notas dos testes são inventadas, então nada aqui diz se a `enem-v1` corrige bem.
