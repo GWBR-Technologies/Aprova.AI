@@ -62,6 +62,7 @@ import { studyDayReadStore } from '../infrastructure/persistence/study-day.repos
 import { studyReadStore } from '../infrastructure/persistence/study-read-models.repository.ts';
 import { drizzleUnitOfWork } from '../infrastructure/persistence/unit-of-work.ts';
 import { createProducerConnection } from '../infrastructure/queue/connections.ts';
+import { appleRevocationFromEnv } from './apple.ts';
 import { webhookAuthorizationFromEnv } from './billing.ts';
 import { intEnv, optionalEnv, originEnv, requireEnv } from './env.ts';
 import { onShutdown } from './shutdown.ts';
@@ -143,7 +144,7 @@ const app = await buildServer({
     saveStudySchedule: makeSaveStudyScheduleHandler(commandDeps),
     registerPushToken: makeRegisterPushTokenHandler(commandDeps),
     refreshEntitlements: makeRefreshEntitlementsHandler(commandDeps),
-    requestAccountDeletion: makeRequestAccountDeletionHandler(commandDeps),
+    requestAccountDeletion: makeRequestAccountDeletionHandler({ ...commandDeps, logger, revocation: appleRevocationFromEnv(now) }),
     recordConsent: makeRecordConsentHandler({ uow, now, versions: CONSENT_VERSIONS }),
     submitFeedback: makeSubmitFeedbackHandler({ uow, now }),
     submitEssay: async (userId, cmd) => {

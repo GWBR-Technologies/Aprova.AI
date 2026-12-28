@@ -24,6 +24,7 @@ import { makeMockExamProcessor } from '../workers/mock-exam-processing/mock-exam
 import { makeNotificationsProcessor } from '../workers/notifications/notifications.worker.ts';
 import { makeProjectionsProcessor } from '../workers/projections/projections.worker.ts';
 import { aiConnectionFromEnv, aiPricesFromEnv, correctionRules } from './ai.ts';
+import { appleRevocationFromEnv } from './apple.ts';
 import { subscriptionProviderFromEnv, testPurchasePolicyFromEnv } from './billing.ts';
 import { intEnv, numberEnv, optionalEnv, requireEnv, requirePositiveInt } from './env.ts';
 import { onShutdown } from './shutdown.ts';
@@ -62,7 +63,7 @@ queue.port.consume(
   makeAccountDeletionProcessor({
     uow,
     images,
-    revocation: unconfiguredAccessRevocation(),
+    revocation: appleRevocationFromEnv(now) ?? unconfiguredAccessRevocation(),
     subscriptions: subscriptions ?? unconfiguredSubscriberRemoval,
     logger,
     now,

@@ -69,7 +69,7 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore(), storage =
       saveStudySchedule: makeSaveStudyScheduleHandler(commandDeps),
       submitEssay: makeSubmitEssayHandler({ ...commandDeps, ...essays, maxImageBytes: 100 }),
       registerPushToken: makeRegisterPushTokenHandler(commandDeps),
-      requestAccountDeletion: makeRequestAccountDeletionHandler(commandDeps),
+      requestAccountDeletion: makeRequestAccountDeletionHandler({ ...commandDeps, logger: pino({ level: 'silent' }), revocation: null }),
       recordConsent: makeRecordConsentHandler({ ...commandDeps, versions: { essay_ai: TEST_CONSENT_VERSION } }),
       submitFeedback: makeSubmitFeedbackHandler(commandDeps),
       refreshEntitlements: makeRefreshEntitlementsHandler(commandDeps),
