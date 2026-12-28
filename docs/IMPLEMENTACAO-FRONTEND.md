@@ -846,7 +846,7 @@ Os marcos `B#` e `D#` referem-se aos guias do Back-End e do DevOps. Cada marco s
 
 ## 18. Estado da implementação
 
-Atualizado em 27/12/2026 (questões e simulados). Verificação: `npm run lint`, `npm run typecheck` e `npm test` passam; `npx expo export` gera os bundles de Android e iOS (o `app.json` declara só essas duas plataformas: a web não é alvo e `react-native-web` não é dependência). As telas foram conferidas em 393×852 num navegador, com sessão e rede simuladas numa cópia descartável. **Nada foi verificado em aparelho real** (login nativo, botão da Apple, câmera, SQLite, push e leitores de tela dependem de build de desenvolvimento).
+Atualizado em 28/12/2026 (preço do Premium). Verificação: `npm run lint`, `npm run typecheck` e `npm test` passam; `npx expo export` gera os bundles de Android e iOS (o `app.json` declara só essas duas plataformas: a web não é alvo e `react-native-web` não é dependência). As telas foram conferidas em 393×852 num navegador, com sessão e rede simuladas numa cópia descartável. **Nada foi verificado em aparelho real** (login nativo, botão da Apple, câmera, SQLite, push e leitores de tela dependem de build de desenvolvimento).
 
 ### 18.1 Marcos
 
@@ -862,7 +862,7 @@ Atualizado em 27/12/2026 (questões e simulados). Verificação: `npm run lint`,
 | F7 | Parcial | Treino, simulados, desempenho e revisão de erros ligados, sem conferência em aparelho. XP e conquistas continuam sem regra (abaixo) |
 | F8 | Não iniciado | Sem Sentry (P9 não aprovada), sem auditoria com TalkBack e VoiceOver, sem build de loja |
 
-As telas do canvas foram trazidas para o app (tema único, cinco abas, rotas de foco). O que não tem backend nem conteúdo aprovado só existe em desenvolvimento: fila e revisão de conteúdo, resultado de redação, conquistas, compartilhar, planos e assistentes. Início, Redação e Perfil mostram estado vazio ou só o que já funciona; Estudo e Simulados mostram o conteúdo publicado ou dizem que não há. Histórico de redações e de simulados, questionário, objetivo de nota, cronograma, tempos do Pomodoro e sessões de foco usam dados do servidor.
+As telas do canvas foram trazidas para o app (tema único, cinco abas, rotas de foco). O que não tem backend nem conteúdo aprovado só existe em desenvolvimento: fila e revisão de conteúdo, resultado de redação, conquistas, compartilhar, planos e assistentes. Conquistas e compartilhamento não têm entrada em nenhuma tela. A tela de planos tem os preços decididos (R$ 39,99 por mês e R$ 407,90 por ano), com a assinatura desativada até a compra ser ligada. Início, Redação e Perfil mostram estado vazio ou só o que já funciona; Estudo e Simulados mostram o conteúdo publicado ou dizem que não há. Histórico de redações e de simulados, questionário, objetivo de nota, cronograma, tempos do Pomodoro e sessões de foco usam dados do servidor.
 
 Os contratos e as rotas usados pelo histórico, perfil, cronograma, foco, registro do aparelho, temas, aceite e envio da foto vêm das branches do Back-End, que entram antes desta; como `SubmitEssay` perdeu o campo `text`, app e backend entram juntos. **Nenhuma chamada foi feita contra a API real**: os testes usam respostas simuladas no formato dos contratos.
 
@@ -877,6 +877,7 @@ Como o app salva: a tela grava o comando no outbox, espera até 4 segundos pela 
 | `src/core/outbox/` | `outbox.ts` (fábrica com banco e envio injetados), `instance.ts` (instância com `expo-sqlite`), `triggers.ts` (abertura, `AppState` e `NetInfo`), `commands.ts` (criação do comando, espera da resposta e conteúdo pendente), `essay-submission.ts` (páginas antes do comando) |
 | `src/core/events/` | `poll-interval.ts`, `push-notice.ts`, `push-listeners.ts` e `push-registration.ts` |
 | `src/core/consent/` | Aceite do uso de IA: a redação o pede e a conta o mostra e revoga |
+| `src/core/billing/` | `premium-offer.ts`: os preços do Premium e a comparação do anual com o mensal, num lugar só |
 | `src/core/study/` | Leitura e gravação do perfil de estudo, usadas por conta, desempenho e rotina. Fica em `core` para os três compartilharem o cache sem um contexto importar outro |
 | `src/core/storage/` | `token-storage.ts` (refresh token no SecureStore), `essay-photos.ts` (fotos ainda não confirmadas), `mock-attempt.ts` (simulado em andamento) e `view-copy.ts` (última resposta do cronograma e do perfil, para abrir sem conexão) |
 | `src/core/content/` | `assets.ts`: imagens de provas e temas, guardadas pelo `assetId`; `library.ts` (acervo em SQLite), `bundled.ts` (pacote que vem no app), `instance.ts` e `sync.ts` (diferenças) |
@@ -902,11 +903,12 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | Aprovação de P1 e P9 | Produto | Sem Sentry |
 | Regras de desempenho e de revisão | Produto | Marcadas como proposta na spec: revisão em 1, 3 e 7 dias, matéria forte e fraca com 10 questões e treino pulando o já respondido |
 | Regras de lembrete | Produto | O app faz a recomendação da equipe (desligados até o aluno ligar, um aviso por dia e horário). Aviso no minuto exato no Android exigiria a permissão de alarme exato, que não foi pedida |
-| Regras de XP e conquistas | Produto | Conquistas existem só em desenvolvimento |
+| Regras de XP e conquistas | Produto | As telas de conquistas e compartilhamento ficam sem entrada até existirem regras |
 | Publicação de provas e direito de uso | Produto e DevOps | O pacote vai dentro do app: só entra conteúdo com licença confirmada. Sem pacote, Estudo e Simulados ficam vazios até a primeira sincronização |
 | Regras do modo offline e do acervo | Produto | Marcadas como proposta na spec: diferenças ao conectar, simulado começado continua sem rede, resultado do simulado só pelo servidor |
 | Logo final | Design | O monograma usa a cursiva do sistema |
-| Fonte do Premium e oferta; política de privacidade e LGPD | Produto e jurídico | `PremiumGate` só informa que o recurso é Premium |
+| Compra do Premium (RevenueCat, aprovado em 28/12/2026) | Front-End e Back-End | A tela de planos mostra os preços, com a assinatura desativada; `PremiumGate` só informa que o recurso é Premium |
+| Política de privacidade e LGPD | Produto e jurídico | A tela de planos ainda não tem os links de termos e privacidade |
 | Cliente OAuth do Google para iOS, credenciais do Firebase e da Apple, `projectId` do EAS | Produto e DevOps | O plugin do Google Sign-In e o token de push não estão configurados em `app.json` |
 | `EXPO_PUBLIC_API_URL` de desenvolvimento | DevOps | Sem ela o cliente falha na primeira chamada |
 | Biblioteca de gráficos; Gluestack citado no Design System | Aprovação | App usa `StyleSheet` e gráficos próprios |
