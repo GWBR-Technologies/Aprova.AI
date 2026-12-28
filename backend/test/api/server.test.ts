@@ -5,11 +5,13 @@ import pino from 'pino';
 import { describe, expect, it, vi } from 'vitest';
 
 import { buildServer, type ApiDeps } from '../../src/api/server.ts';
+import { makeReceiveBillingNoticeHandler } from '../../src/application/billing/receive-billing-notice.handler.ts';
 import { makeAnswerQuestionHandler } from '../../src/application/commands/answer-question.handler.ts';
 import { makeCompleteMockExamHandler } from '../../src/application/commands/complete-mock-exam.handler.ts';
 import { makeCreateEssayUploadHandler } from '../../src/application/commands/create-essay-upload.handler.ts';
 import { makeRecordRoutineProgressHandler } from '../../src/application/commands/record-routine-progress.handler.ts';
 import { makeRecordConsentHandler } from '../../src/application/commands/record-consent.handler.ts';
+import { makeRefreshEntitlementsHandler } from '../../src/application/commands/refresh-entitlements.handler.ts';
 import { makeRegisterPushTokenHandler } from '../../src/application/commands/register-push-token.handler.ts';
 import { makeRequestAccountDeletionHandler } from '../../src/application/commands/request-account-deletion.handler.ts';
 import { makeSaveStudyScheduleHandler } from '../../src/application/commands/save-study-schedule.handler.ts';
@@ -68,6 +70,7 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore(), storage =
       requestAccountDeletion: makeRequestAccountDeletionHandler(commandDeps),
       recordConsent: makeRecordConsentHandler({ ...commandDeps, versions: { essay_ai: TEST_CONSENT_VERSION } }),
       submitFeedback: makeSubmitFeedbackHandler(commandDeps),
+      refreshEntitlements: makeRefreshEntitlementsHandler(commandDeps),
     },
     createEssayUpload: makeCreateEssayUploadHandler({ ...commandDeps, ...essays, ttlMs: 600_000 }),
     essayLimits: { maxPages: 4, maxImageBytes: 100 },
@@ -903,5 +906,86 @@ describe('página web de exclusão de conta', () => {
     expect(res.statusCode).toBe(401);
     expect(res.headers['access-control-allow-origin']).toBe(origin);
     expect(res.json<ApiError>().code).toBe('UNAUTHENTICATED');
+  });
+});
+
+describe('assinatura', () => {
+  const userId = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+  const otherId = '0b6f9a52-6d0f-4c51-9c8e-3f1f6a5b7c11';
+  const header = { authorization: 'segredo do aviso' };
+
+  const setup = async () => {
+    const store = memoryStore();
+    const receiveNotice = makeReceiveBillingNoticeHandler({ uow: store.uow, now: () => new Date(), newId: randomUUID });
+    const billing = { isAuthorized: (value: string) => value === header.authorization, receiveNotice };
+    const app = await buildServer(deps({ billing }, store));
+    const notify = (event: Record<string, unknown>, headers: Record<string, string> = header) =>
+      app.inject({ method: 'POST', url: '/v1/webhooks/billing', headers, payload: { api_version: '1.0', event: { id: 'aviso-1', type: 'RENEWAL', ...event } } });
+    const requested = () => store.state.outbox.map((r) => r.message.aggregateId);
+    return { store, app, notify, requested };
+  };
+
+  it('sem credencial configurada, a rota dos avisos não existe', async () => {
+    const app = await buildServer(deps());
+    expect((await app.inject({ method: 'POST', url: '/v1/webhooks/billing', headers: header, payload: {} })).statusCode).toBe(404);
+  });
+
+  it('recusa o aviso sem o cabeçalho certo, inclusive com o token do aluno, e não grava nada', async () => {
+    const { store, notify } = await setup();
+    const refused = await Promise.all([notify({ app_user_id: userId }, {}), notify({ app_user_id: userId }, auth), notify({ app_user_id: userId }, { authorization: 'outro' })]);
+    expect(refused.map((r) => r.statusCode)).toEqual([401, 401, 401]);
+    expect(store.state.outbox).toHaveLength(0);
+    expect(store.state.processed.size).toBe(0);
+  });
+
+  it('o aviso repetido responde 200 e pede uma só leitura', async () => {
+    const { store, notify } = await setup();
+    expect((await notify({ app_user_id: userId })).statusCode).toBe(200);
+    expect((await notify({ app_user_id: userId })).statusCode).toBe(200);
+
+    expect(store.state.outbox).toHaveLength(1);
+    expect(store.state.outbox[0]?.message).toMatchObject({ type: 'SubscriptionSyncRequested', aggregateId: userId, payload: { userId } });
+    await notify({ id: 'aviso-2', app_user_id: userId });
+    expect(store.state.outbox).toHaveLength(2);
+  });
+
+  it('numa transferência, relê as duas contas; identificadores anônimos ficam de fora', async () => {
+    const { notify, requested } = await setup();
+    await notify({ type: 'TRANSFER', transferred_from: ['$RCAnonymousID:abc', userId.toUpperCase()], transferred_to: [otherId, userId] });
+    expect(requested()).toEqual([userId, otherId]);
+  });
+
+  it('o aviso de teste e o de uma conta em exclusão respondem 200 sem pedir leitura', async () => {
+    const { store, notify, requested } = await setup();
+    await store.uow.run(async (tx) => {
+      await tx.accounts.startDeletion(userId);
+      await tx.accountDeletions.open({ userId, requestedAt: new Date(), revocation: null });
+    });
+    expect((await notify({ app_user_id: userId, aliases: [userId] })).statusCode).toBe(200);
+    expect((await notify({ id: 'teste', type: 'TEST', app_user_id: 'qualquer' })).statusCode).toBe(200);
+    expect(requested()).toEqual([]);
+  });
+
+  it('recusa um aviso sem identificador', async () => {
+    const { notify } = await setup();
+    expect((await notify({ id: undefined })).statusCode).toBe(400);
+  });
+
+  it('o aluno pede a leitura da própria conta, até 10 vezes por hora', async () => {
+    const { store, app, requested } = await setup();
+    const refresh = (commandId: string = randomUUID()) =>
+      app.inject({ method: 'POST', url: '/v1/commands/refresh-entitlements', headers: auth, payload: { commandId, issuedAt: new Date().toISOString(), payload: {} } });
+    const first = randomUUID();
+    expect((await refresh(first)).statusCode).toBe(202);
+    for (let i = 0; i < 9; i += 1) expect((await refresh()).statusCode).toBe(202);
+
+    const refused = await refresh();
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json<ApiError>().code).toBe('RATE_LIMITED');
+    expect((await refresh(first)).headers['idempotent-replayed']).toBe('true');
+    expect(requested()).toEqual(Array(10).fill('user-1'));
+
+    for (const command of store.state.commandLog.values()) command.receivedAt = new Date(Date.now() - 61 * 60_000);
+    expect((await refresh()).statusCode).toBe(202);
   });
 });

@@ -6,6 +6,7 @@ import type { AccountDeletionRecord, PendingRevocation } from '../../src/applica
 import type { StoredRefreshToken } from '../../src/application/ports/auth.port.ts';
 import type { ConsentReader, ConsentRecord } from '../../src/application/ports/consent.port.ts';
 import type { AiUsageRecord, EssayRecord } from '../../src/application/ports/essay-store.port.ts';
+import { SUBSCRIPTION_SYNC_CONSUMER } from '../../src/application/ports/processed-events.port.ts';
 import type { StoredSubscription } from '../../src/application/ports/subscription.port.ts';
 import type { EssayViewRow, MockExamViewRow, ReadStore } from '../../src/application/ports/read-models.port.ts';
 import type { FeedbackRecord } from '../../src/application/ports/feedback.port.ts';
@@ -32,7 +33,7 @@ export const TEST_CONSENT_VERSION = 'teste-1';
 export const TEST_ESSAY_RULES = { monthlyLimit: 5, dailyLimit: 10, monthlyFailedLimit: 10, consentVersion: TEST_CONSENT_VERSION };
 
 type State = {
-  commandLog: Map<string, { type: string; hash: string; response: CommandAccepted | null }>;
+  commandLog: Map<string, { type: string; hash: string; response: CommandAccepted | null; receivedAt: Date }>;
   outbox: { id: number; message: OutboxMessage; publishedAt: Date | null; attempts: number; lastError: string | null }[];
   processed: Set<string>;
   entitlements: Map<string, { plan: Plan; validUntil: Date | null }>;
@@ -99,7 +100,7 @@ function bind(s: State, now: () => Date): Tx {
         const hash = canonicalJson(cmd.payload);
         const existing = s.commandLog.get(key);
         if (!existing) {
-          s.commandLog.set(key, { type, hash, response: null });
+          s.commandLog.set(key, { type, hash, response: null, receivedAt: now() });
           return { replayed: false };
         }
         if (existing.type !== type || existing.hash !== hash || !existing.response) throw new CommandIdConflict();
@@ -114,6 +115,9 @@ function bind(s: State, now: () => Date): Tx {
       async complete(userId, commandId, response) {
         const entry = s.commandLog.get(`${userId}|${commandId}`);
         if (entry) entry.response = response;
+      },
+      async countSince(userId, type, since) {
+        return [...s.commandLog].filter(([key, c]) => key.startsWith(`${userId}|`) && c.type === type && c.receivedAt >= since).length;
       },
       async deleteReceivedBefore() {
         throw new Error('O dublê não guarda a data dos comandos: a limpeza é testada com o banco real');
@@ -143,7 +147,8 @@ function bind(s: State, now: () => Date): Tx {
           const stalledExam = r.message.type === 'MockExamCompleted' && s.mockExams.get(r.message.aggregateId)?.status === 'processing';
           const deletion = r.message.type === 'AccountDeletionRequested' ? s.deletions.get(r.message.aggregateId) : undefined;
           const stalledDeletion = deletion && (!deletion.completedAt || deletion.revocation);
-          if ((stalledEssay || stalledExam || stalledDeletion) && r.publishedAt !== null && r.publishedAt < before) {
+          const stalledSync = r.message.type === 'SubscriptionSyncRequested' && !s.processed.has(`${SUBSCRIPTION_SYNC_CONSUMER}|${r.message.eventId}`);
+          if ((stalledEssay || stalledExam || stalledDeletion || stalledSync) && r.publishedAt !== null && r.publishedAt < before) {
             r.publishedAt = null;
             count += 1;
           }
@@ -211,6 +216,16 @@ function bind(s: State, now: () => Date): Tx {
         if (current && current.readAt >= subscription.readAt) return false;
         s.subscriptions.set(userId, subscription);
         return true;
+      },
+      async findUnchecked({ statuses, endingBefore, since }, limit) {
+        const requested = (userId: string) =>
+          s.outbox.some(({ message: m }) => m.type === 'SubscriptionSyncRequested' && m.aggregateId === userId && new Date(m.occurredAt) >= since);
+        return [...s.subscriptions]
+          .filter(([, x]) => statuses.includes(x.status) && (!endingBefore || x.periodEndsAt < endingBefore) && x.readAt < since)
+          .filter(([userId]) => !requested(userId))
+          .sort(([, a], [, b]) => a.readAt.getTime() - b.readAt.getTime())
+          .slice(0, limit)
+          .map(([userId]) => userId);
       },
     },
     essays: {

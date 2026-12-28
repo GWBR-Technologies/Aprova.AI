@@ -1,42 +1,54 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pino from 'pino';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { makeLoginHandler } from '../../src/application/auth/login.handler.ts';
 import { makeRefreshHandler } from '../../src/application/auth/refresh.handler.ts';
+import { makeReceiveBillingNoticeHandler } from '../../src/application/billing/receive-billing-notice.handler.ts';
+import { reconcileSubscriptions } from '../../src/application/billing/reconcile-subscriptions.ts';
+import { makeSyncSubscriptionHandler } from '../../src/application/billing/sync-subscription.handler.ts';
 import { makeCompleteMockExamHandler } from '../../src/application/commands/complete-mock-exam.handler.ts';
 import { makeRecordConsentHandler } from '../../src/application/commands/record-consent.handler.ts';
+import { makeRefreshEntitlementsHandler } from '../../src/application/commands/refresh-entitlements.handler.ts';
 import { makeRegisterPushTokenHandler } from '../../src/application/commands/register-push-token.handler.ts';
+import { makeRequestAccountDeletionHandler } from '../../src/application/commands/request-account-deletion.handler.ts';
 import { makeSubmitEssayHandler } from '../../src/application/commands/submit-essay.handler.ts';
+import { RefreshLimitReached } from '../../src/application/errors.ts';
 import type { AccessTokenPort } from '../../src/application/ports/auth.port.ts';
 import { makeGetEntitlementsHandler } from '../../src/application/queries/get-entitlements.handler.ts';
 import { makeGetEssayHandler } from '../../src/application/queries/get-essay.handler.ts';
 import { makeGetMockExamResultHandler } from '../../src/application/queries/get-mock-exam-result.handler.ts';
+import { unconfiguredAccessRevocation } from '../../src/infrastructure/auth/unconfigured.access-revocation.adapter.ts';
 import { createDatabase, type Database } from '../../src/infrastructure/persistence/database.ts';
 import { entitlementRepository } from '../../src/infrastructure/persistence/entitlement.repository.ts';
 import { aiUsageRepository } from '../../src/infrastructure/persistence/essay.repository.ts';
 import { outboxPendingStats } from '../../src/infrastructure/persistence/outbox.repository.ts';
 import { readStore } from '../../src/infrastructure/persistence/read-models.repository.ts';
+import { outbox, subscriptions } from '../../src/infrastructure/persistence/schema.ts';
 import { answerKeys, examPapers, questions } from '../../src/infrastructure/persistence/schema-content.ts';
 import { subscriptionRepository } from '../../src/infrastructure/persistence/subscription.repository.ts';
 import { drizzleUnitOfWork } from '../../src/infrastructure/persistence/unit-of-work.ts';
 import { bullmqQueue } from '../../src/infrastructure/queue/bullmq.queue.adapter.ts';
 import { createProducerConnection, createWorkerConnection } from '../../src/infrastructure/queue/connections.ts';
+import { makeAccountDeletionProcessor } from '../../src/workers/account-deletion/account-deletion.worker.ts';
+import { makeBillingProcessor } from '../../src/workers/billing/billing.worker.ts';
 import { makeEssayCorrectionProcessor } from '../../src/workers/essay-correction/essay-correction.worker.ts';
 import { makeMockExamProcessor } from '../../src/workers/mock-exam-processing/mock-exam-processing.worker.ts';
 import { makeNotificationsProcessor } from '../../src/workers/notifications/notifications.worker.ts';
 import { makeProjectionsProcessor } from '../../src/workers/projections/projections.worker.ts';
 import { relayOnce } from '../../src/workers/relay/outbox-relay.ts';
+import { deliveryOf } from '../support/account-deletion.ts';
 import { examplePaper, exampleQuestion } from '../support/content-memory-store.ts';
 import { fakeEssayAi, testCorrection, testTranscription } from '../support/essay-ai.ts';
 import { memoryEssayImages } from '../support/essay-images.ts';
 import { seedEssayPrerequisites } from '../support/essay-seed.ts';
 import { mockExamOf } from '../support/exam-commands.ts';
 import { TEST_CONSENT_VERSION, TEST_ESSAY_RULES } from '../support/memory-store.ts';
+import { remoteSubscription, startRevenueCat } from '../support/revenuecat-server.ts';
 
 import type { MockExamView } from '@contracts/queries/get-mock-exam-result.query.ts';
 
@@ -47,6 +59,7 @@ import type { MockExamView } from '@contracts/queries/get-mock-exam-result.query
 const dbUrl = process.env.TEST_DATABASE_URL;
 const redisUrl = process.env.TEST_REDIS_URL;
 const logger = pino({ level: 'silent' });
+const WAIT = { timeout: 10_000, interval: 50 };
 
 type Group = 'aprova_api' | 'aprova_worker';
 
@@ -248,5 +261,69 @@ describe.skipIf(!dbUrl || !redisUrl)('papéis de banco: API, relay e Workers com
     // Nenhum dos dois altera o esquema.
     await expect(apiDb.execute(sql`CREATE TABLE "write"."intrusa" (id int)`)).rejects.toMatchObject(denied);
     await expect(workerDb.execute(sql`DROP TABLE "write"."essays"`)).rejects.toMatchObject(denied);
+  });
+
+  it('da compra ao vencimento: aviso, relay, Worker, conciliação e exclusão no provedor, cada um com o seu papel', async () => {
+    const revenueCat = await startRevenueCat();
+    try {
+      const apiUow = drizzleUnitOfWork(apiDb);
+      const workerUow = drizzleUnitOfWork(workerDb);
+      const provider = revenueCat.provider(now);
+      const sync = makeSyncSubscriptionHandler({ uow: workerUow, provider, now, acceptsTestPurchases: () => false });
+      const consumer = queue.port.consume('billing', makeBillingProcessor({ uow: workerUow, sync, logger, now, newId: randomUUID }), { concurrency: 1 });
+      const relay = () => relayOnce({ uow: apiUow, queue: queue.port, now });
+      const view = makeGetEntitlementsHandler({ entitlements: entitlementRepository(apiDb), subscriptions: subscriptionRepository(apiDb), now, monthlyLimit: 5 });
+      const userId = await apiUow.run((tx) => tx.users.findOrCreate('google', randomUUID()));
+      const DAY = 24 * 60 * 60_000;
+      const bought = (change: Record<string, unknown> = {}) => {
+        const ends = Date.now() + 30 * DAY;
+        revenueCat.customers.set(userId, [remoteSubscription({ current_period_starts_at: Date.now(), current_period_ends_at: ends, ends_at: ends, ...change })]);
+      };
+
+      // Compra: o aviso chega duas vezes e gera um só pedido de leitura.
+      bought();
+      const receiveNotice = makeReceiveBillingNoticeHandler({ uow: apiUow, now, newId: randomUUID });
+      const notice = { noticeId: randomUUID(), userIds: [userId, randomUUID()] };
+      await receiveNotice(notice);
+      await receiveNotice(notice);
+      await expect(relay()).resolves.toBe(1);
+      await vi.waitFor(async () => expect(await view(userId)).toMatchObject({ plan: 'PREMIUM', subscription: { period: 'MONTHLY', willRenew: true } }), WAIT);
+
+      // O aviso do cancelamento se perde: a conciliação percebe que o período está no fim.
+      await admin
+        .update(subscriptions)
+        .set({ periodEndsAt: new Date(Date.now() + 10 * 60_000), readAt: new Date(Date.now() - 2 * 60 * 60_000) })
+        .where(eq(subscriptions.userId, userId));
+      await admin.update(outbox).set({ createdAt: new Date(Date.now() - 2 * 60 * 60_000) }).where(eq(outbox.aggregateId, userId));
+      await expect(reconcileSubscriptions({ uow: apiUow, now, newId: randomUUID })).resolves.toBe(1);
+      await expect(reconcileSubscriptions({ uow: apiUow, now, newId: randomUUID })).resolves.toBe(0);
+      const ended = Date.now() - 1_000;
+      bought({ status: 'expired', gives_access: false, auto_renewal_status: 'will_not_renew', current_period_ends_at: ended, ends_at: ended });
+      await relay();
+      await vi.waitFor(async () => expect(await view(userId)).toMatchObject({ plan: 'FREE', subscription: null }), WAIT);
+
+      // Pedido do app: o limite por hora conta com o relógio e o papel reais.
+      const refresh = makeRefreshEntitlementsHandler({ uow: apiUow, now, newId: randomUUID });
+      const command = () => ({ commandId: randomUUID(), issuedAt: now().toISOString(), payload: {} });
+      for (let i = 0; i < 10; i += 1) await refresh(userId, command());
+      await expect(refresh(userId, command())).rejects.toBeInstanceOf(RefreshLimitReached);
+
+      // Os pedidos publicados e ainda sem resposta voltam à publicação; os atendidos, não.
+      await consumer.close();
+      await relay();
+      await expect(apiUow.run((tx) => tx.outbox.requeueStalled(new Date(Date.now() + 60_000)))).resolves.toBe(10);
+
+      await makeRequestAccountDeletionHandler({ uow: apiUow, now, newId: randomUUID })(userId, command());
+      const [pending] = await admin.select({ envelope: outbox.envelope }).from(outbox).where(eq(outbox.eventType, 'AccountDeletionRequested'));
+      const erase = makeAccountDeletionProcessor({
+        uow: workerUow, images: memoryEssayImages().images, revocation: unconfiguredAccessRevocation(), subscriptions: provider, logger, now, newId: randomUUID,
+      });
+      await erase(deliveryOf(pending!.envelope));
+      expect(revenueCat.customers.has(userId)).toBe(false);
+      await expect(sync(userId)).resolves.toBe('inactive_account');
+      expect(revenueCat.customers.has(userId)).toBe(false);
+    } finally {
+      await revenueCat.close();
+    }
   });
 });

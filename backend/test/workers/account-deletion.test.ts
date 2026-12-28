@@ -14,6 +14,7 @@ import { makeProjectionsProcessor } from '../../src/workers/projections/projecti
 import { deletionCommand, deliveryOf, fakeRevocation } from '../support/account-deletion.ts';
 import { fakeEssayAi, testCorrection, testTranscription } from '../support/essay-ai.ts';
 import { memoryEssayImages } from '../support/essay-images.ts';
+import { fakeSubscriptionProvider } from '../support/subscription-provider.ts';
 import { memoryStore, TEST_ESSAY_RULES } from '../support/memory-store.ts';
 
 const NOW = new Date('2026-10-31T12:00:00Z');
@@ -22,7 +23,8 @@ const logger = pino({ level: 'silent' });
 async function setup(revocation = fakeRevocation()) {
   const store = memoryStore(() => NOW);
   const storage = memoryEssayImages();
-  const deps = { uow: store.uow, images: storage.images, logger, now: () => NOW, newId: randomUUID };
+  const subscriptions = fakeSubscriptionProvider(() => NOW);
+  const deps = { uow: store.uow, images: storage.images, subscriptions, logger, now: () => NOW, newId: randomUUID };
   const userId = await store.uow.run((tx) => tx.users.findOrCreate('apple', 'aluno'));
   store.setPlan(userId, 'PREMIUM');
   store.acceptAi(userId);
@@ -39,7 +41,7 @@ async function setup(revocation = fakeRevocation()) {
     return store.state.outbox.at(-1)!.message;
   };
   const process = makeAccountDeletionProcessor({ ...deps, revocation: revocation.port });
-  return { store, storage, deps, userId, revocation, submitEssay, requestDeletion, process };
+  return { store, storage, subscriptions, deps, userId, revocation, submitEssay, requestDeletion, process };
 }
 
 const deadLetters = (store: ReturnType<typeof memoryStore>) => store.state.outbox.filter((r) => r.message.type === 'MessageDeadLettered');
@@ -77,6 +79,19 @@ describe('Worker account-deletion', () => {
     await process(deliveryOf(message, 1));
     expect(store.state.users.size).toBe(0);
     expect(store.state.deletions.get(userId)?.completedAt).toEqual(NOW);
+  });
+
+  it('apaga o cliente no provedor de assinaturas antes dos dados, e tenta de novo se ele estiver fora do ar', async () => {
+    const { store, subscriptions, userId, requestDeletion, process } = await setup();
+    const message = await requestDeletion();
+    subscriptions.fail(true);
+    await expect(process(deliveryOf(message))).rejects.toThrow('Provedor fora do ar');
+    expect(store.state.users.size).toBe(1);
+
+    subscriptions.fail(false);
+    await process(deliveryOf(message, 1));
+    expect(subscriptions.deleted).toEqual([userId]);
+    expect(store.state.users.size).toBe(0);
   });
 
   it('uma falha ao revogar não segura o apagamento, e a nova tentativa usa o token já obtido', async () => {

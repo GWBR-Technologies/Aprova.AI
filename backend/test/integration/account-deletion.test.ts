@@ -15,6 +15,7 @@ import { makeRefreshHandler } from '../../src/application/auth/refresh.handler.t
 import { makeRegisterPushTokenHandler } from '../../src/application/commands/register-push-token.handler.ts';
 import { makeRequestAccountDeletionHandler } from '../../src/application/commands/request-account-deletion.handler.ts';
 import type { OutboxMessage } from '../../src/application/messages.ts';
+import { unconfiguredSubscriberRemoval } from '../../src/infrastructure/billing/unconfigured.subscription-provider.adapter.ts';
 import { createDatabase, type Database } from '../../src/infrastructure/persistence/database.ts';
 import { answerKeys, examPapers, questions } from '../../src/infrastructure/persistence/schema-content.ts';
 import { drizzleUnitOfWork } from '../../src/infrastructure/persistence/unit-of-work.ts';
@@ -127,7 +128,7 @@ describe.skipIf(!dbUrl)('exclusão de conta com PostgreSQL', () => {
     return rows[0]!.envelope;
   };
   const processDeletion = async (user: string, revocation = fakeRevocation()) =>
-    makeAccountDeletionProcessor({ uow: drizzleUnitOfWork(workerDb), images: storage.images, revocation: revocation.port, logger: pino({ level: 'silent' }), now, newId: randomUUID })(
+    makeAccountDeletionProcessor({ uow: drizzleUnitOfWork(workerDb), images: storage.images, revocation: revocation.port, subscriptions: unconfiguredSubscriberRemoval, logger: pino({ level: 'silent' }), now, newId: randomUUID })(
       deliveryOf(await requestedEvent(user)),
     );
   const authDeps = () => ({
