@@ -67,6 +67,20 @@ export type LibraryTopic = PackTopic & { total: number; requiringConnection: num
 
 export type LibraryPaper = { paper: PackPaper; questions: PackQuestion[] };
 
+export type LibraryQuestion = PracticeQuestion & { exam: ExamId; requiresConnection: boolean };
+
+/** O que uma lista mostra de uma questão, sem o texto dela. */
+export type QuestionSummary = QuestionRef & {
+  exam: ExamId;
+  year: number;
+  number: number;
+  area: StudyArea;
+  subject: string | null;
+};
+
+// Abaixo do limite de parâmetros de uma consulta do SQLite.
+const IDS_PER_QUERY = 500;
+
 const parse = <T>(row: { data: string }) => JSON.parse(row.data) as T;
 
 export function createLibrary(db: LibraryDb, bundled: BundledContent) {
@@ -185,18 +199,47 @@ export function createLibrary(db: LibraryDb, bundled: BundledContent) {
       return rows.map((row) => ({ questionId: row.questionId, requiresConnection: row.requiresConnection === 1 }));
     },
 
-    /** `null`: a questão foi retirada ou anulada. */
-    async practiceQuestion(questionId: string): Promise<PracticeQuestion | null> {
+    /** As questões pedidas que ainda valem, na ordem pedida; retiradas e anuladas ficam de fora. */
+    async questionSummaries(questionIds: string[]): Promise<QuestionSummary[]> {
       await ready();
-      const row = await db.getFirstAsync<{ data: string; year: number; stage: string }>(
-        `SELECT q.data, p.year, p.stage FROM questions q JOIN papers p ON p.paper_id = q.paper_id
+      const found = new Map<string, QuestionSummary>();
+      for (let start = 0; start < questionIds.length; start += IDS_PER_QUERY) {
+        const ids = questionIds.slice(start, start + IDS_PER_QUERY);
+        const rows = await db.getAllAsync<{ data: string; exam: ExamId; year: number }>(
+          `SELECT q.data, p.exam, p.year FROM questions q JOIN papers p ON p.paper_id = q.paper_id
+           WHERE q.annulled = 0 AND q.question_id IN (${ids.map(() => '?').join(', ')})`,
+          ids,
+        );
+        for (const row of rows) {
+          const { questionId, number, area, subject, requiresConnection } = parse<PackQuestion>(row);
+          found.set(questionId, {
+            questionId,
+            number,
+            area,
+            subject,
+            requiresConnection,
+            exam: row.exam,
+            year: row.year,
+          });
+        }
+      }
+      return questionIds.flatMap((id) => found.get(id) ?? []);
+    },
+
+    /** `null`: a questão foi retirada ou anulada. */
+    async practiceQuestion(questionId: string): Promise<LibraryQuestion | null> {
+      await ready();
+      const row = await db.getFirstAsync<{ data: string; year: number; stage: string; exam: ExamId }>(
+        `SELECT q.data, p.year, p.stage, p.exam FROM questions q JOIN papers p ON p.paper_id = q.paper_id
          WHERE q.question_id = ? AND q.annulled = 0`,
         [questionId],
       );
       if (!row) return null;
       const question = parse<PackQuestion>(row);
       const { correctOption } = question;
-      return correctOption === null ? null : { ...question, correctOption, year: row.year, stage: row.stage };
+      return correctOption === null
+        ? null
+        : { ...question, correctOption, year: row.year, stage: row.stage, exam: row.exam };
     },
 
     /** Temas com questão para treino no vestibular, em ordem de matéria e nome. */

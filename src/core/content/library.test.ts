@@ -110,6 +110,17 @@ describe('pacote do app', () => {
   });
 });
 
+describe('resumos para a revisão', () => {
+  it('devolve na ordem pedida, sem as anuladas nem as que não existem', async () => {
+    const summaries = await testLibrary(pack).questionSummaries(['velha', 'anulada', 'sumida', 'primeira']);
+
+    expect(summaries.map((item) => [item.questionId, item.exam, item.year, item.requiresConnection])).toEqual([
+      ['velha', 'enem', 2029, true],
+      ['primeira', 'enem', 2030, false],
+    ]);
+  });
+});
+
 describe('diferenças', () => {
   it('acrescenta, corrige e retira, inclusive as questões de uma prova retirada', async () => {
     const library = testLibrary(pack);
