@@ -11,6 +11,26 @@ function withoutAppleSignIn(config) {
   });
 }
 
+const isBuildProperties = (plugin) => Array.isArray(plugin) && plugin[0] === 'expo-build-properties';
+
+function hasXcodeBefore27() {
+  const { execFileSync } = require('child_process');
+  try {
+    const output = execFileSync('xcodebuild', ['-version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return Number(/Xcode (\d+)/.exec(output)?.[1]) < 27;
+  } catch {
+    return false; // Sem Xcode na máquina, vale o que o app.json declara.
+  }
+}
+
+// Só o app compilado com o Xcode 27 precisa do ciclo de vida por cenas para abrir no iOS 27. Com um
+// Xcode anterior, o projeto iOS continua como era.
+function withSceneSupportForXcode(config) {
+  if (!config.plugins?.some(isBuildProperties) || !hasXcodeBefore27()) return config;
+  const withoutScenes = ([name, props]) => [name, { ...props, ios: { ...props.ios, enableSceneSupport: false } }];
+  return { ...config, plugins: config.plugins.map((plugin) => (isBuildProperties(plugin) ? withoutScenes(plugin) : plugin)) };
+}
+
 function withGoogleOnIos(config) {
   const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
   if (!iosClientId) return config;
@@ -23,6 +43,6 @@ function withGoogleOnIos(config) {
 }
 
 module.exports = ({ config }) => {
-  const app = withGoogleOnIos(config);
+  const app = withGoogleOnIos(withSceneSupportForXcode(config));
   return LOCAL_TEST.test(process.env.EXPO_PUBLIC_DEV_LOGIN_URL ?? '') ? withoutAppleSignIn(app) : app;
 };
