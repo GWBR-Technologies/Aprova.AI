@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { MockExamView } from '@contracts/queries/get-mock-exam-result.query';
 
@@ -12,8 +12,9 @@ const mockApiGet = jest.fn<Promise<unknown>, [string]>();
 const mockRow = jest.fn<Promise<Partial<OutboxRow> | null>, [string, string]>();
 
 jest.mock('@/core/content/instance', () => ({}));
+const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ replace: jest.fn(), back: jest.fn(), push: jest.fn(), canGoBack: () => true }),
+  useRouter: () => ({ replace: jest.fn(), back: jest.fn(), push: mockPush, canGoBack: () => true }),
 }));
 jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedIn', userId: 'user-1' }) }));
 jest.mock('@/core/api/http', () => ({ apiGet: (path: string) => mockApiGet(path) }));
@@ -91,6 +92,22 @@ describe('MockExamResultScreen', () => {
     expect(screen.getByText('7. Ficaram fora do total.')).toBeOnTheScreen();
     expect(screen.getByText(/foi recalculado/)).toBeOnTheScreen();
     expect(screen.queryByText(/pontos|TRI/)).not.toBeOnTheScreen();
+  });
+
+  it('relata uma questão do resultado com o que foi marcado nela', async () => {
+    await renderScreen();
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Relatar um problema na questão 3' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Relatar um problema na questão 4' }));
+
+    expect(mockPush).toHaveBeenNthCalledWith(1, {
+      pathname: '/relatar',
+      params: { from: 'mock_result', questionId: 'q3', version: '1', selected: 'A' },
+    });
+    expect(mockPush).toHaveBeenNthCalledWith(2, {
+      pathname: '/relatar',
+      params: { from: 'mock_result', questionId: 'q4', version: '1' },
+    });
   });
 
   it('sem conexão, não mostra o resultado do servidor', async () => {

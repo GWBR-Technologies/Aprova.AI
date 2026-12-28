@@ -153,6 +153,15 @@ describe('AccountScreen', () => {
     expect(mockPush).toHaveBeenCalledWith('/uso-de-ia');
   });
 
+  it('leva ao feedback geral, também sem conexão', async () => {
+    mockOnline = false;
+    await renderAccount(false, false);
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Enviar feedback' }));
+
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/relatar', params: { from: 'settings' } });
+  });
+
   it('leva à exclusão da conta', async () => {
     await renderAccount();
 

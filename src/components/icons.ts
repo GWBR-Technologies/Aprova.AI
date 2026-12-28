@@ -14,6 +14,7 @@ export { default as CircleCheck } from 'lucide-react-native/icons/circle-check';
 export { default as Clock } from 'lucide-react-native/icons/clock';
 export { default as Download } from 'lucide-react-native/icons/download';
 export { default as FileText } from 'lucide-react-native/icons/file-text';
+export { default as Flag } from 'lucide-react-native/icons/flag';
 export { default as Flame } from 'lucide-react-native/icons/flame';
 export { default as House } from 'lucide-react-native/icons/house';
 export { default as MessageCircle } from 'lucide-react-native/icons/message-circle';

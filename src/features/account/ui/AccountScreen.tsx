@@ -13,6 +13,7 @@ import { OfflineNotice } from '@/components/OfflineNotice';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Settings } from '@/components/icons';
+import { feedbackHref } from '@/constants/feedback';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { session } from '@/core/api/http';
 import { useEssayConsent } from '@/core/consent/essay-ai';
@@ -118,6 +119,11 @@ export function AccountScreen({ preview = false }: { preview?: boolean }) {
       ) : null}
 
       {state.status === 'signedIn' ? <StudyGroup userId={state.userId} /> : null}
+      {state.status === 'signedIn' ? (
+        <Group title="AJUDA">
+          <ListRow label="Enviar feedback" onPress={() => router.push(feedbackHref('settings'))} last />
+        </Group>
+      ) : null}
 
       {error ? <Banner tone="error" announce message={error} /> : null}
       <Button label="Sair da conta" variant="outline" loading={signingOut} onPress={() => void handleSignOut()} />
