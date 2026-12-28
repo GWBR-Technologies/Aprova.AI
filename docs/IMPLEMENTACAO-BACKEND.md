@@ -1082,8 +1082,8 @@ Todo passo pode ser repetido. Só a primeira falha final vai para a `dead-letter
 
 - **Redação na fila.** A partir do pedido, nenhuma redação da conta é enviada à IA: o Worker de correção trata a conta em exclusão como autorização retirada (§7.6). Uma chamada já em andamento termina sem gravar nada do aluno, e o custo dela é gravado sem vínculo.
 - **Projeção atrasada.** `AccountDeleted` faz o projetor apagar de novo as projeções, porque uma tarefa atrasada pode ter regravado uma linha.
-- **Apple.** Enquanto não há a chave da Apple, `unconfiguredAccessRevocation` descarta o código, e o aluno revoga o acesso à mão (TN3194).
-- **Ao ligar a chave da Apple, mude o ponto da troca do código.** Ele vale uma vez e por poucos minutos, e com a fila atrasada venceria antes de o Worker usá-lo. Troque-o na API, durante o pedido, ou guarde o token desde o cadastro, como a TN3194 recomenda.
+- **Apple.** O app manda o código de um login refeito na confirmação. A API o troca por um token ainda no pedido, porque o código vence em poucos minutos e a fila pode atrasar. O Worker revoga o token em `/auth/revoke`. Se a Apple não responder, o código fica guardado e o Worker tenta a troca. Código ou token recusado (`invalid_grant`, `invalid_request`) não é repetido: a conta é excluída, o log registra, e resta ao aluno tirar o acesso nos ajustes da conta Apple (TN3194).
+- **Sem a chave da Apple** (§18), `unconfiguredAccessRevocation` descarta o código, e só há o caminho manual.
 - **Fotos.** Sem armazenamento, `unconfiguredEssayImages` não falha em `removeAllOf`, porque nenhuma foto foi enviada. Por isso, depois que o app começar a receber fotos, nunca retire `PHOTO_BUCKET_NAME` do Worker: a exclusão de conta terminaria sem apagá-las. Com o armazenamento configurado, o Worker falha e tenta de novo se sobrar alguma foto. Uma foto enviada com uma autorização emitida até 10 minutos antes do pedido pode chegar depois do apagamento: só a regra de ciclo de vida do armazenamento a remove.
 - **Tabela nova com dados do aluno:** inclua-a em `write.erase_account` por uma migração que substitua a função. Se ela estiver em `read`, inclua-a em `eraseReadModels`. O teste de integração falha se uma tabela com `user_id` ficar de fora.
 
@@ -1651,6 +1651,7 @@ Somente nomes: valores nunca entram no repositório, nos logs nem nesta document
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_ID` | Validação do `idToken` | Valores públicos |
 | `ACCOUNT_DELETION_WEB_ORIGIN` | Origem da página web de exclusão de conta (§12.4), só na API | Opcional; `https://` sem barra no fim. Sem ela, nenhum navegador alcança a API |
 | `APPLE_WEB_CLIENT_ID` | Services ID do login da Apple nessa página, só na API | Opcional; valor público. O do Google entra em `GOOGLE_CLIENT_IDS` |
+| `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Revogação do acesso na exclusão de conta (§9.10), **na API e no Worker** | Opcionais, sempre as três. A chave é **segredo**: o arquivo `.p8` do Sign in with Apple em base64, numa linha (`base64 -w0 AuthKey_XXXX.p8`; no Mac, `base64 -i AuthKey_XXXX.p8`). Com elas, o Worker também precisa de `APPLE_CLIENT_ID` |
 | `TEAM_API_KEYS` | Consulta da equipe (§12.5), só na API | Pares `nome:sha256-da-chave` separados por vírgula. Sem ela, a rota não existe |
 | `REVENUECAT_WEBHOOK_AUTHORIZATION` | Avisos do RevenueCat (§14), só na API | **Segredo**, opcional; o valor exato do cabeçalho `Authorization` cadastrado no painel deles. Sem ela, a rota não existe |
 | `REVENUECAT_SECRET_API_KEY`, `REVENUECAT_PROJECT_ID` | Consulta e exclusão do assinante (§14), só no Worker | Opcionais, sempre as duas. A chave é **segredo** e da API v2. Sem elas, a fila `billing` não é consumida |
@@ -1784,7 +1785,7 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 | Sentry (P9) | Marco B6 |
 | Envio real de push | Credenciais do Firebase e da Apple e build de desenvolvimento |
 | Venda do Premium | Contas nas lojas e no RevenueCat (§14) e compra no app |
-| Revogação automática do acesso na Apple | Chave privada da Apple no servidor |
+| Revogação automática do acesso na Apple, pronta (§21.21) | Chave privada da Apple no servidor |
 | Página de exclusão de conta na web, exigida pelo Google Play | Hospedagem e identificadores de login da web |
 | Cópia periódica dos registros de exclusão para fora do banco | Agendamento pelo DevOps |
 | Prazos de retenção, inclusive os da limpeza periódica (§8.4) | LGPD |
@@ -1912,7 +1913,7 @@ COMMIT;
 
 Validação em `backend/`, com PostgreSQL 18 e Redis 8.2 descartáveis: `typecheck` e `lint` sem erros; 300 testes passando, dos quais 55 de integração. A `0006` foi aplicada, desfeita e reaplicada num banco vazio, com o esquema igual no fim.
 
-Sem verificação: revogação real na Apple e apagamento de fotos num armazenamento real.
+Sem verificação: revogação real na Apple (§21.21) e apagamento de fotos num armazenamento real.
 
 ### 21.9 Armazenamento das fotos (27/12/2026)
 
@@ -2029,7 +2030,7 @@ O servidor aceita a página com login (§12.4 e §13.1), desligada até haver co
 
 - **A página entra com `createIfMissing: false`** (§13.1). Quem usar um login diferente do app recebe `404` `ACCOUNT_NOT_FOUND`, sem criar conta. Sem esse campo, o login cria uma conta vazia, a página a exclui, e a do app continua. O campo e o código de erro entraram nos contratos e esperam aprovação.
 - O Services ID precisa estar ligado ao identificador principal do app na Apple, para o `sub` ser o mesmo nos dois logins. Sem verificação com contas reais.
-- Na Apple, um código de autorização obtido na página pertence ao Services ID. Ao ligar a revogação (§9.10), a troca precisa usar o identificador que o emitiu.
+- Na Apple, um código de autorização obtido na página pertence ao Services ID. A revogação (§9.10) só conhece o identificador do app, então a página não deve mandar o código: ele seria recusado, e a conta seria excluída sem revogar o acesso.
 
 ### 21.18 RevenueCat (28/12/2026)
 
@@ -2077,3 +2078,9 @@ A assinatura, os relatos, a página de exclusão e o RevenueCat foram relidos po
 - texto com o caractere nulo, data fora do intervalo do Postgres e cursor sem UUID davam erro interno (§12.2).
 
 Não há migração, contrato nem biblioteca nova.
+
+### 21.21 Revogação do acesso na Apple (28/12/2026)
+
+A exclusão de conta revoga o acesso do Sign in with Apple, como a Apple pede (§9.10). O adaptador fala com a API REST por HTTP e assina com o `jose`, que já era usado. Sem as variáveis do §18, nada muda. O contrato já previa o código, e não há migração nem biblioteca nova.
+
+O formato foi conferido na documentação da Apple em 28/12/2026 (Token validation, Token revocation, TN3107 e TN3194), e os testes usam um servidor local que confere a assinatura. **Sem verificação com a Apple de verdade**, porque falta a chave. Ao ligar, exclua uma conta de teste que entrou com a Apple e veja se o app some da lista em Ajustes, na conta Apple do aparelho.
