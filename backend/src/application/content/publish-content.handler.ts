@@ -1,16 +1,21 @@
 import { coversPaper } from '../../domain/content/paper-coverage.ts';
+import { assetIdsOf } from '../../domain/content/image.ts';
 import { contentBlockers, questionBlockers } from '../../domain/content/release.ts';
 import { InvalidCommand } from '../errors.ts';
 import type {
   ContentAdminTx,
   ContentAdminUnitOfWork,
+  ContentDraft,
   DraftQuestion,
   EssayThemeDraft,
   ExamPaperDraft,
+  LoadedContent,
   QuestionToPublish,
 } from '../ports/content-admin.port.ts';
+import type { ContentImagePort } from '../ports/content-image.port.ts';
+import { questionBlocks } from './question-blocks.ts';
 
-type Deps = { uow: ContentAdminUnitOfWork; now: () => Date; newId: () => string };
+type Deps = { uow: ContentAdminUnitOfWork; images: Pick<ContentImagePort, 'put'>; now: () => Date; newId: () => string };
 
 export type HeldItem = { item: string; reasons: string[] };
 export type PublishReport = {
@@ -21,7 +26,11 @@ export type PublishReport = {
   recalculating: number; // simulados que serão corrigidos de novo
 };
 
-/** Publica o que pode ser publicado do rascunho revisado e lista o que ficou de fora. */
+/**
+ * Publica o que pode ser publicado do rascunho revisado e lista o que ficou de fora. As imagens saem
+ * antes e fora da transação: se uma falhar, nada é publicado, e o que sobrar no armazenamento não é
+ * servido.
+ */
 export function makePublishContentHandler(deps: Deps) {
   const eventOf = (aggregateId: string, aggregateVersion: number, at: Date, operationId: string) => ({
     eventId: deps.newId(),
@@ -33,29 +42,40 @@ export function makePublishContentHandler(deps: Deps) {
     causationId: operationId,
   });
 
-  return (slug: string): Promise<PublishReport> =>
-    deps.uow.run(async (tx) => {
+  return async ({ draft: { slug }, hash, images }: LoadedContent): Promise<PublishReport> => {
+    const readyDraft = async (tx: ContentAdminTx): Promise<ContentDraft> => {
       const current = await tx.drafts.lock(slug);
       if (!current) throw new InvalidCommand(`${slug} ainda não foi importado`);
       if (current.publishedAt) throw new InvalidCommand('esta versão já foi publicada; importe uma versão nova');
       if (!current.reviewedBy) throw new InvalidCommand('falta a revisão de uma segunda pessoa');
+      if (current.contentHash !== hash) throw new InvalidCommand('a pasta está diferente do rascunho revisado');
+      return current.content;
+    };
 
-      const { content } = current;
+    for (const assetId of releasedAssetIds(await deps.uow.run(readyDraft))) {
+      const bytes = images.get(assetId);
+      if (!bytes) throw new InvalidCommand(`imagem ${assetId} ausente da pasta`);
+      await deps.images.put(assetId, bytes);
+    }
+
+    return deps.uow.run(async (tx) => {
+      const content = await readyDraft(tx);
       const at = deps.now();
       const report = content.kind === 'exam-paper' ? await publishPaper(tx, content, at) : await publishTheme(tx, content, at);
       await tx.drafts.markPublished(slug, at);
       return report;
     });
+  };
 
   async function publishTheme(tx: ContentAdminTx, draft: EssayThemeDraft, at: Date): Promise<PublishReport> {
-    const blockers = contentBlockers({ licenseStatus: draft.licenseStatus, blocks: draft.instructions });
+    const blockers = contentBlockers(draft);
     if (blockers.length > 0) throw new InvalidCommand(`nada a publicar: ${blockers.join('; ')}`);
 
     // Texto de apoio sem liberação não é copiado: a tela avisa e leva à prova oficial.
     const supportTexts = draft.supportTexts.map((t, i) => ({
       item: `texto de apoio ${i + 1}`,
       content: t.content,
-      reasons: contentBlockers({ licenseStatus: t.licenseStatus, blocks: t.content }),
+      reasons: contentBlockers(t),
     }));
     const held = supportTexts.filter((t) => t.reasons.length > 0);
 
@@ -95,7 +115,7 @@ export function makePublishContentHandler(deps: Deps) {
     const released: QuestionToPublish[] = [];
     const held: HeldItem[] = [];
     for (const question of draft.questions) {
-      const reasons = questionBlockers({ licenseStatus: question.licenseStatus, blocks: blocksOf(question), hasAnswerKey: question.answerKey !== null });
+      const reasons = blockersOf(question);
       if (reasons.length > 0 || !question.answerKey) {
         held.push({ item: `questão ${question.number}${question.foreignLanguage ? ` (${question.foreignLanguage})` : ''}`, reasons });
         continue;
@@ -140,7 +160,17 @@ export function makePublishContentHandler(deps: Deps) {
   }
 }
 
-const blocksOf = (q: DraftQuestion) => [...q.statement, ...q.options.flatMap((o) => o.content), ...(q.explanation?.content ?? [])];
+const blockersOf = (q: DraftQuestion) => questionBlockers({ licenseStatus: q.licenseStatus, hasAnswerKey: q.answerKey !== null });
+
+/** Só as imagens do que vai ser publicado: a de um item sem liberação não sai da pasta. */
+function releasedAssetIds(draft: ContentDraft): string[] {
+  if (draft.kind === 'exam-paper') {
+    const released = draft.questions.filter((q) => blockersOf(q).length === 0);
+    return assetIdsOf(released.flatMap((q) => questionBlocks(q, q.explanation?.content ?? null)));
+  }
+  if (contentBlockers(draft).length > 0) return [];
+  return assetIdsOf([...draft.instructions, ...draft.supportTexts.filter((t) => contentBlockers(t).length === 0).flatMap((t) => t.content)]);
+}
 
 function summary(held: HeldItem[]): string {
   const counts = new Map<string, number>();

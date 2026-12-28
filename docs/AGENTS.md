@@ -6,7 +6,7 @@ Este é o único `AGENTS.md` do repositório e contém as instruções compartil
 
 `Aprova.AI` é um aplicativo para Android e iOS, feito com Expo 57, React Native 0.86, React 19 e TypeScript estrito, para estudo para o Enem, a Fuvest e outros vestibulares brasileiros, com apoio e correção por IA (GPT 6.1 - Terra).
 
-A arquitetura é Event-Driven Architecture + CQRS, com BullMQ + Redis para filas e Workers em segundo plano para a IA. A fonte de verdade é `docs/ARQUITETURA.md` (com o PDF `docs/ARQUITETURA.pdf`). Os guias `docs/IMPLEMENTACAO-FRONTEND.md`, `docs/IMPLEMENTACAO-BACKEND.md` e `docs/IMPLEMENTACAO-DEVOPS.md` detalham a implementação de cada equipe e derivam dela. A correção de redação por IA é exclusiva do plano Premium, com 4 correções por mês, e a regra é aplicada no servidor (D9). Recursos devem ter opção gratuita; custo só com aprovação explícita, exceto a IA (D10).
+A arquitetura é Event-Driven Architecture + CQRS, com BullMQ + Redis para filas e Workers em segundo plano para a IA. A fonte de verdade é `docs/ARQUITETURA.md` (com o PDF `docs/ARQUITETURA.pdf`). Os guias `docs/IMPLEMENTACAO-FRONTEND.md`, `docs/IMPLEMENTACAO-BACKEND.md` e `docs/IMPLEMENTACAO-DEVOPS.md` detalham a implementação de cada equipe e derivam dela. A correção de redação por IA é exclusiva do plano Premium, com 5 correções por mês, e a regra é aplicada no servidor (D9). Recursos devem ter opção gratuita; custo só com aprovação explícita, exceto a IA (D10).
 
 O app já tem navegação (Expo Router), cliente HTTP, sessão, outbox local em SQLite, redação com plano Premium e cota, aviso por push e a identidade visual (`docs/DESIGN.md`). Ainda não há telas de questões, rotina, simulados e desempenho (faltam contratos do produto). O backend em `backend/` está implementado até o marco B4 (estado no §21 de `docs/IMPLEMENTACAO-BACKEND.md`). A orientação é retrato e a interface é clara (`app.json`). O script `web` existe, mas as dependências web não estão declaradas.
 
@@ -77,7 +77,8 @@ Os scripts existentes são `npm run start`, `npm run android`, `npm run ios`, `n
 - Não leia, imprima, altere ou versione segredos, credenciais, `.env` ou `.npmrc`. O `.gitignore` atual cobre `.env*.local`, não `.env`.
 - Não adicione, atualize, remova ou substitua dependências sem aprovação explícita.
 - Não faça commit, push, publicação ou release sem autorização explícita.
-- Mensagens de commit seguem o padrão do histórico, `(tipo): Frase no passado`, como em `(docs): Adicionado README.md completo e estruturado desta fase inicial`. Não mencione assistentes de IA nem `Co-Authored-By` em commits ou descrições de PR. Um commit por assunto.
+- Exceção para o Claude: ao invocar uma skill de papel de `.claude/skills/` (`/backend`, `/frontend`, `/devops`, `/qa`, `/arquiteto` ou `/estagiario`), o commit, o envio da própria branch e a abertura de PR para `development` fazem parte do trabalho da skill, seguindo as CONSTRAINTS dela. Cada commit e cada push continua passando pela confirmação pedida em `.claude/settings.json`. Deploy, push em `master` e push forçado continuam proibidos.
+- Mensagens de commit seguem o padrão do histórico, `(tipo): Frase no passado`, como em `(docs): Adicionado README.md completo e estruturado desta fase inicial`. Não mencione assistentes de IA nem `Co-Authored-By` em commits ou descrições de PR. Um commit por assunto. Nas skills de papel valem o formato e o agrupamento de commits definidos na própria skill.
 - Não use exclusão recursiva, `git clean` ou `git reset --hard`.
 - Solicite direção antes de mudanças que definam dados de estudo, ações irreversíveis, permissões, segurança, dados pessoais ou o contrato com a IA.
 

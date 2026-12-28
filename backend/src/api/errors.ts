@@ -13,6 +13,7 @@ import {
   PremiumRequired,
   Unauthenticated,
 } from '../application/errors.ts';
+import { ContentImagesUnavailable } from '../application/ports/content-image.port.ts';
 import { EssayImagesUnavailable } from '../application/ports/essay-image.port.ts';
 
 import type { ApiError, ErrorCode } from '@contracts/api-error.ts';
@@ -85,7 +86,7 @@ function classify(err: unknown): { code: ErrorCode; details?: Record<string, unk
   if (err instanceof EssayQuotaExceeded) return { code: 'ESSAY_QUOTA_EXCEEDED', details: err.details };
   if (err instanceof EssayPagesMissing) return { code: 'ESSAY_PAGES_MISSING', details: err.details };
   if (err instanceof EssaySubmissionLimitReached) return { code: 'RATE_LIMITED', details: err.details };
-  if (err instanceof EssayImagesUnavailable) return { code: 'SERVICE_UNAVAILABLE' };
+  if (err instanceof EssayImagesUnavailable || err instanceof ContentImagesUnavailable) return { code: 'SERVICE_UNAVAILABLE' };
   if (err instanceof NotFound) return { code: 'NOT_FOUND' };
   if (err instanceof CommandIdConflict) return { code: 'COMMAND_ID_CONFLICT' };
 
