@@ -927,6 +927,8 @@ Aprovadas em 27/12/2026: `expo-font`, `@expo-google-fonts/poppins`, `@expo-googl
 
 Aprovada em 28/12/2026: `react-native-purchases` 11.1.1 (SDK do RevenueCat, licença MIT), para comprar e restaurar o Premium. A série 12 exige o React Native 0.88, e o app está na 0.86. Só essa biblioteca foi aprovada; as telas prontas do `react-native-purchases-ui` não são usadas.
 
+Aprovada em 28/12/2026: `expo-build-properties` 57.0.24 (plugin oficial do Expo, só de configuração), para ligar o ciclo de vida por cenas no iOS (§18.17).
+
 ### 18.5 Limitações conhecidas
 
 - Se o app for encerrado durante a captura, a foto ainda não enviada pode ficar no cache da câmera até o sistema limpá-lo ou a conta ser excluída.
@@ -1055,4 +1057,13 @@ Feito em Linux, numa cópia limpa, em 28/12/2026. Xcode, simulador, aparelho e `
 - **Simulador.** Com o direito de Entrar com a Apple, o `expo run:ios` exige certificado de desenvolvimento até no simulador. Com `EXPO_PUBLIC_DEV_LOGIN_URL` apontando para a própria máquina, o `app.config.js` tira esse direito. A build normal o mantém e precisa do certificado no Mac.
 - **Android no tema escuro.** O `userInterfaceStyle` pede `expo-system-ui`, não aprovada; sem ela, janelas do sistema podem aparecer escuras.
 - **iPad.** O `app.json` declara suporte a tablet e o layout só foi validado em 393×852.
+
+### 18.17 Xcode 27
+
+O app compilado com o Xcode 27 só abre direito no iOS 27 com o ciclo de vida por cenas ([expo/fyi](https://github.com/expo/fyi/blob/main/ios-scene-lifecycle.md)). O `app.json` liga `ios.enableSceneSupport`, e o `app.config.js` desliga quando o `xcodebuild` da máquina é anterior ao 27.
+
+- **Xcode 26.** O projeto iOS continua como antes: a única diferença no que o prebuild gera são três chaves do `Podfile.properties.json` com o valor que já era o padrão.
+- **Troca de Xcode.** A pasta `ios/` gerada com um não serve para o outro: refaça com `npx expo prebuild --clean`.
+- **Conferido em Linux**, com um `xcodebuild` falso: o projeto gerado nos dois casos e o Android sem diferença. **Só um Mac confirma** a compilação, a abertura no iOS 27 e os links e avisos sob cenas.
+- **Xcode 27.2.** O `npx expo run:ios` pode parar em "Device Hub or Simulator is installed but is identified as 'com.apple.dt.Xcode'" ([expo/expo#52721](https://github.com/expo/expo/issues/52721)). O `@expo/cli` 57.0.35, o mais novo do SDK 57 em 28/12/2026, ainda tem o mesmo código. O Expo não foi atualizado por isso.
 
