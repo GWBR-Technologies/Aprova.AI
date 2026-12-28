@@ -166,7 +166,10 @@ export const mockExams = write.table(
     createdAt: timestamptz('created_at').notNull().defaultNow(),
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
   },
-  (t) => [check('mock_exams_status_check', sql`${t.status} IN ('processing', 'completed', 'failed')`)],
+  (t) => [
+    check('mock_exams_status_check', sql`${t.status} IN ('processing', 'completed', 'failed')`),
+    index('mock_exams_user').on(t.userId),
+  ],
 );
 
 export const outbox = write.table(
@@ -253,9 +256,10 @@ export const essayView = read.table(
   (t) => [index('essay_view_user').on(t.userId, t.createdAt.desc())],
 );
 
+// Obsoleta: nunca recebeu linhas. O desempenho é montado na consulta, a partir das outras projeções.
 export const performanceSummary = read.table('performance_summary', {
   userId: uuid('user_id').primaryKey(),
-  data: jsonb('data').$type<Record<string, unknown>>().notNull(), // campos definidos com o produto
+  data: jsonb('data').$type<Record<string, unknown>>().notNull(),
   asOf: timestamptz('as_of').notNull(),
 });
 
