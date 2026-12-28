@@ -21,6 +21,9 @@ As telas de início, conquistas e compartilhamento mostram hoje sequência, XP, 
 | --- | --- |
 | Dia de estudo | Um dia em `America/Sao_Paulo` com pelo menos um destes: 5 questões diferentes respondidas, 15 minutos de foco, um simulado concluído ou uma redação enviada. Os valores são constantes. |
 | Data do fato | A do aparelho: hora da resposta, fim do simulado, fim da sessão de foco, envio da redação. Data no futuro vale como a do recebimento. |
+| Fim da sessão de foco | O comando não traz essa hora: vale o início mais o foco e as pausas, nunca depois do recebimento. Uma sessão que cruza a meia-noite conta no segundo dia na sequência, mas no primeiro no resumo de foco, que usa o início. |
+| Simulado | Conta depois de corrigido, no dia em que terminou no aparelho. As questões respondidas nele somam às do treino, sem repetir. |
+| Redação | O dia do envio. As enviadas antes de essa hora ser guardada contam no dia do recebimento. |
 | Sequência atual | Dias de estudo seguidos que terminam hoje ou ontem. Hoje sem estudo ainda não a quebra. |
 | Recorde | A maior sequência já feita. |
 | Resposta que chega atrasada | Conta no dia em que foi feita, e a sequência é refeita. Quem estudou sem conexão não perde o dia. |
@@ -42,7 +45,7 @@ export type StudyStreakView = {
 };
 ```
 
-Sem comando nem evento novo. Uma projeção de atividade por dia, alimentada por `QuestionAnswered`, `MockExamProcessed`, `RoutineProgressRecorded` e `EssaySubmitted`, recalculada a partir do write store, do mesmo modo que o progresso por questão. Entra na exclusão de conta.
+Sem comando nem evento novo. O servidor guarda as quantidades de cada dia e aplica a meta na leitura: se a meta mudar, a sequência passada muda junto, sem reconstrução. Uma projeção de atividade por dia, alimentada por `QuestionAnswered`, `MockExamProcessed`, `RoutineProgressRecorded` e `EssaySubmitted`, recalculada a partir do write store, do mesmo modo que o progresso por questão. Entra na exclusão de conta.
 
 Sem conexão, o app mostra a última cópia somada ao que fez no aparelho, pela mesma regra.
 
