@@ -9,6 +9,9 @@ const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 
 let googleConfigured = false;
 
+/** O cliente a usar, ou `undefined` quando falta configuração: no iOS, a biblioteca recusa sem o dele. */
+const googleClient = () => (Platform.OS === 'ios' && !googleIosClientId ? undefined : googleWebClientId);
+
 export class SignInUnavailableError extends Error {
   constructor() {
     super('Login indisponível neste aparelho.');
@@ -30,8 +33,9 @@ export type ProviderCredential = {
 
 /** `null` quando o usuário cancela a tela do provedor. */
 export async function getGoogleCredential(): Promise<ProviderCredential | null> {
-  if (!googleWebClientId) throw new SignInUnavailableError();
-  configureGoogle(googleWebClientId);
+  const webClientId = googleClient();
+  if (!webClientId) throw new SignInUnavailableError();
+  configureGoogle(webClientId);
   const response = await GoogleSignin.signIn();
   if (isCancelledResponse(response)) return null;
   const { idToken } = response.data;

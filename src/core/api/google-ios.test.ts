@@ -32,6 +32,17 @@ describe('login com Google no iOS', () => {
     expect(mockConfigure).toHaveBeenCalledWith({ webClientId: 'web.apps.googleusercontent.com', iosClientId: IOS_CLIENT });
   });
 
+  it('sem o cliente do iOS, avisa que o login está indisponível sem chamar a biblioteca', async () => {
+    process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID = 'web.apps.googleusercontent.com';
+    let signIn!: typeof import('./provider-sign-in');
+    jest.isolateModules(() => {
+      signIn = jest.requireActual<typeof import('./provider-sign-in')>('./provider-sign-in');
+    });
+
+    await expect(signIn.getGoogleCredential()).rejects.toThrow('Login indisponível neste aparelho.');
+    expect(mockConfigure).not.toHaveBeenCalled();
+  });
+
   it('registra no app o retorno do login a partir do cliente do iOS', () => {
     process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = IOS_CLIENT;
 
