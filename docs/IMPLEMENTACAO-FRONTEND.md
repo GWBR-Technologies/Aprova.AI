@@ -679,7 +679,7 @@ A exclusão da conta apaga o simulado em andamento; sair da conta não apaga.
 
 ### 10.3 Questões e rotina (`questions`, `routine`)
 
-O treino lê `GET /v1/questions?exam=&area=&topicId=&after=`, que traz o gabarito, e mostra certo ou errado na hora, com a explicação quando houver; a resposta segue pelo outbox com a `answerKeyVersion` recebida. Os temas vêm de `GET /v1/topics?exam=`. Não há contrato do que o aluno já respondeu, então cada visita começa das provas mais recentes.
+O treino lê o acervo do aparelho (§18.8), que traz o gabarito, e mostra certo ou errado na hora, com a explicação quando houver; a resposta segue pelo outbox com a `answerKeyVersion` do acervo. O que o aluno já respondeu é pulado, e a revisão de erros é montada no aparelho (§18.9).
 
 `AnswerQuestion` e `RecordRoutineProgress` são comandos rápidos, sem IA. A interface registra a ação localmente na hora (estado visual de “respondida”) e o servidor atualiza as estatísticas de forma assíncrona. As telas de estatística exibem o `asOf` e não prometem que a resposta recém-dada já está contabilizada.
 
@@ -856,10 +856,10 @@ Atualizado em 27/12/2026 (questões e simulados). Verificação: `npm run lint`,
 | F1 | Feito | `theme.ts` (identidade em `docs/DESIGN.md`), componentes, cliente HTTP com classificação de erro e renovação única, Expo Router |
 | F2 | Código feito, sem verificação | Sessão, refresh rotativo, login Google e Apple. A API de autenticação (B2) está pronta; falta o cliente OAuth do Google para iOS, para configurar o plugin `@react-native-google-signin` com o `iosUrlScheme` e conferir o login em aparelho |
 | F3 | Feito | Outbox em SQLite com testes sobre SQL real (`node:sqlite`). Comandos: `SubmitEssay` (com o envio das páginas), `RecordConsent`, `AnswerQuestion`, `CompleteMockExam`, `UpdateStudyProfile`, `SaveStudySchedule`, `RecordRoutineProgress` e `RegisterPushToken` |
-| F4 | Feito para redação, questões, simulados e rotina | `GetEssay`, `GetEssayList` (paginada), `GetEssayThemeList`, `GetEssayTheme`, `GetConsents`, `GetEntitlements`, `GetStudyProfile`, `GetStudySchedule`, `GetFocusSummary`, `GetContentChanges`, `GetContentAsset`, `GetMockExamHistory` e `GetMockExamResult`; assuntos, questões e provas são lidos do acervo local (§18.8); intervalo crescente e parada aos 5 minutos na redação e no simulado. Telas de desempenho dependem do F7 |
+| F4 | Feito para redação, questões, simulados e rotina | `GetEssay`, `GetEssayList` (paginada), `GetEssayThemeList`, `GetEssayTheme`, `GetConsents`, `GetEntitlements`, `GetStudyProfile`, `GetStudySchedule`, `GetFocusSummary`, `GetContentChanges`, `GetContentAsset`, `GetMockExamHistory` e `GetMockExamResult`; assuntos, questões e provas são lidos do acervo local (§18.8); intervalo crescente e parada aos 5 minutos na redação e no simulado. O desempenho lê `GetPerformanceSummary` e a revisão, `GetQuestionProgress` |
 | F5 | Feito para o envio por foto; sem conferência em aparelho | Gate Premium, cota do servidor, escolha do tema, proposta, aceite do uso de IA, envio das páginas pelo outbox, estados do §6.5, rejeições, reenvio e o resultado da correção (nota, competências, ponto forte e a melhorar, comentários, transcrição e motivo da nota zero) |
 | F6 | Código feito, sem verificação | Recebimento, validação do corpo, invalidação e abertura da tela por `aprovaai://`; o pedido de permissão aparece depois de um envio, o token vai pelo outbox e sai no logout. Sem o `projectId` do EAS o app não pede permissão nem registra. Os lembretes dos blocos e os avisos dos cronômetros são locais (§18.7) e não dependem do `projectId` |
-| F7 | Parcial | Treino e simulados ligados, sem conferência em aparelho. Desempenho, fila de erros, XP e conquistas continuam sem contrato ou regra (abaixo) |
+| F7 | Parcial | Treino, simulados, desempenho e revisão de erros ligados, sem conferência em aparelho. XP e conquistas continuam sem regra (abaixo) |
 | F8 | Não iniciado | Sem Sentry (P9 não aprovada), sem auditoria com TalkBack e VoiceOver, sem build de loja |
 
 As telas do canvas foram trazidas para o app (tema único, cinco abas, rotas de foco). O que não tem backend nem conteúdo aprovado só existe em desenvolvimento: fila e revisão de conteúdo, resultado de redação, conquistas, compartilhar, planos e assistentes. Início, Redação e Perfil mostram estado vazio ou só o que já funciona; Estudo e Simulados mostram o conteúdo publicado ou dizem que não há. Histórico de redações e de simulados, questionário, objetivo de nota, cronograma, tempos do Pomodoro e sessões de foco usam dados do servidor.
@@ -900,8 +900,7 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | Limites de 4 páginas e 8 MiB, e o formato de `url` e `fields` | Produto e Back-End | O app repete os limites do servidor; o formato fica isolado em `core/api/upload.ts` |
 | Chave da Apple no servidor | DevOps | A conta é excluída, mas o acesso pela Apple não é revogado sozinho: o app orienta o aluno a retirá-lo |
 | Aprovação de P1 e P9 | Produto | Sem Sentry |
-| Resumo de desempenho | Back-End e produto | `GET /v1/me/performance` responde `404`: nenhuma projeção grava o resumo, e o formato dele não está definido. O app não o consulta; os acertos aparecem no resultado de cada simulado |
-| Fila de erros e questões já respondidas | Produto e Back-End | Não há contrato: a fila existe só em desenvolvimento e o treino recomeça das provas mais recentes |
+| Regras de desempenho e de revisão | Produto | Marcadas como proposta na spec: revisão em 1, 3 e 7 dias, matéria forte e fraca com 10 questões e treino pulando o já respondido |
 | Regras de lembrete | Produto | O app faz a recomendação da equipe (desligados até o aluno ligar, um aviso por dia e horário). Aviso no minuto exato no Android exigiria a permissão de alarme exato, que não foi pedida |
 | Regras de XP e conquistas | Produto | Conquistas existem só em desenvolvimento |
 | Publicação de provas e direito de uso | Produto e DevOps | O pacote vai dentro do app: só entra conteúdo com licença confirmada. Sem pacote, Estudo e Simulados ficam vazios até a primeira sincronização |
@@ -977,5 +976,16 @@ Limitações, nenhuma conferida em aparelho real:
 
 - A primeira abertura depois de instalar importa o pacote inteiro; o tempo em aparelho não foi medido.
 - Um pacote grande fica no bundle do app mesmo depois de importado.
-- O progresso por questão (revisão de erros e “ainda não respondidas”) é da FE-17.
+- O progresso por questão (revisão de erros e “ainda não respondidas”) está no §18.9.
+
+### 18.9 Desempenho e revisão de erros
+
+Segue `docs/specs/desempenho-e-revisao.md`.
+
+- **Progresso.** `GET /v1/me/question-progress`, em páginas, ao abrir o Estudo ou a revisão; a cópia fica no aparelho. Cada resposta do treino também é gravada no aparelho e, por questão, vale a mais nova.
+- **Fila.** Montada no aparelho: vencidas até hoje em `America/Sao_Paulo`, sem as retiradas e anuladas. O respondido depois do que o servidor sabe sai da fila do dia.
+- **Treino.** Pula o que já foi respondido e oferece ver todas de novo. Só o que está no aparelho é lido, para começar sem esperar a rede.
+- **Desempenho.** Calculado no servidor; sem conexão, a tela só leva à revisão.
+
+Limitações: num aparelho novo, o treino só pula o já respondido depois que o progresso for baixado uma vez, pelo Estudo ou pela revisão; a resposta de um simulado só entra na fila depois que o servidor o corrigir.
 
