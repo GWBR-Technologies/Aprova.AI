@@ -1,4 +1,4 @@
-import { Unauthenticated } from '../errors.ts';
+import { AccountDeleting, Unauthenticated } from '../errors.ts';
 import type { AccessTokenPort } from '../ports/auth.port.ts';
 import type { UnitOfWork } from '../ports/unit-of-work.port.ts';
 
@@ -18,6 +18,8 @@ export function makeRefreshHandler(deps: Deps) {
     const rotated = await deps.uow.run(async (tx) => {
       const stored = await tx.refreshTokens.findForUpdate(request.refreshToken);
       if (!stored) return null;
+      // Diz ao app que perdeu o 202 que o pedido de exclusão foi aceito. Só quem tem um token da conta chega aqui.
+      if (!(await tx.accounts.isActive(stored.userId))) throw new AccountDeleting();
       if (stored.revokedAt) {
         // Token já usado apresentado de novo: indício de roubo, a família inteira cai (§13.2 do guia).
         await tx.refreshTokens.revokeFamily(stored.familyId, now);

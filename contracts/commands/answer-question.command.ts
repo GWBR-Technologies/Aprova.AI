@@ -1,2 +1,8 @@
-// Os campos de negócio são definidos com o produto; até lá o servidor guarda o objeto recebido como está.
-export type AnswerQuestionPayload = Record<string, unknown>;
+import type { OptionId } from '../queries/get-exam-paper-questions.query.ts';
+
+/** Resposta de treino. A versão do gabarito é a que a tela usou para mostrar certo ou errado. */
+export type AnswerQuestionPayload = {
+  questionId: string;
+  selectedOption: OptionId;
+  answerKeyVersion: number;
+};
