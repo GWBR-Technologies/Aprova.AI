@@ -21,6 +21,7 @@ import { startOutboxTriggers } from '@/core/outbox/triggers';
 import { contentQueryKey } from '@/core/content/library';
 import { startContentSync } from '@/core/content/sync';
 import { cancelLocalNotifications } from '@/core/reminders/notifications';
+import { FirstAccess } from '@/features/account/events/FirstAccess';
 import { handleEssayNotice } from '@/features/essay/events/essay-events';
 import { ReminderSync } from '@/features/routine/events/ReminderSync';
 import { FocusSettingsProvider } from '@/hooks/use-focus-settings';
@@ -86,6 +87,7 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       {userId ? <ReminderSync userId={userId} /> : null}
+      {userId ? <FirstAccess userId={userId} /> : null}
       {/* A chave por usuário descarta os ajustes em memória quando a conta muda. */}
       <FocusSettingsProvider key={userId ?? 'signed-out'}>
         <StatusBar style="dark" />
