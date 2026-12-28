@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
+import type { FastifyInstance } from 'fastify';
 import pino from 'pino';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { buildServer, type ApiDeps } from '../../src/api/server.ts';
 import { makeAnswerQuestionHandler } from '../../src/application/commands/answer-question.handler.ts';
@@ -13,6 +14,7 @@ import { makeRegisterPushTokenHandler } from '../../src/application/commands/reg
 import { makeRequestAccountDeletionHandler } from '../../src/application/commands/request-account-deletion.handler.ts';
 import { makeSaveStudyScheduleHandler } from '../../src/application/commands/save-study-schedule.handler.ts';
 import { makeSubmitEssayHandler } from '../../src/application/commands/submit-essay.handler.ts';
+import { makeSubmitFeedbackHandler } from '../../src/application/commands/submit-feedback.handler.ts';
 import { makeUpdateStudyProfileHandler } from '../../src/application/commands/update-study-profile.handler.ts';
 import { AccountDeleting, Unauthenticated } from '../../src/application/errors.ts';
 import { makeGetEssayThemeListHandler } from '../../src/application/queries/get-essay-theme-list.handler.ts';
@@ -64,6 +66,7 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore(), storage =
       registerPushToken: makeRegisterPushTokenHandler(commandDeps),
       requestAccountDeletion: makeRequestAccountDeletionHandler(commandDeps),
       recordConsent: makeRecordConsentHandler({ ...commandDeps, versions: { essay_ai: TEST_CONSENT_VERSION } }),
+      submitFeedback: makeSubmitFeedbackHandler(commandDeps),
     },
     createEssayUpload: makeCreateEssayUploadHandler({ ...commandDeps, ...essays, ttlMs: 600_000 }),
     essayLimits: { maxPages: 4, maxImageBytes: 100 },
@@ -736,5 +739,110 @@ describe('consultas de leitura', () => {
 
     const invalid = await app.inject({ url: '/v1/me/mock-exams?limit=500', headers: auth });
     expect(invalid.statusCode).toBe(400);
+  });
+});
+
+describe('relatos de problemas', () => {
+  const questionId = randomUUID();
+  const context = { screen: 'practice', contentRevision: 7, appVersion: '1.2.0', platform: 'android', osVersion: '16' };
+  const aboutQuestion = { reason: 'answer_key', message: null, question: { questionId, answerKeyVersion: 1, selectedOption: 'B' }, context };
+  const general = { reason: 'other', message: 'EXEMPLO de relato', question: null, context: { ...context, screen: 'settings' } };
+
+  const send = (app: FastifyInstance, payload: unknown, commandId = randomUUID()) =>
+    app.inject({ method: 'POST', url: '/v1/commands/submit-feedback', headers: auth, payload: { commandId, issuedAt: '2026-12-28T12:00:00.000Z', payload } });
+
+  it('aceita o relato de uma questão que o servidor não conhece e o relato geral, uma vez por commandId', async () => {
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    const commandId = randomUUID();
+
+    expect((await send(app, aboutQuestion, commandId)).statusCode).toBe(202);
+    expect((await send(app, aboutQuestion, commandId)).headers['idempotent-replayed']).toBe('true');
+    expect((await send(app, { ...general, message: '  EXEMPLO de relato ' })).statusCode).toBe(202);
+
+    const [first, second, ...rest] = [...store.state.feedback.values()];
+    expect(first).toMatchObject({ id: commandId, userId: 'user-1', ...aboutQuestion, createdAt: new Date('2026-12-28T12:00:00Z') });
+    expect(second).toMatchObject(general);
+    expect(rest).toEqual([]);
+    expect(store.state.outbox).toEqual([]);
+  });
+
+  it.each([
+    ['"outro" sem texto', { ...general, message: null }],
+    ['"outro" só com espaços', { ...general, message: '   ' }],
+    ['texto com 501 caracteres', { ...general, message: 'a'.repeat(501) }],
+    ['texto que o banco não guarda', { ...general, message: 'a\0b' }],
+    ['relato geral com outro motivo', { ...aboutQuestion, question: null }],
+  ])('recusa %s', async (_, payload) => {
+    const app = await buildServer(deps());
+    const res = await send(app, payload);
+    expect(res.statusCode).toBe(400);
+    expect(res.json<ApiError>().code).toBe('VALIDATION_FAILED');
+  });
+
+  it('informa o limite diário e volta a aceitar quando abre vaga', async () => {
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    for (let i = 0; i < 20; i += 1) expect((await send(app, general)).statusCode).toBe(202);
+
+    const refused = await send(app, general);
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json<ApiError>()).toMatchObject({ code: 'RATE_LIMITED', details: { dailyLimit: 20 } });
+
+    const [oldest] = store.state.feedback.values();
+    if (oldest) oldest.receivedAt = new Date(Date.now() - 25 * 60 * 60_000);
+    expect((await send(app, general)).statusCode).toBe(202);
+  });
+
+  describe('consulta da equipe', () => {
+    const lines: string[] = [];
+    const getFeedback = vi.fn(async () => ({ items: [], nextAfter: null, asOf: '2026-12-28T12:00:00.000Z' }));
+    const team = { verifyKey: (key: string) => (key === 'chave-da-equipe' ? 'ana' : null), getFeedback };
+    const logger = pino({ level: 'info' }, { write: (line: string) => lines.push(line) });
+    const read = (app: FastifyInstance, authorization?: string, query = '') => app.inject({ url: `/v1/team/feedback${query}`, headers: authorization ? { authorization } : {} });
+
+    it('não existe sem chave configurada', async () => {
+      const app = await buildServer(deps());
+      expect((await read(app, 'Bearer chave-da-equipe')).statusCode).toBe(404);
+    });
+
+    it('recusa o token do aluno, a chave errada e a falta de cabeçalho', async () => {
+      const app = await buildServer(deps({ team }));
+      const statuses = await Promise.all([read(app, 'Bearer valid'), read(app, 'Bearer outra'), read(app)]);
+      expect(statuses.map((r) => r.statusCode)).toEqual([401, 401, 401]);
+      expect(getFeedback).not.toHaveBeenCalled();
+    });
+
+    it('a chave da equipe não vale nas rotas do aluno', async () => {
+      const app = await buildServer(deps({ team }));
+      expect((await app.inject({ url: '/v1/me/entitlements', headers: { authorization: 'Bearer chave-da-equipe' } })).statusCode).toBe(401);
+    });
+
+    it('repassa os filtros e registra quem consultou, sem a chave', async () => {
+      const app = await buildServer(deps({ team, logger }));
+      const res = await read(app, 'Bearer chave-da-equipe', `?reason=text&questionId=${questionId}&since=2026-12-01T00:00:00Z&limit=10`);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['cache-control']).toBe('no-store');
+      expect(getFeedback).toHaveBeenLastCalledWith({ reason: 'text', questionId, since: '2026-12-01T00:00:00Z', limit: 10 });
+      expect(lines.map((line) => JSON.parse(line))).toContainEqual(expect.objectContaining({ teamKey: 'ana', filters: expect.objectContaining({ reason: 'text' }) }));
+      expect(lines.join()).not.toContain('chave-da-equipe');
+    });
+
+    it('o texto do relato não vai para o log, nem quando o envio falha', async () => {
+      lines.length = 0;
+      const broken = async () => {
+        throw new Error('banco fora do ar');
+      };
+      const app = await buildServer(deps({ logger, commands: { ...deps().commands, submitFeedback: broken } }));
+      expect((await send(app, general)).statusCode).toBe(500);
+      expect(lines.join()).toContain('banco fora do ar');
+      expect(lines.join()).not.toContain('EXEMPLO de relato');
+    });
+
+    it.each(['?reason=qualquer', '?limit=201', '?after=x', '?questionId=1', '?since=ontem'])('recusa o filtro %s', async (query) => {
+      const app = await buildServer(deps({ team }));
+      expect((await read(app, 'Bearer chave-da-equipe', query)).statusCode).toBe(400);
+    });
   });
 });
