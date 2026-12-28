@@ -61,8 +61,6 @@ function Schedule({ userId }: { userId: string }) {
           <Banner tone="error" announce message="Não foi possível carregar seu cronograma. Verifique a conexão e tente de novo.">
             <Button label="Tentar de novo" variant="outline" onPress={() => void schedule.refetch()} />
           </Banner>
-        ) : schedule.fetchStatus === 'paused' ? (
-          <AppText tone="muted">Sem conexão. Seu cronograma aparece quando houver internet.</AppText>
         ) : (
           <ActivityIndicator accessibilityLabel="Carregando seu cronograma" />
         )}

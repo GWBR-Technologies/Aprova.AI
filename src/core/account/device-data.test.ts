@@ -6,6 +6,7 @@ const mockDeletePhotos = jest.fn();
 const mockClearAttempt = jest.fn();
 const mockClearAssets = jest.fn();
 const mockCancelNotifications = jest.fn();
+const mockClearCopies = jest.fn();
 const mockSaveTimerAlert = jest.fn(async (_userId: string, _enabled: boolean) => undefined);
 
 jest.mock('@/core/reminders/notifications', () => ({ cancelLocalNotifications: () => mockCancelNotifications() }));
@@ -13,6 +14,7 @@ jest.mock('@/core/reminders/timer-alert', () => ({
   saveTimerAlertEnabled: (userId: string, enabled: boolean) => mockSaveTimerAlert(userId, enabled),
 }));
 
+jest.mock('@/core/storage/view-copy', () => ({ clearViewCopies: (userId: string) => mockClearCopies(userId) }));
 jest.mock('@/core/content/assets', () => ({ clearExamAssets: () => mockClearAssets() }));
 jest.mock('@/core/storage/mock-attempt', () => ({ clearAttempt: (userId: string) => mockClearAttempt(userId) }));
 jest.mock('@/core/storage/essay-photos', () => ({ deleteAllPhotos: (userId: string) => mockDeletePhotos(userId) }));
@@ -31,6 +33,7 @@ describe('wipeDeviceData', () => {
     expect(mockDeletePhotos).toHaveBeenCalledWith('u1');
     expect(mockClearAttempt).toHaveBeenCalledWith('u1');
     expect(mockClearAssets).toHaveBeenCalled();
+    expect(mockClearCopies).toHaveBeenCalledWith('u1');
     expect(mockCancelNotifications).toHaveBeenCalled();
     expect(mockSaveTimerAlert).toHaveBeenCalledWith('u1', false);
     expect(mockForgetGoogle).toHaveBeenCalled();
