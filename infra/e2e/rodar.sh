@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Teste de ponta a ponta local: o código do app contra a pilha de produção do compose.yml (API, relay, Worker,
-# PostgreSQL, Redis e Caddy), com armazenamento S3 e emissor de login de teste. Ver infra/e2e/README.md.
+# PostgreSQL, Redis e Caddy), com armazenamento S3 e emissor de login de teste. Com "carga", mede a mesma pilha
+# presa a 2 CPUs. Ver infra/e2e/README.md.
 #
-#   ./infra/e2e/rodar.sh
+#   ./infra/e2e/rodar.sh [carga]
 #
 # Variáveis opcionais: E2E_MANTER=1 deixa a pilha no ar; E2E_SEM_BUILD=1 reaproveita a imagem; E2E_BUILD_ARGS são
 # repassados ao docker build; E2E_S3_COMPOSE troca o armazenamento de teste por um servidor S3 (ver README). Os
@@ -13,6 +14,13 @@ cd "$(dirname "$0")/.."
 export COMPOSE_PROJECT_NAME=aprova-e2e
 export COMPOSE_FILE="compose.yml:e2e/compose.e2e.yml${E2E_S3_COMPOSE:+:$E2E_S3_COMPOSE}"
 export IMAGE_TAG=e2e
+MODO="${1:-fluxos}"
+ACERVO=(1 4 0)
+if [ "$MODO" = carga ]; then
+  export COMPOSE_FILE="$COMPOSE_FILE:e2e/compose.carga.yml"
+  # Dez provas de 90 questões, para as listas e as provas terem o tamanho das de verdade.
+  ACERVO=(10 90 1200)
+fi
 IMAGEM="ghcr.io/gwbr-technologies/aprovaai-backend:e2e"
 TMP="e2e/.tmp"
 
@@ -102,14 +110,23 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 apoio api node e2e/buckets.mjs
-apoio -v "$PWD/$TMP/carga:/carga" api node e2e/acervo.mjs /carga
-for pasta in prova tema; do
+apoio -v "$PWD/$TMP/carga:/carga" api node e2e/acervo.mjs /carga "${ACERVO[@]}"
+for pasta in "$TMP"/carga/*/; do
   for comando in "import --by ana" "review --by bia" "publish"; do
     # shellcheck disable=SC2086
-    docker compose run --rm -T --no-deps -v "$PWD/$TMP/carga/$pasta:/acervo:ro" acervo \
+    docker compose run --rm -T --no-deps -v "$PWD/${pasta%/}:/acervo:ro" acervo \
       node src/bootstrap/content.ts ${comando%% *} /acervo ${comando#"${comando%% *}"} --database aprovaai </dev/null | tail -2
   done
 done
+
+if [ "$MODO" = carga ]; then
+  # shellcheck source=carga/medir.sh
+  . e2e/carga/medir.sh
+  if [ -z "${E2E_MANTER:-}" ]; then
+    docker compose --profile ferramentas down -v --remove-orphans >/dev/null 2>&1 || true
+  fi
+  exit 0
+fi
 
 passo "Aluno de teste com Premium"
 SUB="aluno-$(openssl rand -hex 4)"
