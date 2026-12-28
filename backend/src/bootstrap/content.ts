@@ -1,11 +1,17 @@
 import { randomUUID } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 
+import { z } from 'zod';
+
+import { makeBuildContentPackHandler } from '../application/content/build-content-pack.handler.ts';
 import { makeImportContentHandler } from '../application/content/import-content.handler.ts';
 import { makePublishContentHandler } from '../application/content/publish-content.handler.ts';
+import { makeRegisterTopicsHandler } from '../application/content/register-topics.handler.ts';
 import { makeReviewContentHandler } from '../application/content/review-content.handler.ts';
 import { makeWithdrawContentHandler } from '../application/content/withdraw-content.handler.ts';
 import { readContentFolder } from '../infrastructure/content/content-folder.ts';
+import { contentChangesStore } from '../infrastructure/persistence/content-changes.repository.ts';
 import { contentAdminUnitOfWork } from '../infrastructure/persistence/content-admin.repository.ts';
 import { withDatabase } from './operator-database.ts';
 import { contentImagesFromEnv, storageClientFromEnv } from './storage.ts';
@@ -17,7 +23,13 @@ const USAGE = `Uso:
   npm run content:review   -- <pasta> --by <nome> --database <banco>
   npm run content:publish  -- <pasta> --database <banco>
   npm run content:withdraw -- <identificador> --database <banco>
+  npm run content:topics   -- <temas.json> --database <banco>
+  npm run content:pack     -- <pacote.json> --database <banco>
+O arquivo de temas é uma lista de { "subject", "name" }. O pacote é o que entra no build do app.
 O identificador é o que content:check mostra. --database repete o nome do banco de DATABASE_URL.`;
+
+const topicName = z.string().trim().min(1).max(100);
+const topicsFile = z.array(z.strictObject({ subject: topicName, name: topicName })).min(1);
 
 class UsageError extends Error {}
 
@@ -69,6 +81,22 @@ async function main() {
       case 'withdraw': {
         const outcome = await makeWithdrawContentHandler(deps)(target);
         console.log(outcome === 'withdrawn' ? `Retirado: ${target}` : 'Nada mudou: não há versão publicada.');
+        return;
+      }
+      case 'topics': {
+        const { data: topics } = topicsFile.safeParse(JSON.parse(await readFile(target, 'utf8')));
+        if (!topics) throw new Error('o arquivo precisa ser uma lista de { "subject", "name" }, com até 100 caracteres cada');
+        const added = await makeRegisterTopicsHandler(deps)(topics);
+        console.log(`Temas novos: ${added}. Já existiam: ${topics.length - added}.`);
+        return;
+      }
+      case 'pack': {
+        // Uma leitura só do banco: uma publicação no meio não mistura duas revisões no arquivo.
+        const pack = await db.transaction((tx) => makeBuildContentPackHandler({ reads: contentChangesStore(tx), now })(), { isolationLevel: 'repeatable read', accessMode: 'read only' });
+        await writeFile(target, JSON.stringify(pack));
+        const online = pack.questions.filter((q) => q.requiresConnection).length;
+        console.log(`Pacote gravado, revisão ${pack.revision}. Provas: ${pack.papers.length}. Questões: ${pack.questions.length}, das quais ${online} precisam de internet. Temas: ${pack.topics.length}.`);
+        console.log('O arquivo tem o texto das provas: não o coloque no repositório.');
         return;
       }
       default:

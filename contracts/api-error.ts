@@ -3,6 +3,7 @@ export type ErrorCode =
   | 'UNAUTHENTICATED'
   | 'PREMIUM_REQUIRED'
   | 'ACCOUNT_DELETING' // login ou renovação de uma conta cuja exclusão ainda não terminou
+  | 'ACCOUNT_NOT_FOUND' // só no login com createIfMissing: false
   | 'CONSENT_REQUIRED'
   | 'ESSAY_QUOTA_EXCEEDED'
   | 'ESSAY_PAGES_MISSING'
