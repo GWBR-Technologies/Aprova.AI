@@ -716,7 +716,7 @@ Cada tela nova é conferida com leitor de tela (TalkBack no Android e VoiceOver 
 
 ### 12.1 Offline
 
-Sem conexão, o app continua navegável com o que está em cache e aceita novos comandos no outbox. Uma faixa discreta e textual informa “Sem conexão. Suas ações serão enviadas quando houver internet.” Consultas pausam (`onlineManager`) e voltam sozinhas.
+Sem conexão, o app mostra o que está guardado no aparelho, esconde o que depende do servidor (§18.8) e aceita novos comandos no outbox. Uma faixa discreta e textual informa “Sem conexão. Suas ações serão enviadas quando houver internet.” Consultas do servidor pausam (`onlineManager`) e voltam sozinhas; as do aparelho usam `networkMode: 'always'`.
 
 ### 12.2 Mensagens por código de erro
 
@@ -856,7 +856,7 @@ Atualizado em 27/12/2026 (questões e simulados). Verificação: `npm run lint`,
 | F1 | Feito | `theme.ts` (identidade em `docs/DESIGN.md`), componentes, cliente HTTP com classificação de erro e renovação única, Expo Router |
 | F2 | Código feito, sem verificação | Sessão, refresh rotativo, login Google e Apple. A API de autenticação (B2) está pronta; falta o cliente OAuth do Google para iOS, para configurar o plugin `@react-native-google-signin` com o `iosUrlScheme` e conferir o login em aparelho |
 | F3 | Feito | Outbox em SQLite com testes sobre SQL real (`node:sqlite`). Comandos: `SubmitEssay` (com o envio das páginas), `RecordConsent`, `AnswerQuestion`, `CompleteMockExam`, `UpdateStudyProfile`, `SaveStudySchedule`, `RecordRoutineProgress` e `RegisterPushToken` |
-| F4 | Feito para redação, questões, simulados e rotina | `GetEssay`, `GetEssayList` (paginada), `GetEssayThemeList`, `GetEssayTheme`, `GetConsents`, `GetEntitlements`, `GetStudyProfile`, `GetStudySchedule`, `GetFocusSummary`, `GetTopicList`, `GetPracticeQuestions`, `GetExamPaperList`, `GetExamPaperQuestions`, `GetContentAsset`, `GetMockExamHistory` e `GetMockExamResult`; intervalo crescente e parada aos 5 minutos na redação e no simulado. Telas de desempenho dependem do F7 |
+| F4 | Feito para redação, questões, simulados e rotina | `GetEssay`, `GetEssayList` (paginada), `GetEssayThemeList`, `GetEssayTheme`, `GetConsents`, `GetEntitlements`, `GetStudyProfile`, `GetStudySchedule`, `GetFocusSummary`, `GetContentChanges`, `GetContentAsset`, `GetMockExamHistory` e `GetMockExamResult`; assuntos, questões e provas são lidos do acervo local (§18.8); intervalo crescente e parada aos 5 minutos na redação e no simulado. Telas de desempenho dependem do F7 |
 | F5 | Feito para o envio por foto; sem conferência em aparelho | Gate Premium, cota do servidor, escolha do tema, proposta, aceite do uso de IA, envio das páginas pelo outbox, estados do §6.5, rejeições, reenvio e o resultado da correção (nota, competências, ponto forte e a melhorar, comentários, transcrição e motivo da nota zero) |
 | F6 | Código feito, sem verificação | Recebimento, validação do corpo, invalidação e abertura da tela por `aprovaai://`; o pedido de permissão aparece depois de um envio, o token vai pelo outbox e sai no logout. Sem o `projectId` do EAS o app não pede permissão nem registra. Os lembretes dos blocos e os avisos dos cronômetros são locais (§18.7) e não dependem do `projectId` |
 | F7 | Parcial | Treino e simulados ligados, sem conferência em aparelho. Desempenho, fila de erros, XP e conquistas continuam sem contrato ou regra (abaixo) |
@@ -878,8 +878,8 @@ Como o app salva: a tela grava o comando no outbox, espera até 4 segundos pela 
 | `src/core/events/` | `poll-interval.ts`, `push-notice.ts`, `push-listeners.ts` e `push-registration.ts` |
 | `src/core/consent/` | Aceite do uso de IA: a redação o pede e a conta o mostra e revoga |
 | `src/core/study/` | Leitura e gravação do perfil de estudo, usadas por conta, desempenho e rotina. Fica em `core` para os três compartilharem o cache sem um contexto importar outro |
-| `src/core/storage/` | `token-storage.ts` (refresh token no SecureStore), `essay-photos.ts` (fotos ainda não confirmadas) e `mock-attempt.ts` (simulado em andamento) |
-| `src/core/content/` | `assets.ts`: download das imagens de provas e temas, guardadas pelo `assetId` |
+| `src/core/storage/` | `token-storage.ts` (refresh token no SecureStore), `essay-photos.ts` (fotos ainda não confirmadas), `mock-attempt.ts` (simulado em andamento) e `view-copy.ts` (última resposta do cronograma e do perfil, para abrir sem conexão) |
+| `src/core/content/` | `assets.ts`: imagens de provas e temas, guardadas pelo `assetId`; `library.ts` (acervo em SQLite), `bundled.ts` (pacote que vem no app), `instance.ts` e `sync.ts` (diferenças) |
 | `src/core/reminders/` | Avisos criados no aparelho: permissão e canal, lembretes semanais dos blocos e aviso de fim de fase |
 | `src/features/essay/` | `commands/`, `queries/` (mapeador, estado de tela, chaves), `events/` e `ui/` |
 | `src/features/account/` | Login, perfil com plano e cota do servidor (sair com confirmação quando há envios pendentes), onboarding e planos |
@@ -904,7 +904,8 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | Fila de erros e questões já respondidas | Produto e Back-End | Não há contrato: a fila existe só em desenvolvimento e o treino recomeça das provas mais recentes |
 | Regras de lembrete | Produto | O app faz a recomendação da equipe (desligados até o aluno ligar, um aviso por dia e horário). Aviso no minuto exato no Android exigiria a permissão de alarme exato, que não foi pedida |
 | Regras de XP e conquistas | Produto | Conquistas existem só em desenvolvimento |
-| Publicação de provas | Produto e DevOps | Sem prova publicada e sem o armazenamento das imagens, Estudo e Simulados ficam vazios |
+| Publicação de provas e direito de uso | Produto e DevOps | O pacote vai dentro do app: só entra conteúdo com licença confirmada. Sem pacote, Estudo e Simulados ficam vazios até a primeira sincronização |
+| Regras do modo offline e do acervo | Produto | Marcadas como proposta na spec: diferenças ao conectar, simulado começado continua sem rede, resultado do simulado só pelo servidor |
 | Logo final | Design | O monograma usa a cursiva do sistema |
 | Fonte do Premium e oferta; política de privacidade e LGPD | Produto e jurídico | `PremiumGate` só informa que o recurso é Premium |
 | Cliente OAuth do Google para iOS, credenciais do Firebase e da Apple, `projectId` do EAS | Produto e DevOps | O plugin do Google Sign-In e o token de push não estão configurados em `app.json` |
@@ -962,3 +963,19 @@ Sair da conta cancela tudo o que estava agendado; excluir a conta também apaga 
 - No Android, sem a permissão de alarme exato, o aviso pode atrasar alguns minutos.
 - Um cronograma alterado em outro aparelho só vale neste quando o app é aberto com conexão.
 - Com o app aberto, o aviso local aparece como banner do sistema; o aviso de redação do servidor continua sem banner.
+
+### 18.8 Questões no app e modo offline
+
+Segue `docs/specs/questoes-no-app-e-offline.md`. O texto das questões, o gabarito, os assuntos e as provas ficam no aparelho; só as imagens vêm pela API.
+
+- **Pacote.** `assets/content/pack.json` e `revision.json` são criados na instalação (`infra/pacote/preparar.mjs`) e ficam fora do repositório; sem o acervo, vêm vazios. O app importa o pacote para `content.db` quando a revisão dele é maior que a local, e só então lê o arquivo grande.
+- **Diferenças.** `GET /v1/content/changes` ao entrar e na volta da conexão, no máximo uma vez por hora. Cada página é uma transação, e a revisão só é gravada com a última.
+- **Leitura.** O treino carrega só os identificadores e a questão aberta. O gabarito não vai para a prova em andamento.
+- **Sem conexão.** Questão ou prova com `requiresConnection` não aparece. Um simulado começado continua, com as imagens já baixadas. O cronograma e o perfil vêm da última resposta guardada.
+
+Limitações, nenhuma conferida em aparelho real:
+
+- A primeira abertura depois de instalar importa o pacote inteiro; o tempo em aparelho não foi medido.
+- Um pacote grande fica no bundle do app mesmo depois de importado.
+- O progresso por questão (revisão de erros e “ainda não respondidas”) é da FE-17.
+

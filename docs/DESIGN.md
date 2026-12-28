@@ -70,6 +70,7 @@ Variantes de `Typography` (tamanho/peso): `title` 28/700 (entrelinha 36), `secti
 | `FilterPills`, `Segmented`, `Stepper`, `Toggle` | Escolhas e ajustes, com estado anunciado |
 | `ProgressBar`, `Ring`, `LineChart` | Gráficos próprios sobre `react-native-svg`; o valor também aparece em texto |
 | `Banner`, `OfflineBanner`, `Notice` | Avisos; o estado é dito em texto. `Notice` é a ressalva obrigatória de respostas de IA |
+| `OfflineNotice` | Aviso discreto no lugar do que o modo offline esconde |
 | `ListenButton` | Ouvir e parar, com a voz do aparelho em português (`useReadAloud` e `expo-speech`); uma leitura por vez, interrompida ao sair da tela |
 | `ContentBlocks` | Enunciado, alternativas, explicação e textos de apoio: texto corrido e imagens do servidor, com a descrição como nome acessível e no lugar da imagem que não puder ser baixada |
 | `QuestionOptions` | Alternativas de uma questão, como grupo de opções. Depois de confirmada, certo e errado aparecem com ícone e texto, além da cor |
@@ -89,6 +90,11 @@ Expo Router, com rotas protegidas pela sessão. `src/constants/routes.ts` lista 
 Onde a produção não tem dados (Início, ou um vestibular sem prova publicada em Estudo e Simulados), aparece o estado vazio ou a entrada é escondida. Os valores de exemplo ficam em `src/mocks/` e só são desenhados em rotas de desenvolvimento ou quando a tela recebe `preview={__DEV__}`.
 
 ## 7. Estados Assíncronos da Interface
+
+**Modo offline** (spec de questões no app, §4). A regra é uma: sem conexão, aparece o que está guardado no aparelho, e o que depende do servidor some, com um `OfflineNotice` no lugar. A faixa `OfflineBanner` continua avisando que o que for feito segue quando a internet voltar.
+
+- **Funciona:** treino e assuntos sem as questões com imagem; simulado em andamento e provas sem imagem; métodos de foco (sem os totais do dia); cronograma e perfil de estudo, pela cópia da última resposta; lembretes já agendados; botão Ouvir.
+- **Some:** login; plano, uso de IA e exclusão de conta; temas, envio novo, histórico e resultado de redação (o que está na fila aparece como pendente); resultados de simulados já enviados; links externos, como a prova oficial.
 
 Os estados de um comando (`queued-locally`, `sending`, `received`, `processing`, `completed`, `failed`) e a regra de `asOf` estão em `docs/ARQUITETURA.md` (§9) e `docs/IMPLEMENTACAO-FRONTEND.md` (§6.5 e §12.2). Cada estado tem texto próprio em `src/features/essay/ui/essay-messages.ts`; a confirmação de recebimento só aparece depois do `202`.
 
@@ -125,6 +131,7 @@ Os estados de um comando (`queued-locally`, `sending`, `received`, `processing`,
 | Estudo | Matéria atual, acertos por tema e total respondido | Não há dado de desempenho | Filtros de vestibular e área e a lista de temas do servidor, sem números |
 | Depois da questão | Comemoração com XP e sequência | XP e sequência não têm regra | Removida: aparecem certo ou errado, a alternativa certa e a explicação, quando houver |
 | Questão | Matéria e explicação sempre presentes | A prova oficial não as traz; são opcionais | A tela esconde o que a questão não tiver |
+| Modo offline | Não desenha | O texto das questões fica no app e as imagens vêm pela API | Questão ou prova com imagem não aparece sem conexão, e a tela diz que há itens escondidos |
 | Todas as telas com números | Notas, XP, sequência, desempenho | Sem contrato nem regra pedagógica | Só em desenvolvimento, com dados de `src/mocks/` |
 
 ## 10. Biblioteca de componentes
