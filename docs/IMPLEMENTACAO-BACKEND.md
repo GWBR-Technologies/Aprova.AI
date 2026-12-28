@@ -919,6 +919,8 @@ O reconciliador também republica `AccountDeletionRequested` enquanto `write.acc
 
 Vale o mesmo para `SubscriptionSyncRequested` sem registro do consumidor `billing` em `processed_events`: o Worker só o grava depois de ler a assinatura, então uma compra não se perde com o provedor fora do ar por mais tempo que as tentativas da fila. No mesmo ciclo, o relay pede a releitura das assinaturas cujo aviso pode ter se perdido (§14).
 
+A falha em um desses cuidados, ou na limpeza abaixo, vai para o log e espera o ciclo seguinte. Ela não impede a publicação do outbox nem os outros cuidados.
+
 **Limpeza periódica.** A cada hora o relay apaga: outbox publicado há 7 dias, sessões vencidas ou revogadas há 30, `command_log` e `processed_events` com mais de 90. Os prazos esperam confirmação. Ela roda no relay porque o papel dos Workers não apaga em `write`. O prazo de `command_log` precisa cobrir o reenvio mais demorado do app: depois dele, um comando repetido seria aceito como novo.
 
 ## 9. Filas BullMQ e Workers
@@ -1353,6 +1355,8 @@ const submitEssayPayloadSchema = (maxPages: number) =>
 ```
 
 O limite `maxPages` vem da configuração (`ESSAY_MAX_PAGES`). O `commandId` precisa ser UUID v4 e o `issuedAt` uma data ISO 8601; um relógio do aparelho absurdo (por exemplo anos no futuro) é rejeitado com `VALIDATION_FAILED`, e a decisão de tolerância é do produto.
+
+Duas entradas bem formadas não cabem no banco e também recebem `400`, em vez de erro interno: texto com o caractere nulo, conferido em `parseInput` para todas as rotas, e data fora dos anos 1 a 9999 em UTC. Datas e cursores de página usam `instantSchema` e `cursorSchema` (`src/api/schemas.ts`).
 
 ### 12.3 Erros
 
@@ -2064,3 +2068,12 @@ ALTER TABLE "write"."essays" DROP COLUMN "submitted_at";
 DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798482079889;
 COMMIT;
 ```
+
+### 21.20 Revisão da rodada 3 (28/12/2026)
+
+A assinatura, os relatos, a página de exclusão e o RevenueCat foram relidos por quem não os escreveu, com a API no ar e os papéis restritos do banco. Corrigidos, cada um com um teste que falhava antes:
+
+- uma falha na releitura das assinaturas ou na limpeza dos relatos interrompia a publicação do outbox inteiro, inclusive de redações e simulados (§8.4);
+- texto com o caractere nulo, data fora do intervalo do Postgres e cursor sem UUID davam erro interno (§12.2).
+
+Não há migração, contrato nem biblioteca nova.
