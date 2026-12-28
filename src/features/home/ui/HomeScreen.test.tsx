@@ -37,5 +37,6 @@ describe('HomeScreen', () => {
 
     expect(screen.getByText('Ana Souza')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Abrir desempenho' })).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /conquistas/i })).not.toBeOnTheScreen();
   });
 });

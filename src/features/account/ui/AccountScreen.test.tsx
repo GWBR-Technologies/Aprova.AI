@@ -160,12 +160,14 @@ describe('AccountScreen', () => {
     expect(mockPush).toHaveBeenCalledWith('/excluir-conta');
   });
 
-  it('na prévia também oferece as conquistas', async () => {
+  it('na prévia leva aos planos e não oferece conquistas, que ainda não têm regras', async () => {
+    mockApiGet.mockImplementation(async (path) => (path === '/v1/me/entitlements' ? free : consents));
     await renderAccount(true);
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Conquistas' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Ver planos' }));
 
-    expect(mockPush).toHaveBeenCalledWith('/conquistas');
+    expect(mockPush).toHaveBeenCalledWith('/paywall');
+    expect(screen.queryByText('Conquistas')).not.toBeOnTheScreen();
   });
 
   it('sai direto quando não há envios pendentes', async () => {

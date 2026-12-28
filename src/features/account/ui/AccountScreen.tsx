@@ -38,7 +38,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 const examNames: Record<ExamId, string> = { enem: 'Enem', fuvest: 'Fuvest', unicamp: 'Unicamp', outros: 'Outro' };
 
 /** As linhas mostram o que está no perfil; sem resposta do servidor ou do aluno, ficam sem valor. */
-function StudyGroup({ userId, preview }: { userId: string; preview: boolean }) {
+function StudyGroup({ userId }: { userId: string }) {
   const router = useRouter();
   const profile = useStudyProfile(userId);
   const exam = profile.data?.targetExam;
@@ -50,8 +50,7 @@ function StudyGroup({ userId, preview }: { userId: string; preview: boolean }) {
       <ListRow label="Vestibular principal" value={exam ? examNames[exam] : undefined} onPress={() => router.push('/onboarding')} />
       <ListRow label="Objetivo de nota" value={goal == null ? undefined : `${goal} pontos`} onPress={() => router.push('/objetivo-nota')} />
       <ListRow label="Cronograma de estudo" onPress={() => router.push('/cronograma')} />
-      <ListRow label="Lembretes e avisos" onPress={() => router.push('/avisos')} last={!preview} />
-      {preview ? <ListRow label="Conquistas" onPress={() => router.push('/conquistas')} last /> : null}
+      <ListRow label="Lembretes e avisos" onPress={() => router.push('/avisos')} last />
     </Group>
   );
 }
@@ -73,7 +72,7 @@ function AccountGroup({ userId }: { userId: string }) {
   );
 }
 
-/** `preview` acrescenta as entradas das telas que ainda só têm dados de exemplo. */
+/** `preview` abre a tela de planos, que só existe em desenvolvimento enquanto não houver compra. */
 export function AccountScreen({ preview = false }: { preview?: boolean }) {
   const router = useRouter();
   const state = useSessionState();
@@ -118,7 +117,7 @@ export function AccountScreen({ preview = false }: { preview?: boolean }) {
         <PlanCard userId={state.userId} onSeePlans={preview ? () => router.push('/paywall') : undefined} />
       ) : null}
 
-      {state.status === 'signedIn' ? <StudyGroup userId={state.userId} preview={preview} /> : null}
+      {state.status === 'signedIn' ? <StudyGroup userId={state.userId} /> : null}
 
       {error ? <Banner tone="error" announce message={error} /> : null}
       <Button label="Sair da conta" variant="outline" loading={signingOut} onPress={() => void handleSignOut()} />
