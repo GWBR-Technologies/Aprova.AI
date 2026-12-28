@@ -67,6 +67,7 @@ describe.skipIf(!dbUrl)('exclusão de conta com PostgreSQL', () => {
   /** Uma linha do aluno em cada tabela que guarda dados dele. */
   async function fill(user: string, id = randomUUID()) {
     await owner.execute(sql`INSERT INTO "write".entitlements (user_id, plan) VALUES (${user}, 'PREMIUM')`);
+    await owner.execute(sql`INSERT INTO "write".subscriptions (user_id, store, purchase_id, period, status, period_ends_at, will_renew, read_at) VALUES (${user}, 'PLAY_STORE', ${id}, 'MONTHLY', 'active', now(), true, now())`);
     await owner.execute(sql`INSERT INTO "write".refresh_tokens (id, user_id, family_id, token_hash, expires_at) VALUES (${id}, ${user}, ${id}, sha256(${id}::text::bytea), now() + interval '1 day')`);
     await owner.execute(sql`INSERT INTO "write".command_log (user_id, command_id, command_type, payload_hash, response) VALUES (${user}, ${id}, 'SubmitEssay', ''::bytea, '{}')`);
     await owner.execute(sql`INSERT INTO "write".essays (id, user_id, command_id, text, status, quota_period) VALUES (${id}, ${user}, ${id}, 'texto do aluno', 'processing', '2026-10')`);

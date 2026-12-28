@@ -11,19 +11,21 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uuid,
 } from 'drizzle-orm/pg-core';
 
 import type { OutboxMessage } from '../../application/messages.ts';
 import type { PendingRevocation } from '../../application/ports/account.port.ts';
 import type { AiStep } from '../../application/ports/essay-store.port.ts';
+import { SUBSCRIPTION_STATUSES, type SubscriptionStatus } from '../../domain/billing/subscription.ts';
 import { read, users, write } from './schema-base.ts';
 import { essayThemes } from './schema-content.ts';
 
 import type { CommandAccepted } from '@contracts/commands/command-envelope.ts';
 import type { CompleteMockExamPayload } from '@contracts/commands/complete-mock-exam.command.ts';
 import type { ConsentPurpose } from '@contracts/commands/record-consent.command.ts';
-import type { Plan } from '@contracts/queries/get-entitlements.query.ts';
+import type { Plan, SubscriptionPeriod, SubscriptionStore } from '@contracts/queries/get-entitlements.query.ts';
 import type { EssayResult } from '@contracts/queries/essay-result.ts';
 import type { EssayFailureCode, EssayStatus } from '@contracts/queries/get-essay.query.ts';
 import type { MockExamResult, MockExamStatus } from '@contracts/queries/get-mock-exam-result.query.ts';
@@ -61,6 +63,30 @@ export const entitlements = write.table(
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
   },
   (t) => [check('entitlements_plan_check', sql`${t.plan} IN ('FREE', 'PREMIUM')`)],
+);
+
+// O que o provedor informou da loja. Dela sai write.entitlements, que é o que o resto do sistema lê.
+export const subscriptions = write.table(
+  'subscriptions',
+  {
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => users.id),
+    store: text('store').$type<SubscriptionStore>().notNull(),
+    purchaseId: text('purchase_id').notNull(),
+    period: text('period').$type<SubscriptionPeriod>().notNull(),
+    status: text('status').$type<SubscriptionStatus>().notNull(),
+    periodEndsAt: timestamptz('period_ends_at').notNull(),
+    graceEndsAt: timestamptz('grace_ends_at'),
+    willRenew: boolean('will_renew').notNull(),
+    readAt: timestamptz('read_at').notNull(), // hora da leitura no provedor
+  },
+  (t) => [
+    unique('subscriptions_purchase').on(t.store, t.purchaseId), // uma compra é de uma conta só
+    check('subscriptions_store_check', sql`${t.store} IN ('APP_STORE', 'PLAY_STORE')`),
+    check('subscriptions_period_check', sql`${t.period} IN ('MONTHLY', 'ANNUAL')`),
+    check('subscriptions_status_check', sql`${t.status} IN (${sql.raw(SUBSCRIPTION_STATUSES.map((s) => `'${s}'`).join(', '))})`),
+  ],
 );
 
 export const commandLog = write.table(
