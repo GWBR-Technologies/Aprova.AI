@@ -13,6 +13,7 @@ import type { ProcessedEventsRepository } from './processed-events.port.ts';
 import type { PushTokenRepository } from './push-token.port.ts';
 import type { AnswerHistory, QuestionProgressWriter } from './question-progress.port.ts';
 import type { ReadModelWriter } from './read-models.port.ts';
+import type { StudyActivity, StudyDayWriter } from './study-day.port.ts';
 import type { StudyProfileRepository, StudyScheduleRepository } from './study-plan.port.ts';
 import type { StudyReadModelWriter } from './study-read-models.port.ts';
 import type { MockExamRepository, QuestionAnswerRepository, RoutineProgressRepository } from './study-records.port.ts';
@@ -47,6 +48,8 @@ export type Tx = {
   contentReadModels: ContentReadModelWriter;
   answerHistory: AnswerHistory;
   questionProgress: QuestionProgressWriter;
+  studyActivity: StudyActivity;
+  studyDays: StudyDayWriter;
 };
 
 export interface UnitOfWork {

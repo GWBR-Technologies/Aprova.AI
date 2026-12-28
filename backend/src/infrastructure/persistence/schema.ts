@@ -126,6 +126,7 @@ export const essays = write.table(
     promptVersion: text('prompt_version'),
     model: text('model'),
     failureCode: text('failure_code').$type<EssayFailureCode>(),
+    submittedAt: timestamptz('submitted_at'), // hora do aparelho; nula nas redações anteriores à coluna
     createdAt: timestamptz('created_at').notNull().defaultNow(),
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
   },
