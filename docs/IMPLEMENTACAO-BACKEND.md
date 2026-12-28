@@ -1348,6 +1348,7 @@ Um único tratador de erros traduz erros de domínio para o `ApiError` do §1.7 
 | `FeedbackLimitReached` | `429` `RATE_LIMITED` com `dailyLimit` |
 | `EssayImagesUnavailable` | `503` `SERVICE_UNAVAILABLE` |
 | `CommandIdConflict` | `409` `COMMAND_ID_CONFLICT` |
+| `AccountNotFound` | `404` `ACCOUNT_NOT_FOUND`, no login com `createIfMissing: false` de uma identidade sem conta |
 | `AccountDeleting` | `409` `ACCOUNT_DELETING`, no login ou na renovação de uma conta em exclusão |
 | Falha de validação | `400` `VALIDATION_FAILED` |
 | Token ausente ou inválido | `401` `UNAUTHENTICATED` |
@@ -1396,10 +1397,10 @@ Proposta P1: login com Google e com Apple (OIDC) sem senha. Ela não exige envio
 
 ### 13.1 `POST /v1/auth/login`
 
-Recebe `{ provider, idToken }`. A API:
+Recebe `{ provider, idToken, createIfMissing? }`. A API:
 
 1. Valida o `idToken` com `jose` contra as chaves públicas do provedor (`createRemoteJWKSet`), conferindo assinatura, `iss`, `aud` (os identificadores de cliente do app, `GOOGLE_CLIENT_IDS` e `APPLE_CLIENT_ID`, e o da página web de exclusão na Apple, `APPLE_WEB_CLIENT_ID`), `exp` e, quando usado, o `nonce`. Os endereços de chaves e os valores de `iss` dos provedores devem ser reconfirmados nas documentações do Google e da Apple na implementação.
-2. Encontra ou cria `write.users` por `(provider, provider_sub)`.
+2. Encontra ou cria `write.users` por `(provider, provider_sub)`. Com `createIfMissing: false`, só encontra: sem conta, responde `404` `ACCOUNT_NOT_FOUND` e não grava nada. A página web de exclusão usa assim, para não criar uma conta só para apagá-la.
 3. Emite um JWT de acesso e um refresh token opaco aleatório.
 4. Responde `{ accessToken, accessTokenExpiresAt, refreshToken }`.
 
@@ -1973,8 +1974,8 @@ COMMIT;
 
 ### 21.17 Página web de exclusão de conta (28/12/2026)
 
-O servidor aceita a página com login (§12.4 e §13.1), desligada até haver configuração. Não há contrato novo, migração nem biblioteca nova. Pontos para quem fizer ou configurar a página:
+O servidor aceita a página com login (§12.4 e §13.1), desligada até haver configuração. Não há migração nem biblioteca nova. Pontos para quem fizer ou configurar a página:
 
-- **O login cria a conta que não existe.** Quem entrar na página com outro login, diferente do usado no app, cria uma conta vazia e a exclui, e a do app continua. A página precisa avisar para usar o mesmo login do app.
+- **A página entra com `createIfMissing: false`** (§13.1). Quem usar um login diferente do app recebe `404` `ACCOUNT_NOT_FOUND`, sem criar conta. Sem esse campo, o login cria uma conta vazia, a página a exclui, e a do app continua. O campo e o código de erro entraram nos contratos e esperam aprovação.
 - O Services ID precisa estar ligado ao identificador principal do app na Apple, para o `sub` ser o mesmo nos dois logins. Sem verificação com contas reais.
 - Na Apple, um código de autorização obtido na página pertence ao Services ID. Ao ligar a revogação (§9.10), a troca precisa usar o identificador que o emitiu.
