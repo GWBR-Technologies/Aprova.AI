@@ -48,7 +48,7 @@ Este documento não implementa funcionalidades, não adiciona dependências e n�
 | D6 | A IA só é chamada por Workers, atrás de `AiPort`. | Isola timeout, custo, limite de taxa e troca de provedor ou de modelo. |
 | D7 | Repositório único: app Expo na raiz, `backend/` e `contracts/`, sem workspaces nesta fase. | Evita mover o Expo e reconfigurar Metro, `app.json` e `tsconfig` antes de existir código de backend com dependências próprias. |
 | D8 | O lado de leitura é eventualmente consistente; a interface mostra estados explícitos de recebido, em processamento, concluído e falha. | A projeção é assíncrona; o aluno nunca vê um estado ambíguo. |
-| D9 | A correção de redação por IA é exclusiva de usuários com plano `PREMIUM`, limitada a 4 correções por mês; a regra é verificada no comando `SubmitEssay` antes do `202`. | Regra de produto e controle do único custo que cresce por usuário (a IA). |
+| D9 | A correção de redação por IA é exclusiva de usuários com plano `PREMIUM`, limitada a 5 correções por mês (decidido em 27/12/2026); a regra é verificada no comando `SubmitEssay` antes do `202`. | Regra de produto e controle do único custo que cresce por usuário (a IA). |
 | D10 | Todo recurso de infraestrutura e de ferramenta deve ter opção gratuita; custo só entra com aprovação explícita, exceto a IA. | Regra do projeto; o custo recorrente fica restrito ao que o produto precisa. |
 | D11 | Hospedagem inicial na Oracle Cloud (Always Free) com Docker Compose; migração planejada para o Render (pago) quando a carga ou a operação exigirem. | Único caminho gratuito que atende aos requisitos do Redis do BullMQ (persistência AOF e `noeviction`). |
 | D12 | Lançamento em Android e iOS; as contas de desenvolvedor da Apple e do Google Play já existem e as licenças ficam fora do orçamento do projeto. | Decisão do responsável pelo produto. |
@@ -83,7 +83,7 @@ flowchart TB
 - Lado de escrita: `UI → Comandos → Outbox local → API de comandos → Write store`.
 - Lado de processamento: `Write store → Relay → BullMQ → Workers → IA / Projetores`.
 - Lado de leitura: `UI → Consultas → API de consultas → Read store`.
-- O canal de eventos para o app (push, polling ou SSE) está em aberto (§14); a arquitetura exige apenas que ele entregue eventos do §5.
+- O canal de eventos para o app é a consulta periódica com aviso por push (§14); a arquitetura exige apenas que ele entregue eventos do §5.
 
 ## 4. CQRS: comandos e consultas
 
@@ -99,21 +99,71 @@ flowchart TB
 
 - Todo comando carrega `commandId` (UUID gerado no cliente), `issuedAt` (ISO 8601 UTC) e o `payload`. O `commandId` é a chave de idempotência: reenviar o mesmo comando devolve a mesma resposta e não repete o efeito.
 - O handler valida o comando na borda, aplica as regras de `domain/`, grava o novo estado e a mensagem de saída na mesma transação e responde `202`.
-- O write store é otimizado para gravações rápidas: inserções e atualizações simples, sem joins de leitura. A tecnologia está em aberto (§14).
+- O write store é otimizado para gravações rápidas: inserções e atualizações simples, sem joins de leitura. É o esquema `write` do PostgreSQL (§14).
+- Um comando técnico, que registra um dado de infraestrutura e não um fato do domínio, grava o estado sem publicar evento. Estão nesse caso `RegisterPushToken`, porque nada consumiria o evento e o token de push não deve sair do banco, e `RecordConsent`, que grava o aceite ou a revogação sem consumidor para avisar. Pela mesma razão, `SubmitFeedback` grava o relato sem evento (proposta).
 
 ### Elegibilidade e cota da correção de redação (D9)
 
 - Só usuários com plano `PREMIUM` ativo podem enviar redação para correção por IA. O handler de `SubmitEssay` consulta o plano por uma porta (`EntitlementPort`) e nunca confia em dado informado pelo app.
-- O limite é de 4 correções por usuário por mês corrido, contado no fuso `America/Sao_Paulo` (premissa a confirmar com o produto, §14). A reserva da cota e a gravação da redação acontecem na mesma transação do comando.
+- O limite é de 5 correções por usuário por mês corrido, contado no fuso `America/Sao_Paulo` (premissa a confirmar com o produto, §14). A reserva da cota e a gravação da redação acontecem na mesma transação do comando.
+- Sem consentimento vigente para a correção por IA (aprovado em 27/12/2026), o envio das fotos e o `SubmitEssay` são rejeitados com `403` e `CONSENT_REQUIRED`.
+- Proposta: se o consentimento for revogado com a redação na fila, o Worker encerra com a falha `CONSENT_REVOKED`, sem chamar a IA de novo, e devolve a cota.
 - Sem plano Premium, o comando é rejeitado com `403` e o código `PREMIUM_REQUIRED`. Com a cota esgotada, a rejeição é `403` com `ESSAY_QUOTA_EXCEEDED`, `limit`, `used` e `resetsAt`. Nenhuma das duas consome cota nem cria job.
 - Uma correção que termina em `EssayCorrectionFailed` permanente devolve a cota reservada, na mesma transação que grava a falha. Reenviar o mesmo `commandId` não reserva cota de novo.
-- Como o usuário se torna Premium (assinatura e cobrança) está em aberto (§14); a arquitetura exige apenas que o plano seja consultável pela `EntitlementPort`.
+- A cota também volta quando o texto tem até 7 linhas, que é nota zero no Enem. No máximo 10 envios por mês podem terminar sem consumir a cota; acima disso, o envio é recusado com `429` e `RATE_LIMITED` (aprovado em 27/12/2026).
+- O usuário se torna Premium por assinatura vendida pelas lojas, com o RevenueCat como intermediário (aprovado em 28/12/2026, [`specs/assinatura-premium.md`](specs/assinatura-premium.md)); o domínio depende apenas de o plano ser consultável pela `EntitlementPort`.
 
 ### Lado de leitura
 
 - Consultas leem apenas modelos de leitura (projeções) desnormalizados e otimizados para leitura massiva: estatísticas de desempenho, gráficos de evolução e histórico de simulados.
 - Toda resposta de consulta carrega `asOf` (instante da última projeção aplicada). A interface usa esse valor para indicar que o dado pode estar atrasado, em vez de apresentá-lo como definitivo.
 - Handlers de consulta não importam `domain/` nem o write store.
+
+### Catálogo de comandos e consultas
+
+Um comando ou uma consulta só existe no código depois de entrar nestas tabelas e ter o contrato aprovado em `contracts/`. Os itens com situação "Proposta" ainda não foram aprovados. Um item aprovado pode ainda não estar implementado ou aguardar o merge.
+
+| Comando | Rota | Efeito | Evento | Situação |
+| --- | --- | --- | --- | --- |
+| `AnswerQuestion` | `POST /v1/commands/answer-question` | Registra uma resposta. Os campos do payload seguem em aberto. | `QuestionAnswered` | Inicial |
+| `RecordRoutineProgress` | `POST /v1/commands/record-routine-progress` | Registra uma sessão de foco (`method`, `startedAt`, `focusSeconds`, `breakSeconds`, `completed`). | `RoutineProgressRecorded` | Inicial; payload aprovado em 27/12/2026 |
+| `SubmitEssay` | `POST /v1/commands/submit-essay` | Envia uma redação, com a regra de Premium e cota. Leva o tema e o número de fotos, sem texto (§14). | `EssaySubmitted` | Inicial; envio por foto aprovado em 27/12/2026 |
+| `SubmitFeedback` | `POST /v1/commands/submit-feedback` | Grava o relato de um problema; sem evento ([`specs/feedback.md`](specs/feedback.md)). | — | Proposta |
+| `RefreshEntitlements` | `POST /v1/commands/refresh-entitlements` | Pede a leitura da assinatura no provedor, depois de comprar ou restaurar ([`specs/assinatura-premium.md`](specs/assinatura-premium.md)). | `SubscriptionSyncRequested` | Proposta |
+| `CompleteMockExam` | `POST /v1/commands/complete-mock-exam` | Conclui um simulado. Além de `mockExamId`, os campos seguem em aberto. | `MockExamCompleted` | Inicial |
+| `UpdateStudyProfile` | `POST /v1/commands/update-study-profile` | Atualização parcial do perfil de estudo e das configurações do Pomodoro. | `StudyProfileUpdated` | Aprovado em 27/12/2026 |
+| `SaveStudySchedule` | `POST /v1/commands/save-study-schedule` | Substitui o cronograma inteiro. | `StudyScheduleSaved` | Aprovado em 27/12/2026 |
+| `RegisterPushToken` | `POST /v1/commands/register-push-token` | Comando técnico: associa o aparelho à conta. | Nenhum | Aprovado em 27/12/2026 |
+| `RecordConsent` | `POST /v1/commands/record-consent` | Registra o aceite ou a revogação do consentimento (`purpose`, `version`, `granted`). | Nenhum | Aprovado em 27/12/2026 |
+| `RequestAccountDeletion` | `POST /v1/commands/request-account-deletion` | Inicia a exclusão da conta e revoga as sessões. | `AccountDeletionRequested` | Aprovado em 27/12/2026 |
+
+| Consulta | Rota | Resposta | Situação |
+| --- | --- | --- | --- |
+| `GetEssay` | `GET /v1/essays/{essayId}` | Estado e, quando houver, resultado ou falha de uma redação. | Inicial |
+| `GetEssayList` | `GET /v1/me/essays` | Redações do aluno, paginadas, sem o resultado. | Aprovada em 27/12/2026 |
+| `GetEntitlements` | `GET /v1/me/entitlements` | Plano e cota de correção (exceção do §14). | Inicial |
+| `GetPerformanceSummary` | `GET /v1/me/performance` | Questões e acertos, simulados, redações e foco, sem nota estimada ([`specs/desempenho-e-revisao.md`](specs/desempenho-e-revisao.md)). | Inicial, sem projetor; indicadores propostos |
+| `GetQuestionProgress` | `GET /v1/me/question-progress` | O que o aluno respondeu e a situação da revisão, só com identificadores ([`specs/desempenho-e-revisao.md`](specs/desempenho-e-revisao.md)). | Proposta |
+| `GetStudyStreak` | `GET /v1/me/study-streak` | Sequência de dias de estudo ([`specs/sequencia-xp-conquistas.md`](specs/sequencia-xp-conquistas.md)). | Proposta |
+| `GetTeamFeedback` | `GET /v1/team/feedback` | Relatos dos alunos, só para a equipe, com chave própria. | Proposta |
+| `GetContentChanges` | `GET /v1/content/changes` | O que mudou no acervo desde a revisão que o app tem ([`specs/questoes-no-app-e-offline.md`](specs/questoes-no-app-e-offline.md)). | Proposta |
+| `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados. | Inicial |
+| `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | Estado e resultado de um simulado. | Inicial |
+| `GetConsents` | `GET /v1/me/consents` | Consentimentos do aluno (exceção do §14). | Aprovada em 27/12/2026 |
+| `GetStudyProfile` | `GET /v1/me/study-profile` | Perfil de estudo; campos nulos quando não informados. | Aprovada em 27/12/2026 |
+| `GetStudySchedule` | `GET /v1/me/study-schedule` | Cronograma; listas vazias quando não há um. | Aprovada em 27/12/2026 |
+| `GetFocusSummary` | `GET /v1/me/focus-summary` | Totais de foco do dia em `America/Sao_Paulo`. | Aprovada em 27/12/2026 |
+| `GetExamPaperList` | `GET /v1/exam-papers` | Provas publicadas de um vestibular. | Proposta; o app passa a ler do pacote |
+| `GetExamPaperQuestions` | `GET /v1/exam-papers/{paperId}/questions` | Questões do simulado, sem gabarito. | Proposta; o app passa a ler do pacote |
+| `GetTopicList` | `GET /v1/topics` | Temas de estudo. | Proposta; o app passa a ler do pacote |
+| `GetPracticeQuestions` | `GET /v1/questions` | Questões do treino, com gabarito. | Proposta; o app passa a ler do pacote |
+| `GetContentAsset` | `GET /v1/content-assets/{assetId}` | Imagem de uma questão ou tema publicado. | Aprovada em 27/12/2026 |
+| `GetEssayThemeList` | `GET /v1/essay-themes` | Temas de redação publicados. | Proposta |
+| `GetEssayTheme` | `GET /v1/essay-themes/{themeId}` | Um tema de redação. | Proposta |
+
+O envio de cada foto é autorizado por `POST /v1/essay-uploads`, que responde na hora com um endereço assinado e também fica fora do modelo de comandos (aprovado em 27/12/2026).
+
+A autenticação (`login`, `refresh` e `logout` em `/v1/auth`) fica fora do modelo de comandos, porque devolve resposta síncrona. O `logout` aceita o campo opcional `pushToken`, que remove o aparelho da conta. Proposta, a aprovar no merge: durante a exclusão de uma conta, `login` e `refresh` respondem `409` com `ACCOUNT_DELETING`, e comandos e envio de fotos respondem `401`.
 
 ### Sincronização
 
@@ -140,21 +190,33 @@ Projetores (`application/events`) consomem eventos pela fila `projections`, atua
 - A ordem só é garantida por agregado, e é verificada pela versão do agregado (§4), não pela fila.
 - Esquemas de evento só mudam de forma compatível; uma mudança incompatível cria uma nova `version`.
 
-### Catálogo inicial
+### Catálogo de eventos
 
-O catálogo deriva dos fluxos descritos no pedido de arquitetura. Um evento novo só existe depois de entrar nesta tabela.
+O catálogo inicial deriva dos fluxos descritos no pedido de arquitetura. Um evento novo só existe depois de entrar nesta tabela.
 
 | Evento | Produzido por | Consumido por |
 | --- | --- | --- |
 | `QuestionAnswered` | Comando `AnswerQuestion` | Projetor de desempenho |
-| `RoutineProgressRecorded` | Comando `RecordRoutineProgress` | Projetor de rotina e de desempenho |
+| `RoutineProgressRecorded` | Comando `RecordRoutineProgress` | Projetor do foco do dia e, quando existir, o de desempenho |
 | `EssaySubmitted` | Comando `SubmitEssay` | Worker `essay-correction` |
-| `EssayCorrected` | Worker `essay-correction` | Projetor de redações e canal de eventos do app |
-| `EssayCorrectionFailed` | Worker `essay-correction` | Projetor de redações e canal de eventos do app |
+| `EssayCorrected` | Worker `essay-correction` | Projetor de redações e Worker `notifications` |
+| `EssayCorrectionFailed` | Worker `essay-correction` | Projetor de redações e Worker `notifications` |
 | `MockExamCompleted` | Comando `CompleteMockExam` | Worker `mock-exam-processing` |
-| `MockExamProcessed` | Worker `mock-exam-processing` | Projetor de desempenho e canal de eventos do app |
+| `MockExamRegradeRequested` (proposto) | Carga de conteúdo, quando o gabarito muda | Worker `mock-exam-processing` |
+| `SubscriptionSyncRequested` (proposto) | Comando `RefreshEntitlements`, webhook de cobrança e conciliação | Worker `billing` |
+| `MockExamProcessed` | Worker `mock-exam-processing` | Projetor de desempenho e Worker `notifications` |
+| `StudyProfileUpdated` | Comando `UpdateStudyProfile` | Projetor de perfil de estudo |
+| `StudyScheduleSaved` | Comando `SaveStudySchedule` | Projetor de cronograma |
+| `AccountDeletionRequested` | Comando `RequestAccountDeletion` | Worker `account-deletion` |
+| `AccountDeleted` | Worker `account-deletion` | Projetores, que apagam de novo uma projeção regravada por tarefa atrasada (proposta) |
+| `ExamPaperPublished` e `ExamPaperWithdrawn` (propostos) | Carga de conteúdo, por operador | Projetor de provas |
+| `EssayThemePublished` e `EssayThemeWithdrawn` (propostos) | Carga de conteúdo, por operador | Projetor de temas de redação |
 
-Os comandos acima formam o conjunto inicial: `AnswerQuestion`, `RecordRoutineProgress`, `SubmitEssay` e `CompleteMockExam`. As consultas iniciais são as de leitura de desempenho, evolução, histórico de simulados e estado/resultado de uma redação. Seus campos serão definidos em `contracts/` com aprovação.
+`StudyProfileUpdated` e `StudyScheduleSaved` (aprovados em 27/12/2026) usam o `userId` como `aggregateId`, porque há um perfil e um cronograma por aluno. Os valores não vão no evento: o projetor lê o estado atual no banco.
+
+Os eventos de exclusão de conta (aprovados em 27/12/2026) usam o `userId` como `aggregateId`; o fluxo está em [`specs/privacidade-e-exclusao-de-conta.md`](specs/privacidade-e-exclusao-de-conta.md), §4. A chave de idempotência de `RequestAccountDeletion` é a própria conta, e não o `commandId`, porque o registro dos comandos também é apagado.
+
+Os comandos e as consultas estão no catálogo do §4. Os campos ainda em aberto serão definidos em `contracts/` com aprovação.
 
 ## 6. Mensageria: BullMQ + Redis
 
@@ -163,16 +225,20 @@ Os comandos acima formam o conjunto inicial: `AnswerQuestion`, `RecordRoutinePro
 | Fila | Conteúdo | Consumidor |
 | --- | --- | --- |
 | `essay-correction` | Correção de redações pela IA. | `backend/src/workers/essay-correction` |
-| `mock-exam-processing` | Processamento de simulados concluídos. | `backend/src/workers/mock-exam-processing` |
+| `mock-exam-processing` | Processamento de simulados concluídos e, quando o gabarito muda, nova correção (proposta). | `backend/src/workers/mock-exam-processing` |
 | `projections` | Eventos que atualizam modelos de leitura. | `backend/src/workers/projections` |
+| `notifications` | `EssayCorrected`, `EssayCorrectionFailed` e `MockExamProcessed`, para o aviso por push. | `backend/src/workers/notifications` |
+| `account-deletion` | Exclusão de conta: revoga o acesso no provedor de login e apaga imagens e dados. | `backend/src/workers/account-deletion` |
 | `dead-letter` | Mensagens que esgotaram as tentativas ou falharam de forma permanente. | Reprocesso manual e alerta |
 
 Nomes de fila usam kebab-case. Uma fila nova entra nesta tabela antes de existir no código.
 
+A fila `notifications` foi aprovada em 27/12/2026. O Worker envia o aviso pelo push do Expo, atrás de `PushPort`, com o identificador do fato e sem nota, texto de redação ou dado pessoal. As filas `projections` e `notifications` não têm ordem entre si; por isso o Worker de avisos aplica a projeção do agregado, que é idempotente, antes de enviar.
+
 ### Contrato do job
 
 - `name`: tipo do comando ou do evento; `data`: envelope do §5.
-- `jobId` determinístico (`<type>_<aggregateId>_<commandId>`), que faz o BullMQ ignorar a publicação duplicada enquanto o job existir.
+- `jobId` determinístico (`<type>_<aggregateId>_<commandId>`), que faz o BullMQ ignorar a publicação duplicada enquanto o job existir. Na `dead-letter` o último trecho é o `eventId`, para uma segunda falha do mesmo agregado não ser descartada como repetida.
 - O `jobId` não basta para idempotência, porque jobs concluídos podem ser removidos. Cada consumidor registra os `eventId` já processados no banco, na mesma transação do efeito.
 
 ### Tentativas, falhas e limites
@@ -212,7 +278,7 @@ Nomes de fila usam kebab-case. Uma fila nova entra nesta tabela antes de existir
 
 ### Regras para a IA
 
-- O modelo informado é GPT 6.1 - Terra. A página de preços da OpenAI o lista como `gpt-6.1-terra`; o identificador é configuração do servidor e deve ser confirmado na documentação da API antes da implementação (§14).
+- O modelo informado é GPT 6.1 - Terra. O identificador `gpt-6.1-terra` foi confirmado na [documentação da API](https://developers.openai.com/api/docs/models/gpt-6.1-terra) em 27/12/2026 e é configuração do servidor. A mesma página informa entrada de texto e imagem, saída de texto, saída estruturada, janela de contexto de 1.050.000 tokens e até 128.000 tokens de saída.
 - Preços por 1 milhão de tokens (padrão): entrada US$ 1,00, entrada em cache US$ 0,05, saída US$ 5,00, gravação em cache de 30 min US$ 1,25 e de 12 h US$ 2,50. As estimativas de custo por mil usuários estão nos guias (§15).
 - A chave de API existe só no servidor, fora do repositório, e nunca no app.
 - Prompts são versionados em `backend/src/infrastructure/ai/prompts`; o resultado registra `promptVersion` e o modelo usado, para auditoria.
@@ -222,6 +288,8 @@ Nomes de fila usam kebab-case. Uma fila nova entra nesta tabela antes de existir
 ## 8. Fluxos principais
 
 ### 8.1 Envio de redação
+
+O diagrama mostra só o núcleo do fluxo. Com o envio por foto, entram antes do comando o envio das imagens e, no Worker, a transcrição; o fluxo está em [`specs/redacao-por-foto.md`](specs/redacao-por-foto.md).
 
 ```mermaid
 sequenceDiagram
@@ -274,7 +342,11 @@ A consulta vai direto à API de consultas e lê o read store. Não passa por com
 
 - Todo comando é gravado no outbox local antes do envio e só sai de lá quando a API responde `202`.
 - Sem conexão, o comando permanece pendente e é reenviado com o mesmo `commandId`.
-- O mecanismo de persistência local depende de dependência a aprovar (§14).
+- O outbox usa `expo-sqlite` (§14).
+
+### Modo offline
+
+O texto das questões fica no app, num pacote que se atualiza por diferenças, e as imagens vêm pela API. O que depende de internet não aparece sem conexão; uma função única decide isso para todas as telas. Pedido do produto de 28/12/2026; o desenho e a tabela por tela estão em [`specs/questoes-no-app-e-offline.md`](specs/questoes-no-app-e-offline.md).
 
 ### Estados de um comando na interface
 
@@ -307,7 +379,7 @@ Aprova.AI/
 │   ├── queries/                # *.query.ts (pedido e DTO de resposta)
 │   └── events/                 # *.event.ts e envelope
 ├── src/                        # Aplicativo móvel (Expo)
-│   ├── app/                    # Composição: App.tsx, providers, navegação
+│   ├── app/                    # Rotas do Expo Router e layout raiz com os providers
 │   ├── features/<contexto>/    # questions, routine, mock-exams, essay, performance
 │   │   ├── commands/           # Intenções do aluno -> outbox -> API de comandos
 │   │   ├── queries/            # Leituras: hooks e mapeadores de DTO
@@ -328,11 +400,12 @@ Aprova.AI/
 │       │   ├── commands/       # Handlers de comando
 │       │   ├── queries/        # Handlers de consulta
 │       │   ├── events/         # Projetores e reações a eventos
-│       │   └── ports/          # QueuePort, AiPort, repositórios, relógio
+│       │   └── ports/          # QueuePort, AiPort, PushPort, repositórios, relógio
 │       ├── infrastructure/
 │       │   ├── queue/          # Adaptador BullMQ (e alternativas)
 │       │   ├── persistence/    # Write store, read store e outbox
-│       │   └── ai/             # Adaptador GPT 6.1 - Terra e prompts versionados
+│       │   ├── ai/             # Adaptador GPT 6.1 - Terra e prompts versionados
+│       │   └── push/           # Adaptador do push do Expo
 │       ├── api/                # HTTP: rotas de comando e rotas de consulta, separadas
 │       ├── workers/            # Um processador BullMQ por fila
 │       └── bootstrap/          # Composition roots: api.ts e worker.ts
@@ -353,7 +426,7 @@ Para não criar pastas vazias nem abstrações sem uso, o repositório contém h
 | --- | --- |
 | `src/app/`, `src/components/`, `src/hooks/`, `src/constants/theme.ts` | Subpastas de `src/features/` e `src/core/` conforme o primeiro uso |
 | `contracts/`, `src/features/`, `src/core/` (README) | Subpastas de `contracts/`, de `src/core/` e de cada contexto |
-| `backend/` com `package.json`, migrações, testes e o código de todas as camadas (marcos B0 a B4; estado em `docs/IMPLEMENTACAO-BACKEND.md`, §21); `contracts/commands`, `queries`, `events` e `auth`; `backend/Dockerfile`, `infra/`, `.github/workflows/`, `eas.json` | `backend/src/workers/mock-exam-processing` e `notifications` |
+| `backend/` com `package.json`, migrações, testes e o código de todas as camadas (marcos B0 a B4; estado em `docs/IMPLEMENTACAO-BACKEND.md`, §21); `contracts/commands`, `queries`, `events` e `auth`; `backend/Dockerfile`, `infra/`, `.github/workflows/`, `eas.json` | `backend/src/workers/mock-exam-processing`; `workers/notifications` e `infrastructure/push` chegam com o merge do aviso por push |
 
 ### 10.3 Regras de dependência
 
@@ -434,8 +507,8 @@ Segurança:
 
 ## 12. Testes e validação
 
-- Estado atual: o `backend/` tem Vitest e os scripts `typecheck`, `lint` e `test` (testes unitários, de API e de integração com Postgres e Redis reais, estes últimos só com `TEST_DATABASE_URL` e `TEST_REDIS_URL`). O app na raiz ainda não tem executor de testes nem scripts de lint ou de tipos; nele, a verificação de tipos é manual (`npx tsc --noEmit`).
-- Quando um executor de testes for aprovado: testes unitários de `domain`, handlers e projetores; testes de contrato entre `contracts/` e a API; teste de integração com BullMQ e um Redis efêmero; teste de ponta a ponta do fluxo do §8.1.
+- Estado atual: o `backend/` tem Vitest e os scripts `typecheck`, `lint` e `test` (testes unitários, de API e de integração com Postgres e Redis reais, estes últimos só com `TEST_DATABASE_URL` e `TEST_REDIS_URL`). O app na raiz tem os mesmos três scripts, com `jest-expo`, Testing Library e ESLint. O fluxo `.github/workflows/ci.yml` executa os dois conjuntos.
+- Cobertura esperada: testes unitários de `domain`, handlers e projetores; testes de contrato entre `contracts/` e a API; teste de integração com BullMQ e um Redis efêmero; teste de ponta a ponta do fluxo do §8.1. Ainda não há teste de ponta a ponta.
 - Toda nova fronteira (comando, consulta, evento, saída da IA) é testada nos casos de sucesso, inválido, ausente e falha.
 
 ## 13. Governança dos documentos
@@ -447,6 +520,7 @@ Segurança:
 | `docs/Claude.md` e `docs/CLAUDE.local.md` | Guia operacional e preferências locais. |
 | `docs/Codex.md` | Resumo para o Codex. |
 | `docs/DESIGN.md` e `docs/DesignIA_Regras.md` | Design, interface e checklist contra aparência genérica. |
+| `docs/specs/` | Especificações de temas ainda sem contrato. São propostas e só valem depois de aprovadas; o que for aprovado passa para este documento. |
 | `docs/IMPLEMENTACAO-FRONTEND.md`, `docs/IMPLEMENTACAO-BACKEND.md`, `docs/IMPLEMENTACAO-DEVOPS.md` e os PDFs correspondentes | Guias de implementação por equipe, derivados deste documento. |
 | `README.md` | Visão geral, comandos e árvore de arquivos. |
 | `.claude/` e `.agents/` | Regras, comandos, skills e agentes. |
@@ -469,18 +543,22 @@ Cada item abaixo exige decisão antes de qualquer implementação que dependa de
 | Banco do write store e do read store | Modelagem de agregados, projeções e outbox. | Decidido: PostgreSQL com esquemas `write` e `read` na mesma instância. |
 | Runtime e framework do backend | Estrutura de `backend/package.json` e de `api/`. | Decidido: Node.js 24 LTS, Fastify, Drizzle ORM, BullMQ, Vitest. |
 | Hospedagem do Redis e dos Workers | Persistência AOF, alertas e escala. | Decidido (D11): Oracle Always Free com Docker Compose; Render depois. |
-| Canal de eventos para o app | Como o app descobre `EssayCorrected` e `MockExamProcessed`. | Proposta P4: o app já faz a consulta periódica e recebe o aviso; o registro do token depende do comando `RegisterPushToken` (não aprovado) e das credenciais de push. |
+| Canal de eventos para o app | Como o app descobre `EssayCorrected` e `MockExamProcessed`. | Decidido (P4, aprovado em 27/12/2026): consulta periódica com intervalo crescente e aviso por push do Expo. O envio real depende das credenciais de push e de um build de desenvolvimento. |
 | Persistência local do app (outbox) | Dependência nova no app. | Aprovado (P5): `expo-sqlite`, implementado em `src/core/outbox`. |
 | Biblioteca de validação em tempo de execução | Esquemas de validação e o impacto em D7. | Proposta: `zod` somente no backend, com `contracts/` só de tipos (o esquema do backend é verificado contra o tipo com `satisfies`), o que preserva D7. Decidido. |
 | Expo Router e biblioteca de dados do cliente | Onde fica a composição de `src/app/` (§10.4). | Aprovado (P5): Expo Router e TanStack Query, implementados. |
-| Contrato exato do GPT 6.1 - Terra | `AiPort`, limites de taxa e prompts. | Parcial: identificador e preços confirmados; limites de contexto e de saída e formato de saída em aberto. |
-| Rubrica de correção de redação e regras de simulado | Esquema do resultado da IA e dos eventos. | Em aberto (produto). |
-| Fonte do plano Premium (assinatura, cobrança, preço, período de teste) | Implementação real de `EntitlementPort` e custos de loja. | Em aberto; custos estimados nos guias. |
+| Contrato exato do GPT 6.1 - Terra | `AiPort`, limites de taxa e prompts. | Parcial: identificador, preços, limites de contexto e de saída e suporte a saída estruturada confirmados (§7). Em aberto: limite de taxa da conta. O formato do resultado está em [`specs/correcao-redacao.md`](specs/correcao-redacao.md), §6. |
+| Rubrica de correção de redação e regras de simulado | Esquema do resultado da IA e dos eventos. | Rubrica do Enem aprovada em 27/12/2026 ([`specs/correcao-redacao.md`](specs/correcao-redacao.md)); em aberto a Fuvest e a validação da amostra. Do simulado, está decidido mostrar acertos; faltam as regras de questão anulada. |
+| Origem dos temas de redação e das questões | Modelo de conteúdo, carga e revisão. | Decidido em 27/12/2026: provas anteriores por vestibular, começando pelo Enem; só se publica o que tiver uso liberado; o simulado mostra acertos, sem nota estimada; carga e revisão por duas pessoas ([`specs/questoes-e-simulados.md`](specs/questoes-e-simulados.md), §7). Desde 28/12/2026, as provas do Enem entram como `cleared`. Em aberto: autorizações da Fuvest e da Comvest e os contratos propostos no §4. |
+| Fonte do plano Premium (assinatura, cobrança, preço, período de teste) | Implementação real de `EntitlementPort` e custos de loja. | Decidido em 28/12/2026: venda só pelas lojas, plano mensal (R$ 39,99) e anual (R$ 407,90), sem teste grátis, com o RevenueCat como intermediário. Em aberto: as regras marcadas como recomendação em [`specs/assinatura-premium.md`](specs/assinatura-premium.md). |
 | Janela da cota de redação (mês corrido ou 30 dias móveis) | Regra de `SubmitEssay` e texto da interface. | Premissa: mês corrido em `America/Sao_Paulo`; confirmar com o produto. |
 | Exceção: `GetEntitlements` lê o write store pela `EntitlementPort` | O plano e a cota precisam ser exatos; a alternativa são os eventos `PlanChanged` e `UserRegistered` mais uma projeção. | Decidido: a exceção foi aprovada. |
-| Comando `RegisterPushToken`, consulta `GetEssayList` e fila `notifications` | Catálogos de comandos e consultas (§4) e de filas (§6), para o push e o histórico de redações. | Propostas; só entram nas tabelas desta arquitetura depois de aprovadas. |
-| LGPD: base legal, retenção e exclusão | Dados enviados à IA e guardados no servidor. | Em aberto. |
-| Redação enviada como imagem, com transcrição e correção pela IA | `SubmitEssay` (hoje `text`), armazenamento do arquivo, `AiPort` com visão, custo da IA, LGPD (a foto é dado pessoal) e o estado do app. | Decidido pelo produto em 02/11/2026; contrato, armazenamento e Worker ainda não definidos (Back-End e DevOps). O app já tem a captura local da foto. |
+| Exceção: `GetTeamFeedback` lê o write store | O relato não tem evento nem projeção, e só a equipe o lê. | Proposta ([`specs/feedback.md`](specs/feedback.md)). |
+| Exceção: `GetConsents` lê o write store | O consentimento precisa ser exato. | Decidido em 27/12/2026. |
+| Comando `RegisterPushToken`, consulta `GetEssayList` e fila `notifications` | Push e histórico de redações. | Aprovados em 27/12/2026 e registrados nos §4 e §6. |
+| Perfil de estudo, cronograma e sessões de foco | Dados salvos por aluno. | Aprovados em 27/12/2026 (§4 e §5). As sessões de foco ficam em `write.focus_sessions`, que substitui `write.routine_progress`; a tabela antiga deixa de receber linhas e sua remoção fica para uma migração posterior. Lembretes, XP, sequência e conquistas seguem sem regra. |
+| LGPD: base legal, retenção e exclusão | Dados enviados à IA e guardados no servidor. | Parcial: em 27/12/2026 foram aprovados o consentimento antes da primeira foto e a exclusão de conta, que apaga os dados e deixa os backups expirarem em cerca de três meses. Em aberto: base legal, demais prazos, idade mínima, página de exclusão na web e parecer jurídico. |
+| Redação enviada como imagem, com transcrição e correção pela IA | `SubmitEssay` (hoje `text`), armazenamento do arquivo, `AiPort` com visão, custo da IA, LGPD (a foto é dado pessoal) e o estado do app. | Decidido pelo produto em 02/11/2026. Em 27/12/2026 decidiu-se que a foto é a única forma de envio, sem redação digitada. Aprovados em 27/12/2026 o contrato, as bibliotecas e a foto apagada depois da correção ([`specs/redacao-por-foto.md`](specs/redacao-por-foto.md)). Em aberto: provedor e conta de armazenamento e os limites do envio. |
 | Executor de testes e integração contínua | Seção 12. | Decidido para o backend: Vitest e scripts `lint` e `typecheck` em `backend/`. Aprovado no app (P7 e P8): `jest-expo`, Testing Library e ESLint, com scripts `lint`, `typecheck` e `test` na raiz. GitHub Actions aguarda aprovação. |
 
 ## 15. Guias de implementação
