@@ -1,0 +1,6 @@
+{
+  "googleClientId": {{ env "WEB_GOOGLE_CLIENT_ID" | toJson }},
+  "appleClientId": {{ env "WEB_APPLE_CLIENT_ID" | toJson }},
+  "publisherName": {{ env "WEB_PUBLISHER_NAME" | toJson }},
+  "supportEmail": {{ env "WEB_SUPPORT_EMAIL" | toJson }}
+}
