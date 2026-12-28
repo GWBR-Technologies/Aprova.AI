@@ -336,10 +336,10 @@ Conforme a página oficial consultada em 30/10/2026: Ampere A1 com **2 OCPUs e 1
 | API | 512 MB | |
 | Workers | 1 GB | `concurrency` pequena; o trabalho pesado é a chamada de rede à IA |
 | Relay | 256 MB | |
-| Caddy | 128 MB | |
+| Caddy | 384 MB | Cada conexão aberta custa memória; com 128 MB caía sob carga |
 | Agente, exportadores e Docker | 768 MB | |
 | Sistema operacional | 512 MB | |
-| **Total previsto** | **≈ 7,2 GB de 12 GB** | Margem para picos |
+| **Total previsto** | **≈ 7,4 GB de 12 GB** | Margem para picos |
 
 Crescimento de dados (estimativa): 1.000 assinantes Premium usando as 5 correções geram 5.000 redações por mês; com texto e resultado na ordem de 5 a 15 KB cada, são cerca de 25 a 75 MB por mês no banco (as fotos ficam fora dele). O disco não é o gargalo; o que importa é o backup e a retenção. Todos esses valores são premissas e serão medidos.
 

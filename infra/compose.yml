@@ -27,7 +27,10 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    deploy: { resources: { limits: { memory: 128M } } }
+    # Cada conexão aberta custa memória: com 128 MB o proxy era derrubado no teste de carga. O GOMEMLIMIT faz o
+    # coletor de lixo trabalhar antes de o limite do contêiner matar o processo.
+    environment: { GOMEMLIMIT: 320MiB }
+    deploy: { resources: { limits: { memory: 384M } } }
     depends_on: { api: { condition: service_healthy } }
     networks: [web]
 
