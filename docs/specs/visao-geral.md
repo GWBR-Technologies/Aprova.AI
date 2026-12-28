@@ -13,6 +13,7 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | [Desempenho e revisão de erros](desempenho-e-revisao.md) | Indicadores, fila de revisão e treino sem recomeçar | Proposta |
 | [Sequência, XP e conquistas](sequencia-xp-conquistas.md) | O que lançar e as regras da sequência | Proposta |
 | [Assinatura do Premium](assinatura-premium.md) | Lojas, integração, planos, preço, restauração e reembolso | Proposta |
+| [Relato de problemas](feedback.md) | Botão, envio, consulta da equipe e guarda | Pedido do produto; desenho proposto |
 | [Privacidade e exclusão de conta](privacidade-e-exclusao-de-conta.md) | Inventário, consentimento, exclusão e retenção | Consentimento e exclusão aprovados; o resto depende do produto e de parecer jurídico |
 
 ## O que já está decidido

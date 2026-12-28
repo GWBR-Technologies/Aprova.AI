@@ -25,6 +25,7 @@ Inclui o que já está implementado e à espera de merge. E-mail e nome **não**
 | `write.study_profiles`, `read.study_profile_view` | Vestibular, prazo, rotina, área mais difícil, metas, preferências | Sim | Indefinida |
 | `write.study_schedules`, blocos e `read.study_schedule_view` | Dias, horários e **título livre** dos blocos | Sim | Indefinida |
 | `write.focus_sessions`, `write.routine_progress`, `read.focus_daily` | Horários e duração do estudo | Sim | Indefinida |
+| `write.feedback` (proposto) | Relato, texto livre e versão do app | Sim, e o texto pode conter qualquer coisa | 12 meses ([relato](feedback.md)) |
 | `write.push_tokens` | Token de aviso do aparelho | Sim | Até o logout ou o token ficar inválido |
 | `write.outbox`, `write.processed_events`, filas no Redis | Identificadores; sem texto de redação | Pseudônimo | Outbox publicado: 7 dias. Eventos processados: indefinida. No Redis, conforme a fila |
 | Logs e métricas | Identificadores técnicos; texto e tokens são omitidos | Pseudônimo | `[PRECISA ESCLARECER: retenção no coletor externo]` |
