@@ -47,6 +47,18 @@ process.stdin.on("end", () => {
     {
       pattern: /\b(?:npm|pnpm|yarn)\s+publish\b/i,
       reason: "package publishing is not configured."
+    },
+    {
+      pattern: /\b(?:npx\s+)?vercel\b.*(?:\bdeploy\b|--prod\b)/i,
+      reason: "deployment is not configured in deploy-config.md; releases go through the GitHub Actions workflows."
+    },
+    {
+      pattern: /\bnetlify\s+deploy\b/i,
+      reason: "deployment is not configured in deploy-config.md; releases go through the GitHub Actions workflows."
+    },
+    {
+      pattern: /\bwrangler\s+deploy\b/i,
+      reason: "deployment is not configured in deploy-config.md; releases go through the GitHub Actions workflows."
     }
   ];
 

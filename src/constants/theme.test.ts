@@ -1,4 +1,4 @@
-import { Colors } from './theme';
+import { Colors, Typography, Vestibulares } from './theme';
 
 function luminance(hex: string) {
   const channels = [1, 3, 5].map((i) => {
@@ -29,13 +29,41 @@ describe('contraste dos tokens (WCAG AA, texto normal 4,5:1)', () => {
     ['warningText sobre surfaceRaised', Colors.warningText, Colors.surfaceRaised],
     ['errorText sobre surfaceRaised', Colors.errorText, Colors.surfaceRaised],
     ['inkMuted sobre disabledSurface', Colors.inkMuted, Colors.disabledSurface],
+    ['onAccent sobre accent', Colors.onAccent, Colors.accent],
+    ['accentText sobre surface', Colors.accentText, Colors.surface],
+    ['accentText sobre accentTint', Colors.accentText, Colors.accentTint],
+    ['inkMuted sobre accentTint', Colors.inkMuted, Colors.accentTint],
+    ['inkMuted sobre primaryTint', Colors.inkMuted, Colors.primaryTint],
+    ['inkMuted sobre neutralTint', Colors.inkMuted, Colors.neutralTint],
+    ['successText sobre surface', Colors.successText, Colors.surface],
+    ['successText sobre successTint', Colors.successText, Colors.successTint],
+    ['onPrimary sobre successText', Colors.onPrimary, Colors.successText],
+    ['warningText sobre surface', Colors.warningText, Colors.surface],
+    ['warningText sobre warningTint', Colors.warningText, Colors.warningTint],
+    ['errorText sobre surface', Colors.errorText, Colors.surface],
+    ['errorText sobre errorTint', Colors.errorText, Colors.errorTint],
+    ['onPrimaryMuted sobre primary', Colors.onPrimaryMuted, Colors.primary],
+    ['successOnPrimary sobre primary', Colors.successOnPrimary, Colors.primary],
+    ['voiceNotice sobre voiceBackground', Colors.voiceNotice, Colors.voiceBackground],
   ];
 
   it.each(pairs)('%s', (_name, foreground, background) => {
     expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(Object.entries(Vestibulares))('texto do vestibular %s sobre a cor dele', (_id, { color, onColor }) => {
+    expect(contrast(onColor, color)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('documenta que o texto branco sobre o coral do Design System não passa em AA', () => {
     expect(contrast(Colors.onPrimary, Colors.accent)).toBeLessThan(4.5);
+  });
+});
+
+describe('entrelinha dos títulos em Poppins', () => {
+  const headings = Object.entries(Typography).filter(([, style]) => style.fontFamily.startsWith('Poppins'));
+
+  it.each(headings)('%s não corta acentos de maiúsculas', (_name, style) => {
+    expect(style.lineHeight / style.fontSize).toBeGreaterThanOrEqual(1.25);
   });
 });

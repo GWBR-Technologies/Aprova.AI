@@ -3,26 +3,39 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
+import { DeveloperCredit, Wordmark } from '@/components/Brand';
 import { Button } from '@/components/Button';
+import { OfflineNotice } from '@/components/OfflineNotice';
 import { Screen } from '@/components/Screen';
-import { Colors, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
+import { ApiRequestError } from '@/core/api/errors';
 import { session } from '@/core/api/http';
 import {
-  getAppleIdToken,
-  getGoogleIdToken,
+  getAppleCredential,
+  getGoogleCredential,
   isAppleSignInAvailable,
   SignInUnavailableError,
+  type ProviderCredential,
 } from '@/core/api/provider-sign-in';
 import { useSessionState } from '@/core/api/use-session';
+import { useIsOnline } from '@/hooks/use-is-online';
 import type { IdentityProvider } from '@contracts/auth/auth';
 
-const getIdToken: Record<IdentityProvider, () => Promise<string | null>> = {
-  google: getGoogleIdToken,
-  apple: getAppleIdToken,
+/** O `409` do login é a conta ainda em exclusão, e a mensagem do servidor já vem pronta para o aluno. */
+function failureMessage(failure: unknown): string {
+  if (failure instanceof SignInUnavailableError) return failure.message;
+  if (failure instanceof ApiRequestError && failure.status === 409 && failure.apiError) return failure.apiError.message;
+  return 'Não foi possível entrar. Verifique a conexão e tente de novo.';
+}
+
+const getCredential: Record<IdentityProvider, () => Promise<ProviderCredential | null>> = {
+  google: getGoogleCredential,
+  apple: getAppleCredential,
 };
 
 export function LoginScreen() {
   const state = useSessionState();
+  const online = useIsOnline();
   const [pending, setPending] = useState<IdentityProvider | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [appleAvailable, setAppleAvailable] = useState(false);
@@ -35,43 +48,49 @@ export function LoginScreen() {
     setPending(provider);
     setError(null);
     try {
-      const idToken = await getIdToken[provider]();
+      const credential = await getCredential[provider]();
       // O usuário cancelou a tela do provedor: não é erro.
-      if (idToken) await session.signIn(provider, idToken);
+      if (credential) await session.signIn(provider, credential.idToken, credential.appleUser);
     } catch (failure) {
-      setError(
-        failure instanceof SignInUnavailableError
-          ? failure.message
-          : 'Não foi possível entrar. Verifique a conexão e tente de novo.',
-      );
+      setError(failureMessage(failure));
     } finally {
       setPending(null);
     }
   }
 
-  const expired = state.status === 'signedOut' && state.reason === 'expired';
+  const reason = state.status === 'signedOut' ? state.reason : 'none';
 
   return (
     <Screen>
       <View style={styles.brand}>
-        <AppText variant="title" accessibilityLabel="Aprova ponto Ai">
-          <AppText variant="title" tone="primary">Aprova</AppText>
-          <AppText variant="title" style={styles.accentWord}>.Ai</AppText>
-        </AppText>
+        <Wordmark />
       </View>
 
-      <AppText variant="section">Bem-vindo</AppText>
-      <AppText tone="muted">Continue de onde parou nos seus estudos para o vestibular.</AppText>
+      <View>
+        <AppText variant="section">Bem-vindo</AppText>
+        <AppText tone="muted">Continue de onde parou nos seus estudos para o vestibular.</AppText>
+      </View>
 
-      {expired ? <Banner tone="warning" announce message="Sua sessão terminou. Entre de novo para continuar." /> : null}
+      {reason === 'expired' ? <Banner tone="warning" announce message="Sua sessão terminou. Entre de novo para continuar." /> : null}
+      {reason === 'revoked' ? (
+        <Banner
+          tone="warning"
+          announce
+          message="O acesso deste app à sua conta Apple foi retirado. O que ainda não foi enviado continua neste aparelho e segue quando você entrar de novo com a mesma conta."
+        />
+      ) : null}
+      {reason === 'deleted' ? (
+        <Banner tone="warning" announce message="A exclusão da sua conta foi aceita e você saiu dela neste aparelho." />
+      ) : null}
       {error ? <Banner tone="error" announce message={error} /> : null}
 
       <View style={styles.actions}>
+        {!online ? <OfflineNotice message="Para entrar é preciso internet." /> : null}
         <Button
           label="Continuar com Google"
-          variant="primary"
+          variant="accent"
           loading={pending === 'google'}
-          disabled={pending !== null && pending !== 'google'}
+          disabled={!online || (pending !== null && pending !== 'google')}
           onPress={() => void signIn('google')}
         />
         {appleAvailable ? (
@@ -79,19 +98,22 @@ export function LoginScreen() {
             label="Continuar com Apple"
             variant="outline"
             loading={pending === 'apple'}
-            disabled={pending !== null && pending !== 'apple'}
+            disabled={!online || (pending !== null && pending !== 'apple')}
             onPress={() => void signIn('apple')}
           />
         ) : null}
+      </View>
+
+      {/* Termos de uso e política de privacidade entram aqui quando existirem (LGPD em aberto). */}
+      <View style={styles.credit}>
+        <DeveloperCredit />
       </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  brand: { marginTop: Spacing.five, marginBottom: Spacing.three },
-  // O "Ai" é texto grande (28 px, negrito): o coral escuro passa em 3:1 sobre a superfície;
-  // o coral base (#FF6B4D) não passa.
-  accentWord: { color: Colors.accentPressed },
+  brand: { marginTop: Spacing.five, marginBottom: Spacing.three, alignItems: 'center' },
   actions: { gap: Spacing.two },
+  credit: { marginTop: Spacing.four },
 });
