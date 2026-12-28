@@ -978,9 +978,12 @@ Segue `docs/specs/questoes-no-app-e-offline.md`. O texto das questões, o gabari
 - **Leitura.** O treino carrega só os identificadores e a questão aberta. O gabarito não vai para a prova em andamento.
 - **Sem conexão.** Questão ou prova com `requiresConnection` não aparece. Um simulado começado continua, com as imagens já baixadas. O cronograma e o perfil vêm da última resposta guardada.
 
+As figuras são recortes da prova em 200 DPI e aparecem a 1,75 pixel por ponto, até a largura da tela; sem esse limite, uma fração de 27 pixels ocuparia a tela inteira. O crédito de cada prova vem com a licença dela (`src/constants/content-license.ts`).
+
 Limitações, nenhuma conferida em aparelho real:
 
-- A primeira abertura depois de instalar importa o pacote inteiro; o tempo em aparelho não foi medido.
+- A primeira abertura depois de instalar importa o pacote inteiro. O pacote do Enem de 2022 a 2026 (925 questões, 1,8 MB) levou menos de 100 ms num computador, com o SQLite do Node; em aparelho o tempo não foi medido.
+- Todas as provas do Enem têm alguma imagem, então nenhum simulado dele começa sem conexão.
 - Um pacote grande fica no bundle do app mesmo depois de importado.
 - O progresso por questão (revisão de erros e “ainda não respondidas”) está no §18.9.
 

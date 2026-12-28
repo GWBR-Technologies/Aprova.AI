@@ -136,6 +136,8 @@ Os estados de um comando (`queued-locally`, `sending`, `received`, `processing`,
 | Desempenho | Não desenha a tela | Só contagens e notas já dadas | Acertos por área e matéria, simulados, redações com a ressalva da IA e tempo de foco em barras, sem nota estimada |
 | Depois da questão | Comemoração com XP e sequência | XP e sequência não têm regra | Removida: aparecem certo ou errado, a alternativa certa e a explicação, quando houver |
 | Questão | Matéria e explicação sempre presentes | A prova oficial não as traz; são opcionais | A tela esconde o que a questão não tiver |
+| Crédito das provas | Não desenha | A licença do Enem (CC BY-ND 3.0) pede o crédito e o link da licença | Treino, revisão, proposta de redação e o começo e o resultado do simulado mostram o crédito, a prova oficial e a licença; durante o simulado, só o crédito com o nome da licença. Sem conexão, os links somem |
+| Figuras das questões | Não desenha | As figuras são recortes da prova, de uma fração de poucos pixels a um gráfico largo | Cada figura aparece no tamanho dela na prova, até a largura da tela, e cresce com a fonte ampliada |
 | Modo offline | Não desenha | O texto das questões fica no app e as imagens vêm pela API | Questão ou prova com imagem não aparece sem conexão, e a tela diz que há itens escondidos |
 | Todas as telas com números | Notas, XP, sequência, desempenho | Sem contrato nem regra pedagógica | Só em desenvolvimento, com dados de `src/mocks/` |
 
