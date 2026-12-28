@@ -2,8 +2,10 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import { GoogleSignin, isCancelledResponse } from '@react-native-google-signin/google-signin';
 import { Platform } from 'react-native';
 
-// Identificador de cliente OAuth do Google: público por natureza (§5.4 do guia).
+// Identificadores de cliente OAuth do Google: públicos por natureza (§5.4 do guia).
 const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
+// Sem o GoogleService-Info.plist, o iOS também precisa do cliente dele.
+const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 
 let googleConfigured = false;
 
@@ -16,7 +18,7 @@ export class SignInUnavailableError extends Error {
 
 function configureGoogle(webClientId: string) {
   if (googleConfigured) return;
-  GoogleSignin.configure({ webClientId });
+  GoogleSignin.configure({ webClientId, ...(googleIosClientId ? { iosClientId: googleIosClientId } : {}) });
   googleConfigured = true;
 }
 
