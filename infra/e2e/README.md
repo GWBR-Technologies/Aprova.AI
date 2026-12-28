@@ -34,10 +34,11 @@ aceitar endereçamento por caminho e o POST com política assinada, e não publi
 
 1. Login com a Apple e logout.
 2. Login com o Google, sessão guardada no aparelho e renovação do token.
-3. Treino: lista as questões publicadas e envia respostas pelo outbox.
-4. Simulado: baixa a imagem da prova, responde, envia e lê o resultado e o histórico.
-5. Redação por foto: aceite do uso de IA, envio das páginas, correção, resultado, cota e fotos apagadas.
-6. Exclusão da conta: aparelho limpo, fotos apagadas (inclusive uma enviada sem o comando) e conta nova no login.
+3. Treino: lista as questões publicadas, envia respostas pelo outbox e lê o progresso e o desempenho.
+4. Questões no app: baixa o acervo por `GET /v1/content/changes`.
+5. Simulado: baixa a imagem da prova, responde, envia e lê o resultado e o histórico.
+6. Redação por foto: aceite do uso de IA, envio das páginas, correção, resultado, cota e fotos apagadas.
+7. Exclusão da conta: aparelho limpo, fotos apagadas (inclusive uma enviada sem o comando) e conta nova no login.
 
 No fim, o `rodar.sh` confere que o identificador do aluno excluído não sobrou em nenhuma tabela nem no bucket das
 fotos. A exceção são os dois eventos da exclusão no outbox, que o relay apaga em 7 dias.

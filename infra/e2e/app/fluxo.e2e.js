@@ -106,6 +106,18 @@ test('treino: lista as questões publicadas e registra as respostas', async () =
     });
   }
   expect(await delivered('answer-question')).toHaveLength(2);
+
+  const progress = await until('o progresso das questões', () => apiGet('/v1/me/question-progress'), (v) => v.items.length === 2);
+  expect(progress.items.filter((item) => item.review !== null)).toHaveLength(1);
+  await until('o desempenho', () => apiGet('/v1/me/performance'), (v) => v.questions.total.answered === 2 && v.questions.total.correct === 1);
+});
+
+test('questões no app: baixa o acervo pelas mudanças e depois não há nada novo', async () => {
+  const all = await apiGet('/v1/content/changes?since=0&schema=1');
+  expect(all.questions).toHaveLength(4);
+  expect(all.revision).toBeGreaterThan(0);
+  const none = await apiGet(`/v1/content/changes?since=${all.revision}&schema=1`);
+  expect(none).toMatchObject({ reset: false, questions: [], papers: [], removedQuestionIds: [] });
 });
 
 test('simulado: baixa a imagem, responde, envia e recebe o resultado', async () => {
@@ -131,6 +143,7 @@ test('simulado: baixa a imagem, responde, envia e recebe o resultado', async () 
 
   const history = await until('o histórico', () => apiGet('/v1/me/mock-exams'), (h) => h.items.length === 1);
   expect(history.items[0].mockExamId).toBe(attempt.mockExamId);
+  await until('o simulado no desempenho', () => apiGet('/v1/me/performance'), (v) => v.mockExams.completed === 1);
   discardMockExam(USER_ID);
   expect(await loadAttempt(USER_ID)).toBeNull();
 });
@@ -156,6 +169,7 @@ test('redação por foto: aceite, envio de duas páginas, correção e fotos apa
   expect(list.items.map((item) => item.essayId)).toContain(essayId);
   await until('as fotos saírem do armazenamento', async () => storedPhotos(), (count) => count === 0);
   expect((await apiGet('/v1/me/entitlements')).essayQuota.used).toBe(1);
+  await until('a redação no desempenho', () => apiGet('/v1/me/performance'), (v) => v.essays.corrected === 1);
 });
 
 test('exclusão da conta: apaga no aparelho e no servidor, inclusive foto sem envio', async () => {
@@ -175,4 +189,5 @@ test('exclusão da conta: apaga no aparelho e no servidor, inclusive foto sem en
   // Com o mesmo login, depois de terminada a exclusão, nasce uma conta nova e vazia.
   await until('a exclusão terminar', async () => session.signIn('google', await idToken('google', SUB)).then(() => session.getState().userId), (id) => id !== USER_ID);
   expect((await apiGet('/v1/me/mock-exams')).items).toEqual([]);
+  expect((await apiGet('/v1/me/question-progress')).items).toEqual([]);
 });
