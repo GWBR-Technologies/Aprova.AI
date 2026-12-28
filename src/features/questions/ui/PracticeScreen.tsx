@@ -12,6 +12,7 @@ import { Chip } from '@/components/Chip';
 import { blocksText, ContentBlocks } from '@/components/ContentBlocks';
 import { EmptyState } from '@/components/EmptyState';
 import { ListenButton } from '@/components/ListenButton';
+import { OfflineNotice } from '@/components/OfflineNotice';
 import { QuestionOptions } from '@/components/QuestionOptions';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -24,7 +25,7 @@ import { useIsOnline } from '@/hooks/use-is-online';
 import { useReadAloud } from '@/hooks/use-read-aloud';
 
 import { answerQuestion } from '../commands/answer-question.command';
-import { usePracticeQuestions, type PracticeFilter } from '../queries/use-practice.query';
+import { usePracticeList, usePracticeQuestion, type PracticeFilter } from '../queries/use-practice.query';
 
 export type PracticeScreenProps = PracticeFilter & { onClose: () => void };
 
@@ -34,52 +35,57 @@ export function PracticeScreen(props: PracticeScreenProps) {
   return <Practice userId={session.userId} {...props} />;
 }
 
-// Quantas questões antes do fim da página a seguinte já é pedida.
-const PREFETCH = 3;
-
 function Practice({ userId, onClose, ...filter }: PracticeScreenProps & { userId: string }) {
-  const practice = usePracticeQuestions(filter);
-  const [index, setIndex] = useState(0);
-  const questions = practice.data?.pages.flatMap((page) => page.items) ?? [];
-  const question = questions[index];
+  const list = usePracticeList(filter);
+  const online = useIsOnline();
+  // `undefined`: nenhuma escolhida ainda; `null`: a lista acabou. A questão aberta fica até o aluno
+  // avançar, mesmo que a conexão caia.
+  const [current, setCurrent] = useState<string | null | undefined>(undefined);
+  const refs = list.data;
   const header = <ScreenHeader title="Treino" onBack={onClose} />;
 
-  function next() {
-    setIndex(index + 1);
-    if (index + 1 >= questions.length - PREFETCH && practice.hasNextPage && !practice.isFetchingNextPage) {
-      void practice.fetchNextPage();
-    }
-  }
+  const availableFrom = (start: number) =>
+    refs?.slice(start).find((ref) => online || !ref.requiresConnection)?.questionId ?? null;
+  const next = () => setCurrent(availableFrom((refs?.findIndex((ref) => ref.questionId === current) ?? -1) + 1));
 
-  if (question) {
+  if (current === undefined && refs) {
+    const first = availableFrom(0);
+    if (first !== null || refs.length === 0) setCurrent(first);
+  }
+  const question = usePracticeQuestion(current ?? null);
+  // Retirada do acervo enquanto o aluno treinava: passa à seguinte.
+  if (current && question.data === null) next();
+
+  const notice =
+    !online && refs?.some((ref) => ref.requiresConnection) ? (
+      <OfflineNotice message="Algumas questões precisam de internet e estão escondidas." />
+    ) : null;
+
+  if (current && question.data) {
     return (
-      <Question key={question.questionId} userId={userId} exam={filter.exam} question={question} header={header} onNext={next} />
+      <Question
+        key={current}
+        userId={userId}
+        exam={filter.exam}
+        question={question.data}
+        header={header}
+        notice={notice}
+        onNext={next}
+      />
     );
   }
 
-  if (practice.isError) {
+  if (list.isError || question.isError) {
     return (
       <Screen header={header}>
-        <Banner tone="error" announce message="Não foi possível carregar as questões. Verifique a conexão e tente de novo.">
-          <Button
-            label="Tentar de novo"
-            variant="outline"
-            onPress={() => void (practice.data ? practice.fetchNextPage() : practice.refetch())}
-          />
+        <Banner tone="error" announce message="Não foi possível ler as questões guardadas no aparelho.">
+          <Button label="Tentar de novo" variant="outline" onPress={() => void (list.isError ? list.refetch() : question.refetch())} />
         </Banner>
       </Screen>
     );
   }
 
-  if (practice.isPaused) {
-    return (
-      <Screen header={header}>
-        <Banner tone="warning" message="Sem conexão. As questões carregam quando a internet voltar." />
-      </Screen>
-    );
-  }
-
-  if (!practice.data || practice.isFetchingNextPage) {
+  if (!refs || current) {
     return (
       <Screen header={header}>
         <ActivityIndicator accessibilityLabel="Carregando as questões" />
@@ -89,11 +95,14 @@ function Practice({ userId, onClose, ...filter }: PracticeScreenProps & { userId
 
   return (
     <Screen header={header}>
-      {index === 0 ? (
+      {refs.length === 0 ? (
         <EmptyState icon={Book} title="Nenhuma questão publicada" message="Ainda não há questões para este filtro." />
+      ) : current === undefined ? (
+        <EmptyState icon={Book} title="Sem questões sem conexão" message="As questões deste filtro precisam de internet." />
       ) : (
-        <EmptyState icon={Book} title="Fim das questões" message="Você viu todas as questões publicadas para este filtro." />
+        <EmptyState icon={Book} title="Fim das questões" message="Você viu todas as questões disponíveis para este filtro." />
       )}
+      {current === null ? notice : null}
       <Button label="Voltar" variant="outline" onPress={onClose} />
     </Screen>
   );
@@ -104,12 +113,14 @@ function Question({
   exam,
   question,
   header,
+  notice,
   onNext,
 }: {
   userId: string;
   exam: PracticeFilter['exam'];
   question: PracticeQuestion;
   header: ReactElement;
+  notice: ReactElement | null;
   onNext: () => void;
 }) {
   const [selected, setSelected] = useState<OptionId | null>(null);
@@ -148,6 +159,7 @@ function Question({
         )
       }
     >
+      {notice}
       <View style={styles.meta}>
         <Chip label={`${Vestibulares[exam].label} ${question.year}`} />
         <Chip label={StudyAreaLabels[question.area]} tone="neutral" />

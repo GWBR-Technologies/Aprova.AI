@@ -1,22 +1,35 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import type { TopicListView } from '@contracts/queries/get-topic-list.query';
+import type { ContentPack } from '@contracts/content/content-pack';
+
+import type { ContentLibrary } from '@/core/content/library';
+import { contentPack, packPaper, packQuestion, testLibrary } from '@/core/content/library.testing';
 
 import { StudyScreen } from './StudyScreen';
 
 const mockPush = jest.fn();
-const mockApiGet = jest.fn<Promise<unknown>, [string]>();
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, navigate: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true }),
 }));
 jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedIn', userId: 'user-1' }) }));
-jest.mock('@/core/api/http', () => ({ apiGet: (path: string) => mockApiGet(path) }));
+let mockLibrary: ContentLibrary;
+jest.mock('@/core/content/instance', () => ({
+  get library() {
+    return mockLibrary;
+  },
+}));
 jest.mock('@/core/study/profile', () => ({ useStudyProfile: () => ({ data: undefined }) }));
-jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
+let mockOnline = true;
+jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => mockOnline }));
 
-const topics = (items: TopicListView['items']): TopicListView => ({ items, asOf: '2030-11-01T12:00:00Z' });
+const stock = (fields: Partial<ContentPack> = {}) => {
+  mockLibrary = testLibrary(contentPack(fields));
+};
+
+const fractions = { topicId: 'topic-1', subject: 'Matemática', name: 'Frações' };
+const graphs = { topicId: 'topic-2', subject: 'Matemática', name: 'Gráficos' };
 
 let client: QueryClient;
 
@@ -32,7 +45,8 @@ async function renderScreen(preview = false) {
 describe('StudyScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockApiGet.mockResolvedValue(topics([]));
+    mockOnline = true;
+    stock();
   });
 
   afterEach(() => client.clear());
@@ -48,18 +62,34 @@ describe('StudyScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Começar o treino' }));
 
     expect(mockPush).toHaveBeenLastCalledWith('/treino?exam=fuvest&area=natureza');
-    expect(mockApiGet).toHaveBeenCalledWith('/v1/topics?exam=fuvest');
     expect(await screen.findByText('Ainda não há questões separadas por tema neste vestibular.')).toBeOnTheScreen();
   });
 
-  it('lista os temas que o servidor informa, sem desempenho inventado', async () => {
-    mockApiGet.mockResolvedValue(topics([{ topicId: 'topic-1', subject: 'Matemática', name: 'Frações' }]));
+  it('lista os temas do acervo, sem desempenho inventado', async () => {
+    stock({ topics: [fractions], questions: [packQuestion('q1', 1, { topicId: 'topic-1' })] });
     await renderScreen();
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Frações, Matemática' }));
 
     expect(mockPush).toHaveBeenCalledWith('/treino?exam=enem&topicId=topic-1');
     expect(screen.queryByText(/de acerto|respondidas|exemplo/)).not.toBeOnTheScreen();
+  });
+
+  it('sem conexão, esconde o tema que só tem questão com imagem', async () => {
+    mockOnline = false;
+    stock({
+      papers: [packPaper('paper-1')],
+      topics: [fractions, graphs],
+      questions: [
+        packQuestion('q1', 1, { topicId: 'topic-1' }),
+        packQuestion('q2', 2, { topicId: 'topic-2', requiresConnection: true }),
+      ],
+    });
+    await renderScreen();
+
+    expect(await screen.findByRole('button', { name: 'Frações, Matemática' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Gráficos, Matemática' })).not.toBeOnTheScreen();
+    expect(screen.getByText('Alguns temas precisam de internet e estão escondidos.')).toBeOnTheScreen();
   });
 
   it('sem conteúdo publicado diz isso, e as telas de exemplo só aparecem na prévia', async () => {

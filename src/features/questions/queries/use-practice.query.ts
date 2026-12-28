@@ -1,40 +1,40 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+// O treino lê o acervo guardado no aparelho: funciona sem conexão.
+import { useQuery } from '@tanstack/react-query';
 
-import type { PracticeQuestionsView } from '@contracts/queries/get-practice-questions.query';
-import type { ExamId, StudyArea } from '@contracts/queries/get-study-profile.query';
-import type { TopicListView } from '@contracts/queries/get-topic-list.query';
+import type { ExamId } from '@contracts/queries/get-study-profile.query';
 
-import { apiGet } from '@/core/api/http';
+import { library } from '@/core/content/instance';
+import { contentQueryKey, type PracticeFilter } from '@/core/content/library';
 
-export type PracticeFilter = { exam: ExamId; area?: StudyArea; topicId?: string };
+export type { PracticeFilter };
 
-// Conteúdo publicado muda pouco.
-const STALE_TIME_MS = 5 * 60_000;
+// Só muda com uma sincronização, que invalida o prefixo.
+const local = { networkMode: 'always', staleTime: Infinity } as const;
 
 /** Temas com ao menos uma questão para treino no vestibular. */
 export function useTopicList(exam: ExamId) {
+  return useQuery({ queryKey: [...contentQueryKey, 'topics', exam], queryFn: () => library.topics(exam), ...local });
+}
+
+/**
+ * A lista do treino, só com identificadores. Fica fora do prefixo do acervo: não muda no meio do
+ * treino, e uma visita nova lê de novo.
+ */
+export function usePracticeList({ exam, area, topicId }: PracticeFilter) {
   return useQuery({
-    queryKey: ['topics', exam],
-    queryFn: () => apiGet<TopicListView>(`/v1/topics?exam=${exam}`),
-    staleTime: STALE_TIME_MS,
+    queryKey: ['practice', exam, area ?? null, topicId ?? null],
+    queryFn: () => library.practiceQuestions({ exam, area, topicId }),
+    ...local,
+    gcTime: 0,
   });
 }
 
-/** Questões do treino, das provas mais recentes para as mais antigas, em páginas. */
-export function usePracticeQuestions({ exam, area, topicId }: PracticeFilter) {
-  return useInfiniteQuery({
-    queryKey: ['practice', exam, area ?? null, topicId ?? null],
-    initialPageParam: null as string | null,
-    queryFn: ({ pageParam }) => {
-      const params = [`exam=${exam}`];
-      if (area) params.push(`area=${area}`);
-      if (topicId) params.push(`topicId=${topicId}`);
-      if (pageParam) params.push(`after=${encodeURIComponent(pageParam)}`);
-      return apiGet<PracticeQuestionsView>(`/v1/questions?${params.join('&')}`);
-    },
-    getNextPageParam: (last) => last.nextAfter ?? undefined,
-    // A lista não muda no meio do treino; uma visita nova busca de novo.
-    staleTime: Infinity,
-    gcTime: 0,
+/** O texto da questão aberta. `null`: foi retirada do acervo. */
+export function usePracticeQuestion(questionId: string | null) {
+  return useQuery({
+    queryKey: [...contentQueryKey, 'question', questionId],
+    queryFn: () => (questionId === null ? null : library.practiceQuestion(questionId)),
+    enabled: questionId !== null,
+    ...local,
   });
 }
