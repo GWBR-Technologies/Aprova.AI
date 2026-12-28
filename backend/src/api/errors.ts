@@ -13,6 +13,7 @@ import {
   InvalidCommand,
   NotFound,
   PremiumRequired,
+  RefreshLimitReached,
   Unauthenticated,
 } from '../application/errors.ts';
 import { ContentImagesUnavailable } from '../application/ports/content-image.port.ts';
@@ -91,6 +92,7 @@ function classify(err: unknown): { code: ErrorCode; details?: Record<string, unk
   if (err instanceof EssayQuotaExceeded) return { code: 'ESSAY_QUOTA_EXCEEDED', details: err.details };
   if (err instanceof EssayPagesMissing) return { code: 'ESSAY_PAGES_MISSING', details: err.details };
   if (err instanceof EssaySubmissionLimitReached || err instanceof FeedbackLimitReached) return { code: 'RATE_LIMITED', details: err.details };
+  if (err instanceof RefreshLimitReached) return { code: 'RATE_LIMITED' };
   if (err instanceof EssayImagesUnavailable || err instanceof ContentImagesUnavailable) return { code: 'SERVICE_UNAVAILABLE' };
   if (err instanceof NotFound) return { code: 'NOT_FOUND' };
   if (err instanceof CommandIdConflict) return { code: 'COMMAND_ID_CONFLICT' };

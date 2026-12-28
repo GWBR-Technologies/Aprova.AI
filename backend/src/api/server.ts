@@ -6,6 +6,7 @@ import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 
 import type { makeCreateEssayUploadHandler } from '../application/commands/create-essay-upload.handler.ts';
 import type { makeRecordConsentHandler } from '../application/commands/record-consent.handler.ts';
+import type { makeRefreshEntitlementsHandler } from '../application/commands/refresh-entitlements.handler.ts';
 import type { makeRegisterPushTokenHandler } from '../application/commands/register-push-token.handler.ts';
 import type { makeRequestAccountDeletionHandler } from '../application/commands/request-account-deletion.handler.ts';
 import type { makeSubmitEssayHandler } from '../application/commands/submit-essay.handler.ts';
@@ -19,7 +20,9 @@ import type { makeGetMockExamHistoryHandler } from '../application/queries/get-m
 import type { makeGetMockExamResultHandler } from '../application/queries/get-mock-exam-result.handler.ts';
 import { registerErrorHandler } from './errors.ts';
 import { type AuthHandlers, registerAuthRoutes } from './routes/auth.routes.ts';
+import { type BillingWebhook, registerBillingWebhook } from './routes/billing-webhook.routes.ts';
 import { registerAccountCommands } from './routes/commands/account.commands.ts';
+import { registerBillingCommands } from './routes/commands/billing.commands.ts';
 import { registerConsentCommands } from './routes/commands/consent.commands.ts';
 import { registerEssayCommands } from './routes/commands/essay.commands.ts';
 import { registerFeedbackCommands } from './routes/commands/feedback.commands.ts';
@@ -63,6 +66,7 @@ export type ApiDeps = {
     registerPushToken: ReturnType<typeof makeRegisterPushTokenHandler>;
     recordConsent: ReturnType<typeof makeRecordConsentHandler>;
     submitFeedback: ReturnType<typeof makeSubmitFeedbackHandler>;
+    refreshEntitlements: ReturnType<typeof makeRefreshEntitlementsHandler>;
     requestAccountDeletion: ReturnType<typeof makeRequestAccountDeletionHandler>;
   };
   queries: StudyQueryHandlers & ContentQueryHandlers & PerformanceQueryHandlers & {
@@ -77,6 +81,8 @@ export type ApiDeps = {
   webOrigin?: string;
   /** Consultas da equipe. Sem chave configurada, a rota não existe. */
   team?: TeamAccess;
+  /** Avisos do provedor de assinaturas. Sem a credencial configurada, a rota não existe. */
+  billing?: BillingWebhook;
 };
 
 export async function buildServer(deps: ApiDeps): Promise<FastifyInstance> {
@@ -120,8 +126,9 @@ export async function buildServer(deps: ApiDeps): Promise<FastifyInstance> {
 
   await app.register(async (scope) => registerAuthRoutes(scope, deps.auth), { prefix: '/v1/auth' });
 
-  const { team } = deps;
+  const { team, billing } = deps;
   if (team) await app.register(async (scope) => registerTeamFeedbackRoutes(scope, team), { prefix: '/v1/team' });
+  if (billing) await app.register(async (scope) => registerBillingWebhook(scope, billing), { prefix: '/v1/webhooks' });
 
   await app.register(
     async (scope) => {
@@ -137,6 +144,7 @@ export async function buildServer(deps: ApiDeps): Promise<FastifyInstance> {
       registerPushTokenCommands(scope, deps.commands.registerPushToken);
       registerConsentCommands(scope, deps.commands.recordConsent);
       registerFeedbackCommands(scope, deps.commands.submitFeedback);
+      registerBillingCommands(scope, deps.commands.refreshEntitlements);
       registerAccountCommands(scope, deps.commands.requestAccountDeletion);
       registerConsentRoutes(scope, deps.queries.getConsents);
       registerEntitlementsRoutes(scope, deps.queries.getEntitlements);

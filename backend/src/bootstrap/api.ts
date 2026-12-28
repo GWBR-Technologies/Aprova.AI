@@ -6,11 +6,13 @@ import { buildServer } from '../api/server.ts';
 import { makeLoginHandler } from '../application/auth/login.handler.ts';
 import { makeLogoutHandler } from '../application/auth/logout.handler.ts';
 import { makeRefreshHandler } from '../application/auth/refresh.handler.ts';
+import { makeReceiveBillingNoticeHandler } from '../application/billing/receive-billing-notice.handler.ts';
 import { makeAnswerQuestionHandler } from '../application/commands/answer-question.handler.ts';
 import { makeCreateEssayUploadHandler } from '../application/commands/create-essay-upload.handler.ts';
 import { makeCompleteMockExamHandler } from '../application/commands/complete-mock-exam.handler.ts';
 import { makeRecordRoutineProgressHandler } from '../application/commands/record-routine-progress.handler.ts';
 import { makeRecordConsentHandler } from '../application/commands/record-consent.handler.ts';
+import { makeRefreshEntitlementsHandler } from '../application/commands/refresh-entitlements.handler.ts';
 import { makeRegisterPushTokenHandler } from '../application/commands/register-push-token.handler.ts';
 import { makeRequestAccountDeletionHandler } from '../application/commands/request-account-deletion.handler.ts';
 import { makeSaveStudyScheduleHandler } from '../application/commands/save-study-schedule.handler.ts';
@@ -57,6 +59,7 @@ import { subscriptionRepository } from '../infrastructure/persistence/subscripti
 import { studyReadStore } from '../infrastructure/persistence/study-read-models.repository.ts';
 import { drizzleUnitOfWork } from '../infrastructure/persistence/unit-of-work.ts';
 import { createProducerConnection } from '../infrastructure/queue/connections.ts';
+import { webhookAuthorizationFromEnv } from './billing.ts';
 import { intEnv, optionalEnv, originEnv, requireEnv } from './env.ts';
 import { onShutdown } from './shutdown.ts';
 import { cachedContentImagesFromEnv, essayImagesFromEnv, storageClientFromEnv } from './storage.ts';
@@ -106,6 +109,7 @@ const commandDeps = { uow, now, newId: randomUUID };
 const authDeps = { uow, accessTokens, now, refreshTtlMs: REFRESH_TOKEN_TTL_MS };
 const submitEssay = makeSubmitEssayHandler({ ...commandDeps, images, rules: essayRules, maxImageBytes });
 const verifyTeamKey = teamKeysFromEnv();
+const isBillingAuthorized = webhookAuthorizationFromEnv();
 
 const app = await buildServer({
   logger,
@@ -126,6 +130,7 @@ const app = await buildServer({
   },
   webOrigin: originEnv('ACCOUNT_DELETION_WEB_ORIGIN'),
   team: verifyTeamKey ? { verifyKey: verifyTeamKey, getFeedback: makeGetTeamFeedbackHandler({ feedback: feedbackReader(db), now }) } : undefined,
+  billing: isBillingAuthorized ? { isAuthorized: isBillingAuthorized, receiveNotice: makeReceiveBillingNoticeHandler(commandDeps) } : undefined,
   createEssayUpload: makeCreateEssayUploadHandler({ uow, images, now, rules: essayRules, ttlMs: ESSAY_UPLOAD_TTL_MS }),
   commands: {
     answerQuestion: makeAnswerQuestionHandler(commandDeps),
@@ -134,6 +139,7 @@ const app = await buildServer({
     updateStudyProfile: makeUpdateStudyProfileHandler(commandDeps),
     saveStudySchedule: makeSaveStudyScheduleHandler(commandDeps),
     registerPushToken: makeRegisterPushTokenHandler(commandDeps),
+    refreshEntitlements: makeRefreshEntitlementsHandler(commandDeps),
     requestAccountDeletion: makeRequestAccountDeletionHandler(commandDeps),
     recordConsent: makeRecordConsentHandler({ uow, now, versions: CONSENT_VERSIONS }),
     submitFeedback: makeSubmitFeedbackHandler({ uow, now }),

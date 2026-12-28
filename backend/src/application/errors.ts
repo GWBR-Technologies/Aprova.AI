@@ -44,6 +44,12 @@ export class FeedbackLimitReached extends Error {
   }
 }
 
+export class RefreshLimitReached extends Error {
+  constructor() {
+    super('Limite de pedidos de atualização da assinatura atingido');
+  }
+}
+
 export class EssayPagesMissing extends Error {
   readonly details: EssayPagesMissingDetails;
 

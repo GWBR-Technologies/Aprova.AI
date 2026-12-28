@@ -1,6 +1,6 @@
 import type { CommandAccepted, CommandEnvelope } from '@contracts/commands/command-envelope.ts';
 
-export type CommandType = 'AnswerQuestion' | 'RecordRoutineProgress' | 'SubmitEssay' | 'CompleteMockExam' | 'UpdateStudyProfile' | 'SaveStudySchedule' | 'RegisterPushToken' | 'RecordConsent' | 'SubmitFeedback';
+export type CommandType = 'AnswerQuestion' | 'RecordRoutineProgress' | 'SubmitEssay' | 'CompleteMockExam' | 'UpdateStudyProfile' | 'SaveStudySchedule' | 'RegisterPushToken' | 'RecordConsent' | 'SubmitFeedback' | 'RefreshEntitlements';
 
 export type CommandClaim = { replayed: true; response: CommandAccepted } | { replayed: false };
 
@@ -13,5 +13,7 @@ export interface CommandLogRepository {
   /** Resposta já confirmada para este comando, sem reivindicar nada; null quando ele ainda não foi aceito. */
   find(userId: string, cmd: CommandEnvelope<unknown>, type: CommandType): Promise<CommandAccepted | null>;
   complete(userId: string, commandId: string, response: CommandAccepted): Promise<void>;
+  /** Comandos deste tipo aceitos desde então, inclusive o que a transação corrente reivindicou. */
+  countSince(userId: string, type: CommandType, since: Date): Promise<number>;
   deleteReceivedBefore(before: Date): Promise<number>;
 }
