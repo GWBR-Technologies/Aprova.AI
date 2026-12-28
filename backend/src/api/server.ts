@@ -16,7 +16,6 @@ import type { makeGetEssayHandler } from '../application/queries/get-essay.handl
 import type { makeGetEssayListHandler } from '../application/queries/get-essay-list.handler.ts';
 import type { makeGetMockExamHistoryHandler } from '../application/queries/get-mock-exam-history.handler.ts';
 import type { makeGetMockExamResultHandler } from '../application/queries/get-mock-exam-result.handler.ts';
-import type { makeGetPerformanceSummaryHandler } from '../application/queries/get-performance-summary.handler.ts';
 import { registerErrorHandler } from './errors.ts';
 import { type AuthHandlers, registerAuthRoutes } from './routes/auth.routes.ts';
 import { registerAccountCommands } from './routes/commands/account.commands.ts';
@@ -31,7 +30,7 @@ import { registerConsentRoutes } from './routes/queries/consents.routes.ts';
 import { registerEntitlementsRoutes } from './routes/queries/entitlements.routes.ts';
 import { registerEssayRoutes } from './routes/queries/essays.routes.ts';
 import { registerMockExamRoutes } from './routes/queries/mock-exams.routes.ts';
-import { registerPerformanceRoutes } from './routes/queries/performance.routes.ts';
+import { type PerformanceQueryHandlers, registerPerformanceRoutes } from './routes/queries/performance.routes.ts';
 import { registerStudyRoutes, type StudyQueryHandlers } from './routes/queries/study.routes.ts';
 
 declare module 'fastify' {
@@ -61,12 +60,11 @@ export type ApiDeps = {
     recordConsent: ReturnType<typeof makeRecordConsentHandler>;
     requestAccountDeletion: ReturnType<typeof makeRequestAccountDeletionHandler>;
   };
-  queries: StudyQueryHandlers & ContentQueryHandlers & {
+  queries: StudyQueryHandlers & ContentQueryHandlers & PerformanceQueryHandlers & {
     getConsents: ReturnType<typeof makeGetConsentsHandler>;
     getEntitlements: ReturnType<typeof makeGetEntitlementsHandler>;
     getEssay: ReturnType<typeof makeGetEssayHandler>;
     getEssayList: ReturnType<typeof makeGetEssayListHandler>;
-    getPerformanceSummary: ReturnType<typeof makeGetPerformanceSummaryHandler>;
     getMockExamHistory: ReturnType<typeof makeGetMockExamHistoryHandler>;
     getMockExamResult: ReturnType<typeof makeGetMockExamResultHandler>;
   };
@@ -129,7 +127,7 @@ export async function buildServer(deps: ApiDeps): Promise<FastifyInstance> {
       registerConsentRoutes(scope, deps.queries.getConsents);
       registerEntitlementsRoutes(scope, deps.queries.getEntitlements);
       registerEssayRoutes(scope, deps.queries);
-      registerPerformanceRoutes(scope, deps.queries.getPerformanceSummary);
+      registerPerformanceRoutes(scope, deps.queries);
       registerMockExamRoutes(scope, deps.queries);
       registerStudyRoutes(scope, deps.queries);
       registerContentRoutes(scope, deps.queries);

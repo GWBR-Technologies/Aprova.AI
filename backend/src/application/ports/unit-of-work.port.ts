@@ -10,6 +10,7 @@ import type { ExamPaperCatalog } from './exam-paper.port.ts';
 import type { OutboxRepository } from './outbox.port.ts';
 import type { ProcessedEventsRepository } from './processed-events.port.ts';
 import type { PushTokenRepository } from './push-token.port.ts';
+import type { AnswerHistory, QuestionProgressWriter } from './question-progress.port.ts';
 import type { ReadModelWriter } from './read-models.port.ts';
 import type { StudyProfileRepository, StudyScheduleRepository } from './study-plan.port.ts';
 import type { StudyReadModelWriter } from './study-read-models.port.ts';
@@ -40,6 +41,8 @@ export type Tx = {
   essayThemes: EssayThemeCatalog;
   examPapers: ExamPaperCatalog;
   contentReadModels: ContentReadModelWriter;
+  answerHistory: AnswerHistory;
+  questionProgress: QuestionProgressWriter;
 };
 
 export interface UnitOfWork {

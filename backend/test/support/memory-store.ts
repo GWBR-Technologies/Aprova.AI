@@ -13,6 +13,7 @@ import { quotaPeriod, startOfNextPeriod } from '../../src/domain/essay/quota-per
 import { canonicalJson, sha256 } from '../../src/infrastructure/persistence/canonical-json.ts';
 
 import { bindContent, contentReadStoreOf, type ContentState, emptyContentState, exampleTheme } from './content-memory-store.ts';
+import { bindQuestionProgress, questionProgressReadStoreOf, type QuestionProgressState } from './question-progress-memory-store.ts';
 import { bindStudy, emptyStudyState, studyReadStoreOf, type StudyState } from './study-memory-store.ts';
 
 import type { CommandAccepted } from '@contracts/commands/command-envelope.ts';
@@ -48,7 +49,7 @@ type State = {
   pushTokens: Map<string, string>;
   essayView: Map<string, EssayViewRow>;
   mockExamView: Map<string, MockExamViewRow>;
-  performance: Map<string, { data: Record<string, unknown>; asOf: Date }>;
+  questionProgress: QuestionProgressState;
   nextOutboxId: number;
 };
 
@@ -71,7 +72,7 @@ const emptyState = (): State => ({
   pushTokens: new Map(),
   essayView: new Map(),
   mockExamView: new Map(),
-  performance: new Map(),
+  questionProgress: new Map(),
   nextOutboxId: 1,
 });
 
@@ -81,8 +82,7 @@ function dropOwned(rows: Map<string, { userId: string }>, userId: string) {
 }
 
 function eraseReadModels(s: State, userId: string) {
-  for (const view of [s.essayView, s.mockExamView, s.study.profileView, s.study.scheduleView, s.study.focusDaily]) dropOwned(view, userId);
-  s.performance.delete(userId);
+  for (const view of [s.essayView, s.mockExamView, s.study.profileView, s.study.scheduleView, s.study.focusDaily, s.questionProgress]) dropOwned(view, userId);
 }
 
 function bind(s: State, now: () => Date): Tx {
@@ -262,6 +262,7 @@ function bind(s: State, now: () => Date): Tx {
     },
     ...bindStudy(s.study, now),
     ...bindContent(s.content, now),
+    ...bindQuestionProgress(s, now),
     mockExams: {
       async insert(exam) {
         if (s.mockExams.has(exam.id)) return false;
@@ -431,9 +432,6 @@ export function memoryStore(now: () => Date = () => new Date()) {
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
         .slice(0, page.limit);
     },
-    async performanceSummary(userId) {
-      return state.performance.get(userId) ?? null;
-    },
     async mockExams(userId, page) {
       return [...state.mockExamView.values()]
         .filter((r) => r.userId === userId && (!page.before || r.createdAt < page.before))
@@ -450,6 +448,7 @@ export function memoryStore(now: () => Date = () => new Date()) {
     uow,
     reads,
     studyReads: studyReadStoreOf(() => state.study),
+    questionProgressReads: questionProgressReadStoreOf(() => state.questionProgress),
     contentReads: contentReadStoreOf(() => state.content),
     /** Acesso direto ao estado confirmado, para montar cenários e verificar efeitos. */
     get state() {
