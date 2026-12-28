@@ -9,8 +9,11 @@ o app no simulador. Não usa conta, chave nem serviço real, e nada daqui entra 
 2. **Node 24 e CocoaPods:** `brew install node@24 cocoapods`
 3. **Banco e fila**, um dos dois: Docker Desktop aberto, ou `brew install postgresql@18 redis` (não precisa iniciar
    nenhum deles).
-4. **Xcode 26.4 ou mais novo**, pela App Store. Abra uma vez para ele terminar a instalação, e baixe o simulador com
-   `xcodebuild -downloadPlatform iOS`.
+4. **Xcode 26.4, 26.5 ou 26.6**, de https://developer.apple.com/download/all. O da App Store já é o 27, e o app ainda não
+   abre com ele: o Expo 57 pede o
+   [ciclo de vida por cenas](https://github.com/expo/fyi/blob/main/ios-scene-lifecycle.md#staying-on-sdk-57-with-xcode-27).
+   Abra uma vez para ele terminar a instalação, e baixe o simulador com `xcodebuild -downloadPlatform iOS`. Com os dois
+   instalados, ponha `DEVELOPER_DIR=/Applications/Xcode-26.app/Contents/Developer` antes dos comandos.
 5. **Acervo do Enem:** `pacote-enem.json`, `imagens.tar.gz` e `banco-local.dump` na pasta Downloads, ou em
    `Downloads/acervo-enem`. Eles não estão no repositório, que é público. Se o Safari abrir o `imagens.tar.gz` sozinho
    e deixar só `imagens.tar`, serve do mesmo jeito.

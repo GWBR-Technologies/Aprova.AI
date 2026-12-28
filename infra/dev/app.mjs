@@ -4,7 +4,7 @@ import { Buffer } from 'node:buffer';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, copyFileSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { connect } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -135,9 +135,12 @@ function services() {
       await stopProcess('redis');
       if (pgIsUp()) run(path.join(bin, 'pg_ctl'), ['-D', data, '-m', 'fast', '-w', 'stop'], { stdio: 'ignore' });
     },
-    erase: async () => {
-      if (pgIsUp()) run(path.join(bin, 'dropdb'), [...connection, '--if-exists', '--force', DATABASE]);
-      if (isAlive('redis')) run(redis.replace(/redis-server$/, 'redis-cli'), ['-p', String(PORTS.redis), 'flushall'], { stdio: 'ignore' });
+    async erase() {
+      // Apagar é um pedido ao banco e à fila, então os dois precisam estar no ar.
+      if (!existsSync(path.join(data, 'PG_VERSION'))) return;
+      await this.start();
+      run(path.join(bin, 'dropdb'), [...connection, '--if-exists', '--force', DATABASE]);
+      run(redis.replace(/redis-server$/, 'redis-cli'), ['-p', String(PORTS.redis), 'flushall'], { stdio: 'ignore' });
     },
     pg: (program, args, options = {}) => [path.join(bin, program), [...connection, ...args], options],
   };
@@ -191,12 +194,18 @@ async function stopProcess(name) {
   if (readState().processes[name]) updateState((state) => delete state.processes[name]);
 }
 
-const portInUse = (port) =>
+const answers = (port, host) =>
   new Promise((resolve) => {
-    const probe = createServer();
-    probe.once('error', () => resolve(true));
-    probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(false)));
+    const probe = connect({ port, host });
+    probe.once('connect', () => {
+      probe.destroy();
+      resolve(true);
+    });
+    probe.once('error', () => resolve(false));
   });
+
+/** Só tentar escutar não basta: o macOS deixa, mesmo com outro programa atendendo em todos os endereços. */
+const portInUse = async (port) => (await answers(port, '127.0.0.1')) || (await answers(port, '::1'));
 
 async function requireFreePort(name) {
   const port = PORTS[name];
@@ -209,8 +218,9 @@ const lastLines = (name) => readFileSync(path.join(LOGS, `${name}.log`), 'utf8')
 
 async function waitFor(name, isReady, seconds = 60) {
   for (let i = 0; i < seconds * 4; i += 1) {
-    if (await isReady().catch(() => false)) return;
+    // Primeiro o processo: a resposta pode vir de outro programa na mesma porta.
     if (!isAlive(name)) break;
+    if (await isReady().catch(() => false)) return;
     await wait(250);
   }
   throw new Stop(`"${name}" não subiu. Fim do registro dele (${path.join(LOGS, `${name}.log`)}):\n\n${lastLines(name)}`);
@@ -402,10 +412,15 @@ function appProblems(platform) {
     problems.push(
       existsSync('/Applications/Xcode.app')
         ? 'O Xcode está instalado, mas não selecionado: sudo xcode-select -s /Applications/Xcode.app && sudo xcodebuild -license accept'
-        : 'Falta o Xcode 26.4 ou mais novo. Instale pela App Store e abra uma vez, para ele terminar a instalação.',
+        : 'Falta o Xcode 26.4, 26.5 ou 26.6. Baixe em https://developer.apple.com/download/all e abra uma vez, para ele terminar a instalação.',
     );
   } else {
-    if (Number(xcode[1]) * 100 + Number(xcode[2]) < 2604) problems.push(`Atualize o Xcode: esta versão do app pede a 26.4, e a instalada é a ${xcode[1]}.${xcode[2]}.`);
+const version = Number(xcode[1]) * 100 + Number(xcode[2]);
+    if (version < 2604) problems.push(`Atualize o Xcode: esta versão do app pede a 26.4, e a instalada é a ${xcode[1]}.${xcode[2]}.`);
+    // O Expo 57 só abre no iOS 27 com o ciclo de vida por cenas, que o app ainda não liga.
+    if (version >= 2700 && !readFileSync(path.join(ROOT, 'app.json'), 'utf8').includes('enableSceneSupport')) {
+      problems.push(`O app ainda não abre com o Xcode ${xcode[1]}.${xcode[2]}. Use o 26.4, o 26.5 ou o 26.6, que podem ficar ao lado dele: DEVELOPER_DIR=/Applications/Xcode-26.app/Contents/Developer ${COMMAND}`);
+    }
     if (!read('xcrun', ['simctl', 'list', 'devices', 'available'])?.includes('iPhone')) problems.push('Falta um simulador de iPhone: xcodebuild -downloadPlatform iOS');
   }
   if (!read('pod', ['--version'], { env: { ...process.env, LANG: 'en_US.UTF-8' } })) problems.push('Falta o CocoaPods: brew install cocoapods');
@@ -416,7 +431,7 @@ function appProblems(platform) {
 function prepareNativeFolder(platform, rebuild) {
   const hash = createHash('sha256');
   const plugins = path.join(ROOT, 'infra', 'expo');
-  const sources = ['app.json', 'package-lock.json', ...(existsSync(plugins) ? readdirSync(plugins).sort().map((file) => path.join('infra', 'expo', file)) : [])];
+  const sources = ['app.json', 'package-lock.json', ...(existsSync(path.join(ROOT, 'app.config.js')) ? ['app.config.js'] : []), ...(existsSync(plugins) ? readdirSync(plugins).sort().map((file) => path.join('infra', 'expo', file)) : [])];
   for (const file of sources) hash.update(readFileSync(path.join(ROOT, file)));
   const version = hash.digest('hex');
   const exists = existsSync(path.join(ROOT, platform));
