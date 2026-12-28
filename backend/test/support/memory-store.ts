@@ -10,6 +10,7 @@ import type { Tx, UnitOfWork } from '../../src/application/ports/unit-of-work.po
 import { quotaPeriod, startOfNextPeriod } from '../../src/domain/essay/quota-period.ts';
 import { canonicalJson } from '../../src/infrastructure/persistence/canonical-json.ts';
 
+import { bindContent, contentReadStoreOf, type ContentState, emptyContentState } from './content-memory-store.ts';
 import { bindStudy, emptyStudyState, studyReadStoreOf, type StudyState } from './study-memory-store.ts';
 
 import type { CommandAccepted } from '@contracts/commands/command-envelope.ts';
@@ -29,6 +30,7 @@ type State = {
   aiUsage: AiUsageRecord[];
   questionAnswers: { id: string; payload: Record<string, unknown>; answeredAt: Date }[];
   study: StudyState;
+  content: ContentState;
   mockExams: Map<string, MockExamRecord & { payload: Record<string, unknown> }>;
   users: Map<string, string>;
   refreshTokens: (StoredRefreshToken & { token: string })[];
@@ -49,6 +51,7 @@ const emptyState = (): State => ({
   aiUsage: [],
   questionAnswers: [],
   study: emptyStudyState(),
+  content: emptyContentState(),
   mockExams: new Map(),
   users: new Map(),
   refreshTokens: [],
@@ -197,6 +200,7 @@ function bind(s: State, now: () => Date): Tx {
       },
     },
     ...bindStudy(s.study, now),
+    ...bindContent(s.content, now),
     mockExams: {
       async insert(exam) {
         if (s.mockExams.has(exam.id)) return false;
@@ -303,6 +307,7 @@ export function memoryStore(now: () => Date = () => new Date()) {
     uow,
     reads,
     studyReads: studyReadStoreOf(() => state.study),
+    contentReads: contentReadStoreOf(() => state.content),
     /** Acesso direto ao estado confirmado, para montar cenários e verificar efeitos. */
     get state() {
       return state;
