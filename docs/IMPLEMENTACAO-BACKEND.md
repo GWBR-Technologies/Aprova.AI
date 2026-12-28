@@ -188,6 +188,7 @@ export type SubmitEssayPayload = {
 | `GetContentAsset` | `GET /v1/content-assets/{assetId}` | O arquivo da imagem, PNG ou JPEG, de um item publicado; `304` com `If-None-Match`; `404` depois da retirada (§9.9) |
 | `GetPracticeQuestions` | `GET /v1/questions?exam=&area=&topicId=&after=&limit=` | Questões com gabarito, sem as anuladas; `nextAfter` e `asOf` |
 | `GetTopicList` | `GET /v1/topics?exam=&subject=` | Temas de estudo com alguma questão disponível, `asOf` |
+| `GetContentChanges` | `GET /v1/content/changes?since=&schema=&after=&limit=` | Provas, questões e temas que mudaram desde a revisão `since`, com gabarito, e os identificadores retirados; `reset`, `revision`, `nextAfter` e `asOf` (§9.11) |
 
 O `result` da redação é o `EssayResult` de `contracts/queries/essay-result.ts` (§10.4). O estado `received` do app é do **outbox local** (a API respondeu `202`); no servidor, uma redação aceita já está `processing`, e logo depois do `202` a consulta pode devolver `404` porque a projeção é assíncrona. O app trata esse `404` transitório como “em processamento”.
 
@@ -451,6 +452,7 @@ O acervo tem colunas tipadas, em `schema-content.ts` (migração `0004_content_c
 - `write.practice_answers`: respostas de treino. Substitui `write.question_answers`, que continua no banco sem receber linhas.
 - `read.essay_theme_view`, `read.exam_paper_view` e `read.question_view`. A linha da prova guarda a versão e continua lá depois da retirada, para que um evento atrasado não traga a prova de volta.
 - `read.content_asset_view` (migração `0007_content_assets`): as imagens usadas por cada prova ou tema publicado. A retirada apaga as linhas do item.
+- `read.content_revision` e `read.question_removal_view` (migração `0009_content_revision`): a revisão do acervo de provas e as questões que saíram. `read.exam_paper_view` e `read.question_view` guardam a revisão em que cada linha mudou (§9.11).
 - `read.question_progress` (migração `0008_question_progress`): uma linha por aluno e questão respondida, com a última resposta e o estado da revisão (§11.1). Guarda área e matéria, para as contagens continuarem depois da retirada da prova.
 
 A carga é feita por operador (§9.9). `write.mock_exams` guarda o `CompleteMockExamPayload` em `payload` e o `MockExamResult` em `result`.
@@ -1012,6 +1014,8 @@ Não há rota pública para isto. `--database` repete o nome do banco de `DATABA
 | `npm run content:review -- <pasta> --by <nome> --database <banco>` | Registra a revisão, que precisa ser de outra pessoa e sobre o mesmo conteúdo |
 | `npm run content:publish -- <pasta> --database <banco>` | Envia as imagens do que está liberado, publica e lista o que ficou de fora e por quê |
 | `npm run content:withdraw -- <identificador> --database <banco>` | Tira das consultas e preserva as respostas |
+| `npm run content:topics -- <temas.json> --database <banco>` | Acrescenta temas de estudo à lista fechada, a partir de `[{ "subject", "name" }]`. Rode antes de importar uma prova com temas |
+| `npm run content:pack -- <pacote.json> --database <banco>` | Grava o acervo publicado no arquivo que entra no build do app (§9.11) |
 
 Os nomes de quem importa e de quem revisa são informados pelo operador, e não autenticados.
 
@@ -1040,6 +1044,19 @@ Todo passo pode ser repetido. Só a primeira falha final vai para a `dead-letter
 - **Ao ligar a chave da Apple, mude o ponto da troca do código.** Ele vale uma vez e por poucos minutos, e com a fila atrasada venceria antes de o Worker usá-lo. Troque-o na API, durante o pedido, ou guarde o token desde o cadastro, como a TN3194 recomenda.
 - **Fotos.** Sem armazenamento, `unconfiguredEssayImages` não falha em `removeAllOf`, porque nenhuma foto foi enviada. Por isso, depois que o app começar a receber fotos, nunca retire `PHOTO_BUCKET_NAME` do Worker: a exclusão de conta terminaria sem apagá-las. Com o armazenamento configurado, o Worker falha e tenta de novo se sobrar alguma foto. Uma foto enviada com uma autorização emitida até 10 minutos antes do pedido pode chegar depois do apagamento: só a regra de ciclo de vida do armazenamento a remove.
 - **Tabela nova com dados do aluno:** inclua-a em `write.erase_account` por uma migração que substitua a função. Se ela estiver em `read`, inclua-a em `eraseReadModels`. O teste de integração falha se uma tabela com `user_id` ficar de fora.
+
+### 9.11 Questões no app: pacote e diferenças
+
+O texto, as alternativas e o gabarito das questões ficam no app. O arquivo inicial entra no build, e o app baixa só o que mudou depois dele. O formato está em `contracts/content/content-pack.ts`, e os dois caminhos usam o mesmo código (`get-content-changes.handler.ts`).
+
+- **Revisão.** O projetor de provas avança `read.content_revision` na mesma transação em que troca as questões. O bloqueio dessa linha põe as publicações em fila: quem recebeu uma revisão já recebeu tudo o que mudou até ela. O número acompanha o relógio, em segundos, e nunca repete. Assim, depois de restaurar um backup, a próxima publicação continua à frente do que os aparelhos já têm.
+- **O que muda.** A prova muda a cada versão. Uma questão igual à anterior mantém a revisão dela e não é baixada de novo. A que sai vai para `read.question_removal_view`, até voltar.
+- **`requiresConnection`.** Verdadeiro com imagem no enunciado ou em alguma alternativa; imagem só na explicação não conta. Na prova, basta uma questão dela.
+- **Pedido.** O app repete `since` e segue `nextAfter` até o fim, e só então guarda a `revision` da última página. Repetir ou recomeçar é inofensivo. Uma `revision` que o servidor ainda não teve responde `reset: true` na primeira página, com o acervo inteiro. Um `schema` desconhecido responde `400`.
+- **Pacote.** Traz só o que está publicado, portanto com licença liberada. Um banco sem provas gera um pacote vazio e válido. O arquivo tem o texto das provas e **não entra no repositório**, que é público.
+- **Retirada.** Alcança os aparelhos quando eles se conectam. Uma retirada por direito de uso pede também um pacote novo e uma versão nova do app na loja.
+- **Resposta atrasada.** `AnswerQuestion` aceita questão que já saiu, com qualquer versão de gabarito que exista, porque o aluno pode ter respondido sem conexão.
+- **Depois de restaurar um backup**, publique de novo, com versão maior, o que tinha mudado desde ele. Até lá, o app recebe `reset: true` e fica com o acervo do backup.
 
 ## 10. Worker de correção de redação e integração com a IA
 
@@ -1218,6 +1235,7 @@ Se o projetor atrasa, a consulta devolve um `asOf` antigo e a interface sinaliza
 | `GET /v1/exam-papers`, `/v1/exam-papers/{paperId}/questions` | Consulta | Sem gabarito |
 | `GET /v1/content-assets/{assetId}` | Consulta | Devolve o arquivo, e não JSON; `503` com o armazenamento fora do ar |
 | `GET /v1/questions`, `/v1/topics` | Consulta | Com `asOf` |
+| `GET /v1/content/changes` | Consulta | Traz o gabarito; de 1 a 200 itens por página |
 | `GET /v1/me/study-profile` | Consulta | `200` com campos nulos quando não há perfil |
 | `GET /v1/me/study-schedule` | Consulta | `200` com listas vazias quando não há cronograma |
 | `GET /v1/me/focus-summary` | Consulta | Totais de hoje, por método e no geral |
@@ -1723,3 +1741,21 @@ DROP INDEX "write"."mock_exams_user";
 DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798459608466;
 COMMIT;
 ```
+
+### 21.13 Questões no app (28/12/2026)
+
+O texto das questões no app, com as imagens pela API, é pedido do responsável pelo produto, de 28/12/2026. O formato do pacote, a consulta de diferenças e a aceitação de resposta a questão retirada esperam aprovação no merge. Não há biblioteca nova.
+
+A migração `0009_content_revision` cria duas tabelas de leitura e três colunas; o que já estava publicado entra na revisão 1. Para desfazer, pare a API e os Workers e volte o código para a versão anterior. Um app que já use o pacote deixa de receber correções até a `0009` voltar:
+
+```sql
+BEGIN;
+DROP TABLE "read"."content_revision";
+DROP TABLE "read"."question_removal_view";
+ALTER TABLE "read"."exam_paper_view" DROP COLUMN "revision";
+ALTER TABLE "read"."question_view" DROP COLUMN "revision", DROP COLUMN "requires_connection";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798460160628;
+COMMIT;
+```
+
+As consultas `GetExamPaperList`, `GetExamPaperQuestions`, `GetPracticeQuestions` e `GetTopicList` continuam no ar. Podem sair quando nenhuma versão do app as usar.
