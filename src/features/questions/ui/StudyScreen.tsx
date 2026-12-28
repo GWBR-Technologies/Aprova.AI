@@ -20,6 +20,7 @@ import { useStudyProfile } from '@/core/study/profile';
 import { useIsOnline } from '@/hooks/use-is-online';
 
 import { useTopicList } from '../queries/use-practice.query';
+import { useReviewQueue } from '../queries/use-progress.query';
 
 const exams = (Object.keys(Vestibulares) as ExamId[]).map((id) => ({ id, label: Vestibulares[id].label }));
 const areas = [
@@ -45,6 +46,9 @@ function Study({ userId, preview }: { userId: string; preview: boolean }) {
   const exam = chosenExam ?? profile.data?.targetExam ?? 'enem';
   const topics = useTopicList(exam);
   const online = useIsOnline();
+  const due = useReviewQueue(userId).items?.filter((item) => online || !item.requiresConnection).length;
+  const dueText =
+    due === undefined ? 'Carregando' : due === 0 ? 'Nada para revisar hoje' : `${due} para revisar hoje`;
   // Sem conexão, some o tema em que todas as questões têm imagem.
   const visible = topics.data?.filter((topic) => online || topic.total > topic.requiringConnection);
   const hidden = topics.data && visible && visible.length < topics.data.length;
@@ -59,6 +63,18 @@ function Study({ userId, preview }: { userId: string; preview: boolean }) {
       </AppText>
       <FilterPills options={areas} value={area} onChange={setArea} />
       <Button label="Começar o treino" variant="accent" onPress={() => router.push(`/treino?exam=${exam}${areaParam}`)} />
+
+      <Card onPress={() => router.push('/fila-revisao')} accessibilityLabel={`Revisão de erros. ${dueText}`}>
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <AppText variant="bodyStrong">Revisão de erros</AppText>
+            <AppText variant="caption" tone="muted">
+              {dueText}
+            </AppText>
+          </View>
+          <ChevronRight size={16} color={Colors.inkMuted} />
+        </View>
+      </Card>
 
       <AppText variant="subsection">Por tema</AppText>
       {topics.isError ? (
@@ -95,10 +111,7 @@ function Study({ userId, preview }: { userId: string; preview: boolean }) {
       )}
 
       {preview ? (
-        <>
-          <Button label="Revisão (exemplo)" variant="outline" onPress={() => router.push('/revisao-conteudo')} />
-          <Button label="Erros anteriores (exemplo)" variant="outline" onPress={() => router.push('/fila-revisao')} />
-        </>
+        <Button label="Revisão (exemplo)" variant="outline" onPress={() => router.push('/revisao-conteudo')} />
       ) : null}
     </Screen>
   );

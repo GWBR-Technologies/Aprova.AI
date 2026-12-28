@@ -9,6 +9,13 @@ import { contentPack, packPaper, packQuestion, testLibrary } from '@/core/conten
 import { StudyScreen } from './StudyScreen';
 
 const mockPush = jest.fn();
+const mockCopies = new Map<string, unknown>();
+
+jest.mock('@/core/api/http', () => ({ apiGet: async () => ({ items: mockCopies.get('server') ?? [], nextAfter: null, asOf: '' }) }));
+jest.mock('@/core/storage/view-copy', () => ({
+  readViewCopy: async (userId: string, name: string) => mockCopies.get(`${userId}/${name}`) ?? null,
+  saveViewCopy: (userId: string, name: string, view: unknown) => mockCopies.set(`${userId}/${name}`, view),
+}));
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, navigate: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true }),
@@ -46,10 +53,14 @@ describe('StudyScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockOnline = true;
+    mockCopies.clear();
     stock();
   });
 
-  afterEach(() => client.clear());
+  afterEach(async () => {
+    await screen.unmount();
+    client.clear();
+  });
 
   it('começa o treino com o vestibular e a área escolhidos', async () => {
     await renderScreen();
@@ -90,6 +101,22 @@ describe('StudyScreen', () => {
     expect(await screen.findByRole('button', { name: 'Frações, Matemática' })).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Gráficos, Matemática' })).not.toBeOnTheScreen();
     expect(screen.getByText('Alguns temas precisam de internet e estão escondidos.')).toBeOnTheScreen();
+  });
+
+  it('mostra quantas questões vencem hoje e abre a revisão', async () => {
+    mockCopies.set('server', [
+      {
+        questionId: 'q1',
+        selectedOption: 'A',
+        answeredAt: '2020-01-05T12:00:00.000Z',
+        review: { dueOn: '2020-01-06', streak: 0, timesWrong: 1, lastWrongAt: '2020-01-05T12:00:00.000Z' },
+      },
+    ]);
+    stock({ questions: [packQuestion('q1', 1)] });
+    await renderScreen();
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Revisão de erros. 1 para revisar hoje' }));
+    expect(mockPush).toHaveBeenLastCalledWith('/fila-revisao');
   });
 
   it('sem conteúdo publicado diz isso, e as telas de exemplo só aparecem na prévia', async () => {
