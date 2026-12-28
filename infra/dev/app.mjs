@@ -439,6 +439,8 @@ function prepareNativeFolder(platform, rebuild) {
   const plugins = path.join(ROOT, 'infra', 'expo');
   const sources = ['app.json', 'package-lock.json', ...(existsSync(path.join(ROOT, 'app.config.js')) ? ['app.config.js'] : []), ...(existsSync(plugins) ? readdirSync(plugins).sort().map((file) => path.join('infra', 'expo', file)) : [])];
   for (const file of sources) hash.update(readFileSync(path.join(ROOT, file)));
+  // O projeto do iPhone sai diferente no Xcode 26 e no 27.
+  if (platform === 'ios') hash.update(String(xcodeVersion()?.major));
   const version = hash.digest('hex');
   const exists = existsSync(path.join(ROOT, platform));
   const isCurrent = exists && readState().native?.[platform] === version;
