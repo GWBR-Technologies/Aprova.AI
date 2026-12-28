@@ -1,0 +1,94 @@
+# Sobrepõe o compose.yml de produção para o teste de ponta a ponta na máquina de quem desenvolve. Não é usado em
+# produção. Os caminhos relativos partem de infra/. Ver e2e/README.md.
+#
+# O servidor S3 não está aqui: ele vem de um arquivo à parte (E2E_S3_COMPOSE), com um serviço "s3" na porta 9000.
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 10m }
+
+services:
+  caddy:
+    logging: *logs
+    ports: !reset []
+    env_file: !override [./e2e/.tmp/secrets/caddy.env]
+    depends_on: !reset {}
+    volumes:
+      - ./e2e/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile.producao:ro
+    networks: !override
+      web: { aliases: [api.e2e.internal, s3.e2e.internal] }
+      egress: { aliases: [api.e2e.internal, s3.e2e.internal] }
+
+  api:
+    logging: *logs
+    env_file: !override [./e2e/.tmp/secrets/common.env, ./e2e/.tmp/secrets/api.env]
+    volumes: [./e2e/.tmp/certs:/certs:ro]
+
+  # O Worker só aceita a IA simulada com o banco e o servidor simulado em 127.0.0.1 (§17.1 do guia do backend).
+  # Aqui ele e a IA dividem a rede do PostgreSQL, que por isso ganha a saída até o armazenamento de teste.
+  worker:
+    logging: *logs
+    network_mode: "service:postgres"
+    networks: !reset []
+    env_file: !override [./e2e/.tmp/secrets/common.env, ./e2e/.tmp/secrets/worker.env]
+    volumes: [./e2e/.tmp/certs:/certs:ro]
+
+  ia:
+    image: ghcr.io/gwbr-technologies/aprovaai-backend:${IMAGE_TAG:-e2e}
+    logging: *logs
+    command: ["node", "test/fake-ai/run.ts"]
+    network_mode: "service:postgres"
+    volumes: [../backend/test:/app/test:ro]
+
+  relay:
+    logging: *logs
+    env_file: !override [./e2e/.tmp/secrets/common.env, ./e2e/.tmp/secrets/relay.env]
+
+  migrate:
+    logging: *logs
+    env_file: !override [./e2e/.tmp/secrets/common.env, ./e2e/.tmp/secrets/migrate.env]
+
+  acervo:
+    logging: *logs
+    env_file: !override [./e2e/.tmp/secrets/api.env, ./e2e/.tmp/secrets/acervo.env]
+    environment: { NODE_EXTRA_CA_CERTS: /certs/bundle.pem }
+    volumes: [./e2e/.tmp/certs:/certs:ro]
+
+  postgres: { logging: *logs, networks: [egress] }
+  redis: { logging: *logs }
+  alloy: { env_file: !reset [] }
+  node-exporter: { env_file: !reset [] }
+  redis-exporter: { env_file: !reset [] }
+  postgres-exporter: { env_file: !reset [] }
+
+  # Emissor de login de teste: responde pelos endereços de chaves do Google e da Apple só dentro desta rede.
+  idp:
+    image: ghcr.io/gwbr-technologies/aprovaai-backend:${IMAGE_TAG:-e2e}
+    logging: *logs
+    command: ["node", "/e2e/apoio/idp-falso.mjs"]
+    environment: { E2E_GOOGLE_CLIENT_ID: e2e.apps.googleusercontent.com, E2E_APPLE_CLIENT_ID: com.gwbrtechnologies.aprovaai }
+    volumes: [./e2e/apoio:/e2e/apoio:ro, ./e2e/.tmp/certs:/certs:ro]
+    networks:
+      web: { aliases: [www.googleapis.com, appleid.apple.com] }
+
+  # O "aparelho": roda o código do app (src/) no Node. Precisa de `npm ci` feito na raiz do repositório.
+  aparelho:
+    image: ghcr.io/gwbr-technologies/aprovaai-backend:${IMAGE_TAG:-e2e}
+    profiles: [ferramentas]
+    logging: *logs
+    user: node
+    working_dir: /repo
+    entrypoint: []
+    environment:
+      NODE_EXTRA_CA_CERTS: /certs/bundle.pem
+      EXPO_PUBLIC_API_URL: https://api.e2e.internal
+      EXPO_PUBLIC_GOOGLE_CLIENT_ID: e2e.apps.googleusercontent.com
+    env_file: [./e2e/.tmp/secrets/acervo.env]
+    volumes: [..:/repo:ro, ./e2e/apoio:/app/e2e:ro, ./e2e/.tmp/certs:/certs:ro]
+    networks: [web]
+
+# Os caminhos de produção ficam em /opt/aprova/secrets; no teste, os segredos são os descartáveis.
+secrets:
+  postgres_password: { file: ./e2e/.tmp/secrets/postgres_password }
+  redis_password: { file: ./e2e/.tmp/secrets/redis_password }
+  postgres_monitor_password: { file: ./e2e/.tmp/secrets/postgres_monitor_password }
