@@ -1,8 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
 
 import type { OptionId } from '@contracts/queries/get-exam-paper-questions.query';
-import type { PracticeQuestion } from '@contracts/queries/get-practice-questions.query';
 
 import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
@@ -21,13 +21,19 @@ import { StudyAreaLabels } from '@/constants/study-areas';
 import { Spacing, Vestibulares } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
 import { useContentAssets } from '@/core/content/assets';
+import type { LibraryQuestion } from '@/core/content/library';
+import { progressKey } from '@/core/study/progress';
 import { useIsOnline } from '@/hooks/use-is-online';
 import { useReadAloud } from '@/hooks/use-read-aloud';
 
 import { answerQuestion } from '../commands/answer-question.command';
-import { usePracticeList, usePracticeQuestion, type PracticeFilter } from '../queries/use-practice.query';
+import { usePracticeList, usePracticeQuestion, type PracticeFilter, type ReviewStart } from '../queries/use-practice.query';
 
-export type PracticeScreenProps = PracticeFilter & { onClose: () => void };
+export type PracticeScreenProps = PracticeFilter & {
+  /** Revisa as vencidas em vez de treinar; o vestibular não filtra. */
+  review?: ReviewStart;
+  onClose: () => void;
+};
 
 export function PracticeScreen(props: PracticeScreenProps) {
   const session = useSessionState();
@@ -35,14 +41,17 @@ export function PracticeScreen(props: PracticeScreenProps) {
   return <Practice userId={session.userId} {...props} />;
 }
 
-function Practice({ userId, onClose, ...filter }: PracticeScreenProps & { userId: string }) {
-  const list = usePracticeList(filter);
+function Practice({ userId, onClose, review, ...filter }: PracticeScreenProps & { userId: string }) {
+  const list = usePracticeList(userId, filter, review ?? null);
   const online = useIsOnline();
+  // O já respondido é pulado, até o aluno pedir para ver tudo de novo.
+  const [includeAnswered, setIncludeAnswered] = useState(false);
   // `undefined`: nenhuma escolhida ainda; `null`: a lista acabou. A questão aberta fica até o aluno
   // avançar, mesmo que a conexão caia.
   const [current, setCurrent] = useState<string | null | undefined>(undefined);
-  const refs = list.data;
-  const header = <ScreenHeader title="Treino" onBack={onClose} />;
+  const refs = list.data?.filter((ref) => includeAnswered || !ref.answered);
+  const skipped = Boolean(refs && list.data && refs.length < list.data.length);
+  const header = <ScreenHeader title={review ? 'Revisão' : 'Treino'} onBack={onClose} />;
 
   const availableFrom = (start: number) =>
     refs?.slice(start).find((ref) => online || !ref.requiresConnection)?.questionId ?? null;
@@ -66,7 +75,6 @@ function Practice({ userId, onClose, ...filter }: PracticeScreenProps & { userId
       <Question
         key={current}
         userId={userId}
-        exam={filter.exam}
         question={question.data}
         header={header}
         notice={notice}
@@ -93,16 +101,28 @@ function Practice({ userId, onClose, ...filter }: PracticeScreenProps & { userId
     );
   }
 
+  const seeAll = () => {
+    setIncludeAnswered(true);
+    setCurrent(undefined);
+  };
+
   return (
     <Screen header={header}>
-      {refs.length === 0 ? (
-        <EmptyState icon={Book} title="Nenhuma questão publicada" message="Ainda não há questões para este filtro." />
+      {list.data?.length === 0 ? (
+        review ? (
+          <EmptyState icon={Book} title="Nada para revisar hoje" message="Os erros voltam aqui no dia de cada revisão." />
+        ) : (
+          <EmptyState icon={Book} title="Nenhuma questão publicada" message="Ainda não há questões para este filtro." />
+        )
       ) : current === undefined ? (
-        <EmptyState icon={Book} title="Sem questões sem conexão" message="As questões deste filtro precisam de internet." />
+        <EmptyState icon={Book} title="Sem questões sem conexão" message="As questões que faltam precisam de internet." />
+      ) : refs.length === 0 ? (
+        <EmptyState icon={Book} title="Você já respondeu todas" message="Não sobrou questão nova neste filtro." />
       ) : (
         <EmptyState icon={Book} title="Fim das questões" message="Você viu todas as questões disponíveis para este filtro." />
       )}
       {current === null ? notice : null}
+      {skipped ? <Button label="Ver todas de novo" variant="tonal" onPress={seeAll} /> : null}
       <Button label="Voltar" variant="outline" onPress={onClose} />
     </Screen>
   );
@@ -110,15 +130,13 @@ function Practice({ userId, onClose, ...filter }: PracticeScreenProps & { userId
 
 function Question({
   userId,
-  exam,
   question,
   header,
   notice,
   onNext,
 }: {
   userId: string;
-  exam: PracticeFilter['exam'];
-  question: PracticeQuestion;
+  question: LibraryQuestion;
   header: ReactElement;
   notice: ReactElement | null;
   onNext: () => void;
@@ -127,6 +145,7 @@ function Question({
   const [answered, setAnswered] = useState(false);
   const [notSaved, setNotSaved] = useState(false);
   const online = useIsOnline();
+  const client = useQueryClient();
   const blocks = [...question.statement, ...question.options.flatMap((option) => option.content), ...(question.explanation ?? [])];
   const images = useContentAssets(
     blocks.flatMap((block) => (block.kind === 'image' ? [block.assetId] : [])),
@@ -145,7 +164,9 @@ function Question({
       questionId: question.questionId,
       selectedOption: selected,
       answerKeyVersion: question.answerKeyVersion,
-    }).catch(() => setNotSaved(true));
+    })
+      .catch(() => setNotSaved(true))
+      .finally(() => void client.invalidateQueries({ queryKey: progressKey(userId) }));
   }
 
   return (
@@ -161,7 +182,7 @@ function Question({
     >
       {notice}
       <View style={styles.meta}>
-        <Chip label={`${Vestibulares[exam].label} ${question.year}`} />
+        <Chip label={`${Vestibulares[question.exam].label} ${question.year}`} />
         <Chip label={StudyAreaLabels[question.area]} tone="neutral" />
         {question.foreignLanguage ? <Chip label={question.foreignLanguage === 'en' ? 'Inglês' : 'Espanhol'} tone="neutral" /> : null}
       </View>

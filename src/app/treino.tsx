@@ -14,13 +14,21 @@ const isArea = (value: unknown): value is StudyArea => typeof value === 'string'
 
 export default function TreinoRoute() {
   const router = useRouter();
-  const { exam, area, topicId } = useLocalSearchParams<{ exam?: string; area?: string; topicId?: string }>();
+  const { exam, area, topicId, review, start } = useLocalSearchParams<{
+    exam?: string;
+    area?: string;
+    topicId?: string;
+    review?: string;
+    start?: string;
+  }>();
+  const uuid = (value: string | undefined) => (typeof value === 'string' && UUID.test(value) ? value : undefined);
 
   return (
     <PracticeScreen
       exam={isExam(exam) ? exam : 'enem'}
       area={isArea(area) ? area : undefined}
-      topicId={typeof topicId === 'string' && UUID.test(topicId) ? topicId : undefined}
+      topicId={uuid(topicId)}
+      review={review === '1' ? { startId: uuid(start) } : undefined}
       onClose={() => (router.canGoBack() ? router.back() : router.replace('/estudo'))}
     />
   );

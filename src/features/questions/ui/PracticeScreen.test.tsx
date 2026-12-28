@@ -8,11 +8,18 @@ import type { PackQuestion } from '@contracts/content/content-pack';
 import { contentQueryKey, type ContentLibrary } from '@/core/content/library';
 import { contentPack, packQuestion, testLibrary } from '@/core/content/library.testing';
 
-import { PracticeScreen } from './PracticeScreen';
+import { PracticeScreen, type PracticeScreenProps } from './PracticeScreen';
 
 type Enqueued = { userId: string; route: string; command: CommandEnvelope<AnswerQuestionPayload> };
 
 const mockEnqueue = jest.fn<Promise<void>, [Enqueued]>();
+const mockCopies = new Map<string, unknown>();
+
+jest.mock('@/core/storage/view-copy', () => ({
+  readViewCopy: async (userId: string, name: string) => mockCopies.get(`${userId}/${name}`) ?? null,
+  saveViewCopy: (userId: string, name: string, view: unknown) => mockCopies.set(`${userId}/${name}`, view),
+}));
+jest.mock('@/core/api/http', () => ({ apiGet: jest.fn() }));
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn(), replace: jest.fn(), push: jest.fn(), canGoBack: () => true }),
@@ -41,9 +48,11 @@ const flagged = (questionId: string, number: number) =>
 
 let client: QueryClient;
 
+let review: PracticeScreenProps['review'];
+
 const element = () => (
   <QueryClientProvider client={client}>
-    <PracticeScreen exam="enem" area="matematica" onClose={jest.fn()} />
+    <PracticeScreen exam="enem" area="matematica" review={review} onClose={jest.fn()} />
   </QueryClientProvider>
 );
 
@@ -72,7 +81,9 @@ describe('PracticeScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockOnline = true;
+    review = undefined;
     mockEnqueue.mockResolvedValue(undefined);
+    mockCopies.clear();
   });
 
   afterEach(async () => {
@@ -171,6 +182,49 @@ describe('PracticeScreen', () => {
     await answerAndGoOn();
 
     expect(await screen.findByText('Conta inventada 3')).toBeOnTheScreen();
+  });
+
+  it('pula o que o aluno já respondeu, e mostra de novo quando ele pede', async () => {
+    mockCopies.set('user-1/question-progress', [
+      { questionId: 'q1', selectedOption: 'B', answeredAt: '2030-11-01T10:00:00.000Z', review: null },
+    ]);
+    stock(packQuestion('q1', 1), packQuestion('q2', 2));
+    await renderScreen();
+
+    expect(await screen.findByText('Conta inventada 2')).toBeOnTheScreen();
+    await answerAndGoOn();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Ver todas de novo' }));
+    expect(await screen.findByText('Conta inventada 1')).toBeOnTheScreen();
+  });
+
+  it('com tudo respondido, diz isso em vez de recomeçar', async () => {
+    mockCopies.set('user-1/local-answers', { q1: { selectedOption: 'B', answeredAt: '2030-11-01T10:00:00.000Z' } });
+    stock(packQuestion('q1', 1));
+    await renderScreen();
+
+    expect(await screen.findByText('Você já respondeu todas')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Ver todas de novo' })).toBeOnTheScreen();
+  });
+
+  it('na revisão, traz só as vencidas, começando pela escolhida, e registra a resposta', async () => {
+    const missed = (questionId: string) => ({
+      questionId,
+      selectedOption: 'A',
+      answeredAt: '2020-01-05T12:00:00.000Z',
+      review: { dueOn: '2020-01-06', streak: 0, timesWrong: 1, lastWrongAt: '2020-01-05T12:00:00.000Z' },
+    });
+    mockCopies.set('user-1/question-progress', [missed('q1'), missed('q3')]);
+    stock(packQuestion('q1', 1), packQuestion('q2', 2), packQuestion('q3', 3));
+    review = { startId: 'q3' };
+    await renderScreen();
+
+    expect(await screen.findByText('Conta inventada 3')).toBeOnTheScreen();
+    await answerAndGoOn();
+    expect(await screen.findByText('Conta inventada 1')).toBeOnTheScreen();
+    await answerAndGoOn();
+    expect(screen.getByText('Fim das questões')).toBeOnTheScreen();
+    expect(mockCopies.get('user-1/local-answers')).toMatchObject({ q3: { selectedOption: 'B' }, q1: { selectedOption: 'B' } });
   });
 
   it('sem questão publicada mostra o estado vazio', async () => {
