@@ -9,6 +9,7 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | [Redação por foto](redacao-por-foto.md) | Envio, limites, cota, transcrição e retenção | Contrato, bibliotecas e retenção da foto aprovados; limites e provedor em aberto |
 | [Correção de redação](correcao-redacao.md) | Rubrica, resultado, validação e custo | Aprovada para o Enem; Fuvest e validação da amostra em aberto |
 | [Questões e simulados](questoes-e-simulados.md) | Acervo, licença, carga, gabarito e nota | Acervo, decisões e imagens das provas aprovados; demais contratos propostos |
+| [Questões no app e modo offline](questoes-no-app-e-offline.md) | Pacote, diferenças e o que funciona sem conexão | Pedido do produto; desenho proposto |
 | [Desempenho e revisão de erros](desempenho-e-revisao.md) | Indicadores, fila de revisão e treino sem recomeçar | Proposta |
 | [Assinatura do Premium](assinatura-premium.md) | Lojas, integração, planos, preço, restauração e reembolso | Proposta |
 | [Privacidade e exclusão de conta](privacidade-e-exclusao-de-conta.md) | Inventário, consentimento, exclusão e retenção | Consentimento e exclusão aprovados; o resto depende do produto e de parecer jurídico |
@@ -27,6 +28,7 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | Envio por foto como especificado: a foto é apagada depois da correção, e a ilegível não consome a cota. | 27/12/2026 |
 | Imagens das provas em espaço privado separado, servidas pela API. | 27/12/2026 |
 | Excluir a conta apaga os dados do aluno; os backups expiram em cerca de três meses. | 27/12/2026 |
+| Texto das questões no app, imagens pela API; o que depende de internet não aparece sem conexão. | 28/12/2026 |
 | A correção começa pelo Enem: cinco competências de 0 a 200, total de 0 a 1000. | 27/12/2026 |
 | Texto de até 7 linhas não gasta a cota; no máximo 10 envios com falha por mês. | 27/12/2026 |
 
@@ -39,6 +41,7 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | Parecer sobre o Enem e autorizações da Fuvest e da Comvest | Jurídico e bancas | [Questões](questoes-e-simulados.md) §3 | Primeira carga de conteúdo |
 | Idade mínima, anúncios, página de exclusão na web, demais prazos e transferência internacional | Produto e jurídico | [Privacidade](privacidade-e-exclusao-de-conta.md) §8 | Publicação nas lojas |
 | Integração, planos, preço e regras de assinatura | Produto e jurídico | [Assinatura](assinatura-premium.md) §10 | Venda do Premium |
+| Regras do modo offline e do pacote | Produto | [Offline](questoes-no-app-e-offline.md) §7 | Aprovação das telas |
 | Regras de desempenho e de revisão | Produto | [Desempenho](desempenho-e-revisao.md) §7 | Aprovação das telas |
 | Sequência, XP e conquistas | Produto | Fora destas especificações | As telas correspondentes |
 

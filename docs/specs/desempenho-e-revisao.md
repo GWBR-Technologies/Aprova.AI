@@ -43,15 +43,14 @@ As datas seguem `America/Sao_Paulo`.
 
 ### 2.3 Treino sem recomeçar
 
-`GetPracticeQuestions` aceita `status=unanswered`, que pula as questões já respondidas, e traz em cada uma a última resposta. Sem o parâmetro, a consulta se comporta como hoje. Quando não sobra nada, o app oferece ver todas de novo.
+O app sabe o que o aluno já respondeu (`GetQuestionProgress` mais as respostas locais) e, por padrão, pula essas questões. Quando não sobra nada, oferece ver todas de novo. O texto das questões está no app ([questões no app e offline](questoes-no-app-e-offline.md)).
 
 ## 3. Contratos (SDD)
 
 | Consulta | Rota | Resposta | Mudança |
 | --- | --- | --- | --- |
 | `GetPerformanceSummary` | `GET /v1/me/performance` | `PerformanceSummaryView` | Ganha campos definidos no lugar de `data`. |
-| `GetReviewQueue` | `GET /v1/me/review-queue?exam=&area=&subject=&after=&limit=` | `ReviewQueueView` | Nova. |
-| `GetPracticeQuestions` | `GET /v1/questions?...&status=` | `PracticeQuestionsView` | `status` e `lastAnswer`. |
+| `GetQuestionProgress` | `GET /v1/me/question-progress?after=&limit=` | `QuestionProgressView` | Nova. Substitui a consulta de fila de revisão. |
 
 ```ts
 export type PerformanceSummaryView = {
@@ -69,28 +68,20 @@ export type PerformanceSummaryView = {
   asOf: string;
 };
 
-export type ReviewItem = PracticeQuestion & {
-  dueOn: string;        // 'AAAA-MM-DD' em America/Sao_Paulo
-  streak: number;       // 0, 1 ou 2
-  timesWrong: number;
-  lastWrongAt: string;
+export type QuestionProgress = {
+  questionId: string;
+  selectedOption: OptionId;  // última resposta
+  answeredAt: string;
+  review: {
+    dueOn: string | null;    // 'AAAA-MM-DD' em America/Sao_Paulo; null: dominada
+    streak: number;          // 0 a 3
+    timesWrong: number;
+    lastWrongAt: string;
+  } | null;                  // null: nunca errou
 };
-
-export type ReviewQueueView = {
-  items: ReviewItem[];  // só as vencidas até hoje, da mais atrasada para a mais nova
-  nextAfter: string | null;
-  dueCount: number;
-  scheduledCount: number;
-  masteredCount: number;
-  bySubject: { area: StudyArea; subject: string | null; due: number }[];
-  asOf: string;
-};
-
-export type LastAnswer = { selectedOption: OptionId; correct: boolean; answeredAt: string };
-// PracticeQuestion ganha: lastAnswer: LastAnswer | null;
 ```
 
-A revisão envia o mesmo `AnswerQuestion` do treino. As questões vêm com gabarito, então a revisão também funciona sem conexão com o que já foi carregado.
+A revisão envia o mesmo `AnswerQuestion` do treino. A fila, os filtros e a contagem de vencidas são montados no app, que já tem o texto, e por isso funcionam sem conexão.
 
 ## 4. Projeção
 
@@ -137,8 +128,8 @@ Especificados, sem implementação.
 | 10 | Em branco num simulado | Projeção | Não conta e não entra na fila. |
 | 11 | Mesma questão respondida cinco vezes | Desempenho | Conta uma, pela última resposta. |
 | 12 | Uma só matéria com 10 questões | Desempenho | Sem matéria forte nem fraca. |
-| 13 | Todas respondidas | `status=unanswered` | Lista vazia; sem o parâmetro, todas. |
-| 14 | Aluno sem nada | Desempenho e fila | Zeros e listas vazias, sem erro. |
+| 13 | Todas respondidas | Abrir o treino | Lista vazia, com a opção de ver todas. |
+| 14 | Aluno sem nada | Desempenho e progresso | Zeros e listas vazias, sem erro. |
 | 15 | Reconstrução | Comando de operador | Mesmas linhas que o projetor produziria. |
 | 16 | Conta excluída | Banco | Nenhuma linha do aluno. |
 

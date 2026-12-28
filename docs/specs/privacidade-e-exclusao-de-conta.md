@@ -37,6 +37,7 @@ Inclui o que já está implementado e à espera de merge. E-mail e nome **não**
 | Token de renovação | Armazenamento seguro | Logout |
 | Comandos pendentes (e o texto, hoje) | SQLite | O corpo é apagado após o `202` |
 | Fotos da redação | Arquivos do app | Após o envio confirmado |
+| Respostas e cópias de progresso, cronograma e perfil (propostos) | SQLite | Exclusão de conta ([questões no app](questoes-no-app-e-offline.md) §5) |
 
 ### 1.3 Com terceiros
 

@@ -142,17 +142,18 @@ Um comando ou uma consulta só existe no código depois de entrar nestas tabelas
 | `GetEssayList` | `GET /v1/me/essays` | Redações do aluno, paginadas, sem o resultado. | Aprovada em 27/12/2026 |
 | `GetEntitlements` | `GET /v1/me/entitlements` | Plano e cota de correção (exceção do §14). | Inicial |
 | `GetPerformanceSummary` | `GET /v1/me/performance` | Questões e acertos, simulados, redações e foco, sem nota estimada ([`specs/desempenho-e-revisao.md`](specs/desempenho-e-revisao.md)). | Inicial, sem projetor; indicadores propostos |
-| `GetReviewQueue` | `GET /v1/me/review-queue` | Questões erradas que venceram para revisão. | Proposta |
+| `GetQuestionProgress` | `GET /v1/me/question-progress` | O que o aluno respondeu e a situação da revisão, só com identificadores ([`specs/desempenho-e-revisao.md`](specs/desempenho-e-revisao.md)). | Proposta |
+| `GetContentChanges` | `GET /v1/content/changes` | O que mudou no acervo desde a revisão que o app tem ([`specs/questoes-no-app-e-offline.md`](specs/questoes-no-app-e-offline.md)). | Proposta |
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados. | Inicial |
 | `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | Estado e resultado de um simulado. | Inicial |
 | `GetConsents` | `GET /v1/me/consents` | Consentimentos do aluno (exceção do §14). | Aprovada em 27/12/2026 |
 | `GetStudyProfile` | `GET /v1/me/study-profile` | Perfil de estudo; campos nulos quando não informados. | Aprovada em 27/12/2026 |
 | `GetStudySchedule` | `GET /v1/me/study-schedule` | Cronograma; listas vazias quando não há um. | Aprovada em 27/12/2026 |
 | `GetFocusSummary` | `GET /v1/me/focus-summary` | Totais de foco do dia em `America/Sao_Paulo`. | Aprovada em 27/12/2026 |
-| `GetExamPaperList` | `GET /v1/exam-papers` | Provas publicadas de um vestibular. | Proposta |
-| `GetExamPaperQuestions` | `GET /v1/exam-papers/{paperId}/questions` | Questões do simulado, sem gabarito. | Proposta |
-| `GetTopicList` | `GET /v1/topics` | Temas de estudo. | Proposta |
-| `GetPracticeQuestions` | `GET /v1/questions` | Questões do treino, com gabarito. | Proposta |
+| `GetExamPaperList` | `GET /v1/exam-papers` | Provas publicadas de um vestibular. | Proposta; o app passa a ler do pacote |
+| `GetExamPaperQuestions` | `GET /v1/exam-papers/{paperId}/questions` | Questões do simulado, sem gabarito. | Proposta; o app passa a ler do pacote |
+| `GetTopicList` | `GET /v1/topics` | Temas de estudo. | Proposta; o app passa a ler do pacote |
+| `GetPracticeQuestions` | `GET /v1/questions` | Questões do treino, com gabarito. | Proposta; o app passa a ler do pacote |
 | `GetContentAsset` | `GET /v1/content-assets/{assetId}` | Imagem de uma questão ou tema publicado. | Aprovada em 27/12/2026 |
 | `GetEssayThemeList` | `GET /v1/essay-themes` | Temas de redação publicados. | Proposta |
 | `GetEssayTheme` | `GET /v1/essay-themes/{themeId}` | Um tema de redação. | Proposta |
@@ -339,6 +340,10 @@ A consulta vai direto à API de consultas e lê o read store. Não passa por com
 - Todo comando é gravado no outbox local antes do envio e só sai de lá quando a API responde `202`.
 - Sem conexão, o comando permanece pendente e é reenviado com o mesmo `commandId`.
 - O outbox usa `expo-sqlite` (§14).
+
+### Modo offline
+
+O texto das questões fica no app, num pacote que se atualiza por diferenças, e as imagens vêm pela API. O que depende de internet não aparece sem conexão; uma função única decide isso para todas as telas. Pedido do produto de 28/12/2026; o desenho e a tabela por tela estão em [`specs/questoes-no-app-e-offline.md`](specs/questoes-no-app-e-offline.md).
 
 ### Estados de um comando na interface
 

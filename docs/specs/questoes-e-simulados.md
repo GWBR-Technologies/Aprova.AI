@@ -157,6 +157,8 @@ Depende da mesma biblioteca de armazenamento da foto (`@aws-sdk/client-s3`). O t
 
 ### 4.5 Comandos, consultas e eventos
 
+Em 28/12/2026 o produto pediu o texto das questões dentro do app. As consultas de prova, assunto e treino abaixo dão lugar ao pacote descrito em [questões no app e offline](questoes-no-app-e-offline.md).
+
 | Consulta | Rota | Observação |
 | --- | --- | --- |
 | `GetExamPaperList` | `GET /v1/exam-papers?exam=` | Título, total de questões e duração. |
