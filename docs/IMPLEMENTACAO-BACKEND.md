@@ -134,7 +134,7 @@ Esta é uma regra de produto que atravessa as três equipes.
 
 **Testes exigidos para esta regra** (back-end, com apoio do front-end nas telas): usuário sem Premium; Premium com 0, 4 e 5 usos; duas submissões simultâneas com 4 usos (apenas uma passa); reenvio do mesmo `commandId`; falha permanente devolvendo a cota; virada de mês em `America/Sao_Paulo` (por exemplo 31/10 às 23h59 e 01/11 às 00h00 no horário de Brasília); e perda do Premium durante o processamento.
 
-**Em aberto (§1.8 e §14 do documento de arquitetura).** Como o usuário se torna Premium (assinatura, cobrança, preço, período de teste) ainda não foi decidido. A arquitetura isola isso atrás da `EntitlementPort`: o backend só pergunta “qual é o plano deste usuário agora?”. Enquanto a fonte real não existir, nenhuma equipe deve criar um mecanismo de concessão de Premium por conta própria. A única exceção é o comando de operador para desenvolvimento e teste do §14, que não roda em produção e ainda espera a aprovação do produto.
+**Em aberto (§1.8 e §14 do documento de arquitetura).** O Premium é vendido só pelas lojas, por mês ou por ano, sem teste grátis (decidido em 28/12/2026). A arquitetura isola isso atrás da `EntitlementPort`: o backend só pergunta “qual é o plano deste usuário agora?”. Enquanto a fonte real não existir, nenhuma equipe deve criar um mecanismo de concessão de Premium por conta própria. A única exceção é o comando de operador para desenvolvimento e teste do §14, que não roda em produção e ainda espera a aprovação do produto.
 
 ### 1.7 Contratos entre o app e o backend
 
@@ -177,7 +177,9 @@ export type SubmitEssayPayload = {
 | `GetEssayList` | `GET /v1/me/essays?before=&limit=` | `items` com `essayId`, `status`, `failure` e `createdAt`, da mais recente para a mais antiga; `nextBefore` e `asOf`. Mesma paginação de `GetMockExamHistory` |
 | `GetEntitlements` | `GET /v1/me/entitlements` | `plan` (`FREE` ou `PREMIUM`) e `essayQuota` (`limit`, `used`, `resetsAt`) ou `null` quando não há direito, `asOf` |
 | `GetConsents` | `GET /v1/me/consents` | Por finalidade: `requiredVersion`, `granted` (aceite vigente dessa versão) e o último registro, `asOf` |
-| `GetPerformanceSummary` | `GET /v1/me/performance` | Estatísticas de desempenho do read store, `asOf` |
+| `GetPerformanceSummary` | `GET /v1/me/performance` | Questões respondidas e acertos por área e matéria, simulados, redações, foco e `reviewDueCount`, `asOf`; tudo zerado enquanto não há dados. Sem nota estimada |
+| `GetQuestionProgress` | `GET /v1/me/question-progress?after=&limit=` | Por questão já respondida: a última resposta e o estado da revisão, só com identificadores; `nextAfter` e `asOf` |
+| `GetStudyStreak` | `GET /v1/me/study-streak` | Dias seguidos de estudo (`current`), recorde (`longest`), o que foi feito hoje e os últimos 7 dias, `asOf`; tudo zerado enquanto não há estudo |
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados, `asOf` |
 | `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | `status` e `MockExamResult` (acertos, total, por área, anuladas, erros com a resposta certa, tempo gasto e `recalculated`), `asOf` |
 | `GetEssayThemeList` | `GET /v1/essay-themes?exam=` | Temas publicados do vestibular, do mais recente para o mais antigo, `asOf` |
@@ -187,6 +189,8 @@ export type SubmitEssayPayload = {
 | `GetContentAsset` | `GET /v1/content-assets/{assetId}` | O arquivo da imagem, PNG ou JPEG, de um item publicado; `304` com `If-None-Match`; `404` depois da retirada (§9.9) |
 | `GetPracticeQuestions` | `GET /v1/questions?exam=&area=&topicId=&after=&limit=` | Questões com gabarito, sem as anuladas; `nextAfter` e `asOf` |
 | `GetTopicList` | `GET /v1/topics?exam=&subject=` | Temas de estudo com alguma questão disponível, `asOf` |
+| `GetTeamFeedback` | `GET /v1/team/feedback?since=&until=&reason=&questionId=&after=&limit=` | Só para a equipe, com chave própria (§12.5): relatos do mais recente para o mais antigo, sem dizer quem é o aluno; `nextAfter` e `asOf` |
+| `GetContentChanges` | `GET /v1/content/changes?since=&schema=&after=&limit=` | Provas, questões e temas que mudaram desde a revisão `since`, com gabarito, e os identificadores retirados; `reset`, `revision`, `nextAfter` e `asOf` (§9.11) |
 
 O `result` da redação é o `EssayResult` de `contracts/queries/essay-result.ts` (§10.4). O estado `received` do app é do **outbox local** (a API respondeu `202`); no servidor, uma redação aceita já está `processing`, e logo depois do `202` a consulta pode devolver `404` porque a projeção é assíncrona. O app trata esse `404` transitório como “em processamento”.
 
@@ -343,7 +347,7 @@ backend/
 ├── eslint.config.js        # typescript-eslint + regras de importação entre camadas (§4.1)
 ├── drizzle.config.ts
 ├── migrations/             # 0000_initial_schema.sql (§5) e 0001_database_roles.sql (§16)
-├── test/                   # api/, application/, infrastructure/, workers/, integration/, support/
+├── test/                   # api/, application/, infrastructure/, workers/, integration/, support/, fake-ai/ (§17.1)
 └── src/
     ├── domain/
     │   └── essay/          # quota-period.ts (função pura) e seu teste
@@ -371,7 +375,7 @@ backend/
     └── bootstrap/          # api.ts, worker.ts, relay.ts, migrate.ts, env.ts, shutdown.ts
 ```
 
-`workers/mock-exam-processing/` corrige os simulados (§9.8).
+`workers/mock-exam-processing/` corrige os simulados (§9.8). `application/billing/`, `infrastructure/billing/` e `workers/billing/` cuidam da assinatura (§14).
 
 ### 4.1 Regras de dependência (resumo do §10.3 da arquitetura)
 
@@ -450,6 +454,8 @@ O acervo tem colunas tipadas, em `schema-content.ts` (migração `0004_content_c
 - `write.practice_answers`: respostas de treino. Substitui `write.question_answers`, que continua no banco sem receber linhas.
 - `read.essay_theme_view`, `read.exam_paper_view` e `read.question_view`. A linha da prova guarda a versão e continua lá depois da retirada, para que um evento atrasado não traga a prova de volta.
 - `read.content_asset_view` (migração `0007_content_assets`): as imagens usadas por cada prova ou tema publicado. A retirada apaga as linhas do item.
+- `read.content_revision` e `read.question_removal_view` (migração `0009_content_revision`): a revisão do acervo de provas e as questões que saíram. `read.exam_paper_view` e `read.question_view` guardam a revisão em que cada linha mudou (§9.11).
+- `read.question_progress` (migração `0008_question_progress`): uma linha por aluno e questão respondida, com a última resposta e o estado da revisão (§11.1). Guarda área e matéria, para as contagens continuarem depois da retirada da prova.
 
 A carga é feita por operador (§9.9). `write.mock_exams` guarda o `CompleteMockExamPayload` em `payload` e o `MockExamResult` em `result`.
 
@@ -459,6 +465,7 @@ Perfil, cronograma e foco têm colunas tipadas, em `schema-study.ts` (migração
 - `write.study_schedules` e `write.study_schedule_blocks`: o cronograma e os blocos dele. O `block_id` vem do app e só é único dentro do cronograma do aluno.
 - `write.focus_sessions`: uma linha por sessão, com `id` igual ao `commandId`. Substitui `write.routine_progress`, que continua no banco sem receber linhas; removê-la fica para uma migração de contração.
 - `read.study_profile_view`, `read.study_schedule_view` e `read.focus_daily` (chave: aluno, dia e método).
+- `read.study_daily` (migração `0012_study_daily`): uma linha por aluno e dia com alguma atividade, com as quantidades de questões, foco, simulados e redações (§11.1).
 
 ### 5.1 Esquema `write`
 
@@ -492,6 +499,19 @@ CREATE TABLE write.entitlements (
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE write.subscriptions (
+  user_id        uuid PRIMARY KEY REFERENCES write.users (id),
+  store          text NOT NULL CHECK (store IN ('APP_STORE', 'PLAY_STORE')),
+  purchase_id    text NOT NULL,        -- compra original na loja, a mesma em todas as renovações
+  period         text NOT NULL CHECK (period IN ('MONTHLY', 'ANNUAL')),
+  status         text NOT NULL CHECK (status IN ('active', 'grace', 'on_hold', 'pending', 'paused', 'expired', 'refunded')),
+  period_ends_at timestamptz NOT NULL,
+  grace_ends_at  timestamptz,
+  will_renew     boolean NOT NULL,
+  read_at        timestamptz NOT NULL, -- hora da leitura no provedor, que ordena as leituras
+  UNIQUE (store, purchase_id)          -- uma compra é de uma conta só
+);
+
 CREATE TABLE write.command_log (
   user_id      uuid NOT NULL,
   command_id   uuid NOT NULL,
@@ -518,6 +538,7 @@ CREATE TABLE write.essays (
   prompt_version text,
   model          text,
   failure_code   text,
+  submitted_at   timestamptz,         -- envio no aparelho; nulo antes da migração 0012
   created_at     timestamptz NOT NULL DEFAULT now(),
   updated_at     timestamptz NOT NULL DEFAULT now()
 );
@@ -611,9 +632,28 @@ CREATE TABLE write.consents (          -- migração 0005; só recebe inserçõe
   recorded_at timestamptz NOT NULL
 );
 CREATE INDEX consents_user_purpose ON write.consents (user_id, purpose, id DESC);
+
+CREATE TABLE write.feedback (
+  id                 uuid PRIMARY KEY,           -- commandId do envio
+  user_id            uuid NOT NULL REFERENCES write.users (id),
+  reason             text NOT NULL CHECK (reason IN ('answer_key', 'text', 'image', 'subject', 'other')),
+  message            text,
+  question_id        uuid,                       -- nulo: relato geral
+  answer_key_version integer,
+  selected_option    text,
+  screen             text NOT NULL,
+  content_revision   bigint NOT NULL,            -- revisão do acervo no aparelho
+  app_version        text NOT NULL,
+  platform           text NOT NULL,
+  os_version         text NOT NULL,
+  created_at         timestamptz NOT NULL,       -- hora do aparelho
+  received_at        timestamptz NOT NULL
+);
+CREATE INDEX feedback_received ON write.feedback (received_at, id);
+CREATE INDEX feedback_user ON write.feedback (user_id, received_at);
 ```
 
-Sobre `write.entitlements`: é a tabela que a `EntitlementPort` lê. **Quem a preenche** (webhook de assinatura, painel interno) é decisão em aberto (§1.6); até lá ela só recebe dados de teste em ambiente de desenvolvimento, e nenhuma rota pública concede Premium.
+Sobre `write.entitlements`: é a tabela que a `EntitlementPort` lê, derivada de `write.subscriptions` pela regra do §14. Nenhuma rota concede Premium com base no que o app diz.
 
 ### 5.2 Esquema `read`
 
@@ -632,9 +672,9 @@ CREATE TABLE read.essay_view (
 );
 CREATE INDEX essay_view_user ON read.essay_view (user_id, created_at DESC);
 
-CREATE TABLE read.performance_summary (
+CREATE TABLE read.performance_summary ( -- obsoleta: nunca recebeu linhas
   user_id           uuid PRIMARY KEY,
-  data              jsonb NOT NULL,   -- campos definidos com o produto
+  data              jsonb NOT NULL,
   as_of             timestamptz NOT NULL
 );
 
@@ -650,7 +690,7 @@ CREATE TABLE read.mock_exam_view (
 CREATE INDEX mock_exam_view_user ON read.mock_exam_view (user_id, created_at DESC);
 ```
 
-A projeção de `performance_summary` acumula contadores e não pode depender de `aggregateVersion` único; ela usa `write.processed_events` para ser idempotente (§11).
+`performance_summary` continua no banco, sem uso: o desempenho é montado na consulta, a partir das outras projeções (§11.2). Removê-la fica para uma migração de contração.
 
 ## 6. Idempotência de comandos
 
@@ -810,6 +850,7 @@ O outbox guarda o evento uma vez; o relay decide a quais filas ele vai. A tabela
 | `MockExamRegradeRequested` | `mock-exam-processing` |
 | `MockExamProcessed` | `projections`, `notifications` |
 | `StudyProfileUpdated`, `StudyScheduleSaved` | `projections` |
+| `SubscriptionSyncRequested` | `billing` |
 | `AccountDeletionRequested` | `account-deletion` |
 | `AccountDeleted` | `projections` |
 | Mensagem técnica `MessageDeadLettered` | `dead-letter` |
@@ -876,6 +917,10 @@ A regra é a mesma para `MockExamCompleted` e `write.mock_exams`. O limite de 15
 
 O reconciliador também republica `AccountDeletionRequested` enquanto `write.account_deletions` mostrar uma exclusão sem data de conclusão ou com revogação pendente.
 
+Vale o mesmo para `SubscriptionSyncRequested` sem registro do consumidor `billing` em `processed_events`: o Worker só o grava depois de ler a assinatura, então uma compra não se perde com o provedor fora do ar por mais tempo que as tentativas da fila. No mesmo ciclo, o relay pede a releitura das assinaturas cujo aviso pode ter se perdido (§14).
+
+A falha em um desses cuidados, ou na limpeza abaixo, vai para o log e espera o ciclo seguinte. Ela não impede a publicação do outbox nem os outros cuidados.
+
 **Limpeza periódica.** A cada hora o relay apaga: outbox publicado há 7 dias, sessões vencidas ou revogadas há 30, `command_log` e `processed_events` com mais de 90. Os prazos esperam confirmação. Ela roda no relay porque o papel dos Workers não apaga em `write`. O prazo de `command_log` precisa cobrir o reenvio mais demorado do app: depois dele, um comando repetido seria aceito como novo.
 
 ## 9. Filas BullMQ e Workers
@@ -899,7 +944,7 @@ export const createWorkerConnection = (url: string) =>
 
 ### 9.2 Filas e opções padrão
 
-Filas da arquitetura (§6): `essay-correction`, `mock-exam-processing`, `projections`, `notifications`, `account-deletion` e `dead-letter`. Nomes em kebab-case.
+Filas da arquitetura (§6): `essay-correction`, `mock-exam-processing`, `projections`, `notifications`, `billing`, `account-deletion` e `dead-letter`. Nomes em kebab-case.
 
 ```ts
 const defaultJobOptions = {
@@ -1010,6 +1055,8 @@ Não há rota pública para isto. `--database` repete o nome do banco de `DATABA
 | `npm run content:review -- <pasta> --by <nome> --database <banco>` | Registra a revisão, que precisa ser de outra pessoa e sobre o mesmo conteúdo |
 | `npm run content:publish -- <pasta> --database <banco>` | Envia as imagens do que está liberado, publica e lista o que ficou de fora e por quê |
 | `npm run content:withdraw -- <identificador> --database <banco>` | Tira das consultas e preserva as respostas |
+| `npm run content:topics -- <temas.json> --database <banco>` | Acrescenta temas de estudo à lista fechada, a partir de `[{ "subject", "name" }]`. Rode antes de importar uma prova com temas |
+| `npm run content:pack -- <pacote.json> --database <banco>` | Grava o acervo publicado no arquivo que entra no build do app (§9.11) |
 
 Os nomes de quem importa e de quem revisa são informados pelo operador, e não autenticados.
 
@@ -1028,16 +1075,30 @@ Consome `AccountDeletionRequested`:
 
 1. Revoga o acesso no provedor de login, por `AccessRevocationPort`. O código da Apple vale uma vez só: ele é trocado por um token, que é guardado antes de ser usado, e a nova tentativa usa o token. Uma falha aqui não segura os passos seguintes.
 2. Apaga todas as fotos do aluno.
-3. Numa transação, apaga as projeções e executa `write.erase_account`, conclui o registro mínimo e publica `AccountDeleted`.
+3. Apaga o cliente no provedor de assinaturas, se houver um configurado (§14). A assinatura na loja continua: só o aluno a cancela.
+4. Numa transação, apaga as projeções e executa `write.erase_account`, conclui o registro mínimo e publica `AccountDeleted`.
 
 Todo passo pode ser repetido. Só a primeira falha final vai para a `dead-letter`, e o reconciliador continua tentando.
 
 - **Redação na fila.** A partir do pedido, nenhuma redação da conta é enviada à IA: o Worker de correção trata a conta em exclusão como autorização retirada (§7.6). Uma chamada já em andamento termina sem gravar nada do aluno, e o custo dela é gravado sem vínculo.
 - **Projeção atrasada.** `AccountDeleted` faz o projetor apagar de novo as projeções, porque uma tarefa atrasada pode ter regravado uma linha.
-- **Apple.** Enquanto não há a chave da Apple, `unconfiguredAccessRevocation` descarta o código, e o aluno revoga o acesso à mão (TN3194).
-- **Ao ligar a chave da Apple, mude o ponto da troca do código.** Ele vale uma vez e por poucos minutos, e com a fila atrasada venceria antes de o Worker usá-lo. Troque-o na API, durante o pedido, ou guarde o token desde o cadastro, como a TN3194 recomenda.
+- **Apple.** O app manda o código de um login refeito na confirmação. A API o troca por um token ainda no pedido, porque o código vence em poucos minutos e a fila pode atrasar. O Worker revoga o token em `/auth/revoke`. Se a Apple não responder, o código fica guardado e o Worker tenta a troca. Código ou token recusado (`invalid_grant`, `invalid_request`) não é repetido: a conta é excluída, o log registra, e resta ao aluno tirar o acesso nos ajustes da conta Apple (TN3194).
+- **Sem a chave da Apple** (§18), `unconfiguredAccessRevocation` descarta o código, e só há o caminho manual.
 - **Fotos.** Sem armazenamento, `unconfiguredEssayImages` não falha em `removeAllOf`, porque nenhuma foto foi enviada. Por isso, depois que o app começar a receber fotos, nunca retire `PHOTO_BUCKET_NAME` do Worker: a exclusão de conta terminaria sem apagá-las. Com o armazenamento configurado, o Worker falha e tenta de novo se sobrar alguma foto. Uma foto enviada com uma autorização emitida até 10 minutos antes do pedido pode chegar depois do apagamento: só a regra de ciclo de vida do armazenamento a remove.
 - **Tabela nova com dados do aluno:** inclua-a em `write.erase_account` por uma migração que substitua a função. Se ela estiver em `read`, inclua-a em `eraseReadModels`. O teste de integração falha se uma tabela com `user_id` ficar de fora.
+
+### 9.11 Questões no app: pacote e diferenças
+
+O texto, as alternativas e o gabarito das questões ficam no app. O arquivo inicial entra no build, e o app baixa só o que mudou depois dele. O formato está em `contracts/content/content-pack.ts`, e os dois caminhos usam o mesmo código (`get-content-changes.handler.ts`).
+
+- **Revisão.** O projetor de provas avança `read.content_revision` na mesma transação em que troca as questões. O bloqueio dessa linha põe as publicações em fila: quem recebeu uma revisão já recebeu tudo o que mudou até ela. O número acompanha o relógio, em segundos, e nunca repete. Assim, depois de restaurar um backup, a próxima publicação continua à frente do que os aparelhos já têm.
+- **O que muda.** A prova muda a cada versão. Uma questão igual à anterior mantém a revisão dela e não é baixada de novo. A que sai vai para `read.question_removal_view`, até voltar.
+- **`requiresConnection`.** Verdadeiro com imagem no enunciado ou em alguma alternativa; imagem só na explicação não conta. Na prova, basta uma questão dela.
+- **Pedido.** O app repete `since` e segue `nextAfter` até o fim, e só então guarda a `revision` da última página. Repetir ou recomeçar é inofensivo. Uma `revision` que o servidor ainda não teve responde `reset: true` na primeira página, com o acervo inteiro. Um `schema` desconhecido responde `400`.
+- **Pacote.** Traz só o que está publicado, portanto com licença liberada. Um banco sem provas gera um pacote vazio e válido. O arquivo tem o texto das provas e **não entra no repositório**, que é público.
+- **Retirada.** Alcança os aparelhos quando eles se conectam. Uma retirada por direito de uso pede também um pacote novo e uma versão nova do app na loja.
+- **Resposta atrasada.** `AnswerQuestion` aceita questão que já saiu, com qualquer versão de gabarito que exista, porque o aluno pode ter respondido sem conexão.
+- **Depois de restaurar um backup**, publique de novo, com versão maior, o que tinha mudado desde ele. Até lá, o app recebe `reset: true` e fica com o acervo do backup.
 
 ## 10. Worker de correção de redação e integração com a IA
 
@@ -1100,6 +1161,7 @@ Fica em `infrastructure/ai/openai.ai.adapter.ts`. Regras:
 - Tempo limite por chamada em `AI_TIMEOUT_MS`, mais um `AbortSignal` do Worker.
 - Traduza erros: tempo limite, `429` e `5xx` viram `TransientAiError`; rejeição de conteúdo e erro `4xx` de requisição viram `PermanentAiError`.
 - A chave `OPENAI_API_KEY` existe só no servidor, fora do repositório e dos logs.
+- O endereço do provedor é fixo no código e sempre informado ao SDK. Sem isso, o SDK leria `OPENAI_BASE_URL` do ambiente e mandaria as redações para lá. A única troca possível é pelo servidor simulado (§17.1).
 - O adaptador **não** loga o texto, as fotos nem a resposta bruta.
 - Envie só as fotos, o texto da redação, o tema e os critérios: nada de `userId`, e-mail ou metadados do aluno (minimização, LGPD).
 
@@ -1141,6 +1203,41 @@ Com esses registros, as estimativas do §1.8 (US$ 97,50 por mês a cada 1.000 as
 
 Não devolve a saída bruta da IA ao app, não expõe detalhes de erro do provedor em nenhuma resposta, não mantém conexão de banco aberta durante a chamada à IA e não envia dado além do necessário ao provedor.
 
+### 10.7 Comparação com corretores
+
+`npm run essays:compare` corrige uma amostra autorizada pelas mesmas regras do Worker e compara as notas com as de um corretor. É o passo exigido antes de liberar uma versão do prompt (§10.4). Não usa o banco nem grava nada, e a saída só tem códigos e notas.
+
+```bash
+npm run essays:compare -- check <pasta>   # confere a amostra, sem chamar a IA
+npm run essays:compare -- run <pasta>     # corrige e compara; as chamadas são cobradas
+```
+
+O comando lê `AI_PROMPT_VERSION`, `AI_MODEL`, `AI_TIMEOUT_MS`, os três preços e `OPENAI_API_KEY`. Com `AI_FAKE_URL` (§17.1), roda sem custo, e o critério sai como "sem valor". O `check` só precisa de `AI_PROMPT_VERSION`.
+
+A pasta fica fora do repositório, e o comando recusa uma que esteja dentro de um. Ela traz as fotos ou os textos e o arquivo `amostra.json`:
+
+```json
+{
+  "authorization": "Quem autorizou o uso destas redações e o envio à IA, e quando",
+  "themes": { "tema-1": "../temas/tema-1" },
+  "essays": [
+    { "id": "r01", "theme": "tema-1", "pages": ["r01-1.jpg"], "scores": { "C1": 160, "C2": 120, "C3": 120, "C4": 140, "C5": 80 } },
+    { "id": "r02", "theme": "tema-1", "text": "r02.txt", "scores": { "C1": 120, "C2": 120, "C3": 80, "C4": 120, "C5": 40 } }
+  ]
+}
+```
+
+- `id` é um código, nunca o nome de quem escreveu.
+- `themes` aponta para pastas de tema no formato do §9.9. Como em produção, a IA só recebe os textos de apoio com licença liberada.
+- `pages` mede a leitura da letra e a correção juntas; `text` mede só a correção.
+- `scores` vai de 20 em 20, porque pode ser a média de dois corretores.
+
+O resultado mostra, por competência e no total, a média do corretor, a da IA, a diferença média sem o sinal e a tendência, que é positiva quando a IA dá notas mais altas.
+
+**Critério, ainda a aprovar:** diferença média de até 80 pontos no total, sem o sinal, para um erro para cima não compensar outro para baixo. O valor está em `MAX_MEAN_TOTAL_DIFFERENCE`. Se alguma redação ficar de fora, por folha ilegível ou falha da IA, o critério sai como inconclusivo. O comando não ativa nada: a decisão de liberar é de quem responde pelo produto.
+
+Se a IA continuar falhando depois de duas novas tentativas, o comando para e mostra o que já foi corrigido. Uma nova execução corrige a amostra inteira de novo, com novo custo.
+
 ## 11. Projeções e lado de leitura
 
 ### 11.1 Projetores
@@ -1159,12 +1256,29 @@ SET status = EXCLUDED.status, result = $6, failure_code = $7,
 WHERE read.essay_view.aggregate_version < EXCLUDED.aggregate_version;
 ```
 
-- **Acumuladores** (`performance_summary`): registrar `(consumer, event_id)` em `write.processed_events` na mesma transação do incremento.
+- **Acumuladores** (`focus_daily`): registrar `(consumer, event_id)` em `write.processed_events` na mesma transação do incremento.
 
 Perfil, cronograma e foco:
 
 - `study_profile_view` e `study_schedule_view` são linhas por agregado, com `aggregateId` igual ao `userId`.
 - `focus_daily` é um acumulador: registra `('focus-daily', event_id)` em `write.processed_events` na mesma transação da soma. A sessão conta no dia em que começou, em `America/Sao_Paulo`.
+
+Questões respondidas (`question_progress`), com `QuestionAnswered` e `MockExamProcessed`:
+
+- O estado é refeito a partir de **todas** as respostas do aluno àquela questão, do treino e dos simulados corrigidos, em ordem de horário. Nada é somado: evento repetido, atrasado ou fora de ordem chega ao mesmo resultado, sem `processed_events`. Um bloqueio por aluno (`pg_advisory_xact_lock`) impede que dois eventos façam a conta ao mesmo tempo.
+- A resposta vale no horário do aparelho, porque pode ter sido dada sem conexão, e nunca depois do recebimento. Questão em branco no simulado não é resposta.
+- O acerto é pelo gabarito vigente. Ao publicar uma versão da prova, o projetor atualiza área e matéria e refaz as linhas calculadas por um gabarito anterior, uma transação por aluno. A questão anulada não conta e sai da revisão.
+- **Revisão** (`domain/study/question-progress.ts`): a questão errada vence em 1 dia; acertada na data ou depois, volta em 3 e em 7 dias e sai com o terceiro acerto. Acertar antes da data não muda nada, e errar recomeça. Os intervalos ficam em `REVIEW_INTERVAL_DAYS`; ao mudá-los, rode a reconstrução.
+- **Reconstrução:** `npm run progress:rebuild -- --database <banco>` refaz as linhas de todos os alunos, com o sistema no ar. Rode uma vez depois de publicar a `0008`, para incluir o que já tinha sido respondido.
+
+Dias de estudo (`study_daily`), com `QuestionAnswered`, `MockExamProcessed`, `RoutineProgressRecorded` e `EssaySubmitted`:
+
+- O evento só aponta o fato. O projetor descobre o dia dele e refaz esse dia inteiro a partir do write store, com um bloqueio por aluno. Como em `question_progress`, evento repetido ou fora de ordem não muda o resultado, sem `processed_events`.
+- O dia é o de `America/Sao_Paulo`, pelo horário do aparelho e nunca depois do recebimento: a hora da resposta, o fim do simulado, o fim da sessão de foco e o envio da redação (`submitted_at`). O que chega atrasado conta no dia em que foi feito.
+- O fim da sessão de foco é o início mais o foco e as pausas, porque o comando não traz a hora do fim. Uma sessão que passa da meia-noite conta aqui no segundo dia e, em `focus_daily`, no primeiro.
+- As questões do dia são as diferentes, somando treino e simulado corrigido. Questão em branco não conta, e o simulado em branco conta como simulado.
+- A linha guarda quantidades, e não se o dia conta. A meta fica em `STUDY_DAY_GOAL` (`domain/study/study-streak.ts`) e é aplicada na leitura: mudá-la não exige reconstrução, mas muda também a sequência passada.
+- **Reconstrução:** o mesmo `npm run progress:rebuild`. Rode depois de publicar a `0012`, para incluir o estudo anterior a ela.
 
 O `as_of` de cada linha é o instante da aplicação; é ele que a API devolve.
 
@@ -1174,7 +1288,10 @@ Handlers de consulta (`application/queries`) leem **apenas** `read.*`, não impo
 
 - `GetEssay`: devolve `404` quando a linha não existe. Logo depois de um `202`, a projeção ainda pode não ter sido aplicada; o app sabe disso e trata o `404` transitório como “em processamento” (guia do Front-End).
 - `GetEssayList`: lista as redações do usuário em `read.essay_view`, paginada por `created_at` (`limit` de 1 a 100, padrão 20). O `result` só sai por `GetEssay`.
-- `GetPerformanceSummary`, `GetMockExamHistory` e `GetMockExamResult`: leitura direta das projeções. Os campos de desempenho ainda dependem do produto.
+- `GetMockExamHistory` e `GetMockExamResult`: leitura direta das projeções.
+- `GetPerformanceSummary`: montado na leitura, a partir de `question_progress`, `mock_exam_view`, `essay_view` e `focus_daily`. Matéria forte e fraca só aparecem com pelo menos duas matérias de 10 questões respondidas e aproveitamento diferente; no empate, vale a mais respondida. Redação de texto insuficiente fica de fora. Os limites são constantes do handler.
+- `GetQuestionProgress`: todas as questões que o aluno já respondeu, em páginas de até 500 por `question_id`. O app monta a fila de revisão com esta lista e o texto que já tem.
+- `GetStudyStreak`: lê todos os dias do aluno em `read.study_daily` e calcula a sequência no pedido, porque ela depende de que dia é hoje. Hoje sem estudo ainda não quebra a sequência que terminou ontem. Não há congelamento nem recuperação de dia perdido.
 - Acervo (§1.7): leitura de `read.essay_theme_view`, `read.exam_paper_view` e `read.question_view`. A consulta das questões de um simulado não devolve o gabarito.
 
 ### 11.3 Consistência e atraso
@@ -1193,6 +1310,10 @@ Se o projetor atrasa, a consulta devolve um `asOf` antigo e a interface sinaliza
 | `POST /v1/essay-uploads` | Autorização de envio | `200`; síncrono, não é comando (§7.5) |
 | `POST /v1/commands/submit-essay` | Comando | `202`; as recusas estão no §7.1 |
 | `POST /v1/commands/record-consent` | Comando | `202`; aceite ou revogação (§7.6) |
+| `POST /v1/commands/submit-feedback` | Comando | `202`; relato de problema, sem evento (§12.5) |
+| `GET /v1/team/feedback` | Consulta da equipe | Lê do write store; `404` sem `TEAM_API_KEYS` (§12.5) |
+| `POST /v1/commands/refresh-entitlements` | Comando | `202`; pede a leitura da assinatura, até 10 por hora por conta (§14) |
+| `POST /v1/webhooks/billing` | Aviso do provedor | `200`; `404` sem `REVENUECAT_WEBHOOK_AUTHORIZATION` (§14) |
 | `POST /v1/commands/complete-mock-exam` | Comando | `202` |
 | `POST /v1/commands/update-study-profile` | Comando | `202`; atualização parcial, com pelo menos um campo |
 | `POST /v1/commands/save-study-schedule` | Comando | `202`; substitui o cronograma inteiro |
@@ -1200,14 +1321,17 @@ Se o projetor atrasa, a consulta devolve um `asOf` antigo e a interface sinaliza
 | `POST /v1/commands/request-account-deletion` | Comando | `202`; o reenvio devolve o mesmo `202`, mesmo depois da exclusão |
 | `GET /v1/essays/{essayId}`, `/v1/me/essays` | Consulta | Com `asOf` |
 | `GET /v1/me/entitlements`, `/v1/me/performance`, `/v1/me/mock-exams`, `/v1/mock-exams/{id}` | Consulta | Com `asOf` |
+| `GET /v1/me/question-progress` | Consulta | Com `asOf`; só identificadores |
 | `GET /v1/me/consents` | Consulta | Lê do write store (§14) |
 | `GET /v1/essay-themes`, `/v1/essay-themes/{themeId}` | Consulta | Com `asOf` |
 | `GET /v1/exam-papers`, `/v1/exam-papers/{paperId}/questions` | Consulta | Sem gabarito |
 | `GET /v1/content-assets/{assetId}` | Consulta | Devolve o arquivo, e não JSON; `503` com o armazenamento fora do ar |
 | `GET /v1/questions`, `/v1/topics` | Consulta | Com `asOf` |
+| `GET /v1/content/changes` | Consulta | Traz o gabarito; de 1 a 200 itens por página |
 | `GET /v1/me/study-profile` | Consulta | `200` com campos nulos quando não há perfil |
 | `GET /v1/me/study-schedule` | Consulta | `200` com listas vazias quando não há cronograma |
 | `GET /v1/me/focus-summary` | Consulta | Totais de hoje, por método e no geral |
+| `GET /v1/me/study-streak` | Consulta | `200` com tudo zerado quando não há estudo |
 | `GET /healthz` | Operação | Liveness: o processo responde |
 | `GET /readyz` | Operação | Readiness: Postgres e Redis respondem |
 | `GET /metrics` | Operação | Porta interna; **nunca** exposta pelo proxy |
@@ -1232,6 +1356,8 @@ const submitEssayPayloadSchema = (maxPages: number) =>
 
 O limite `maxPages` vem da configuração (`ESSAY_MAX_PAGES`). O `commandId` precisa ser UUID v4 e o `issuedAt` uma data ISO 8601; um relógio do aparelho absurdo (por exemplo anos no futuro) é rejeitado com `VALIDATION_FAILED`, e a decisão de tolerância é do produto.
 
+Duas entradas bem formadas não cabem no banco e também recebem `400`, em vez de erro interno: texto com o caractere nulo, conferido em `parseInput` para todas as rotas, e data fora dos anos 1 a 9999 em UTC. Datas e cursores de página usam `instantSchema` e `cursorSchema` (`src/api/schemas.ts`).
+
 ### 12.3 Erros
 
 Um único tratador de erros traduz erros de domínio para o `ApiError` do §1.7 (mesmo corpo, `correlationId` presente). Erro inesperado devolve `INTERNAL_ERROR` com mensagem genérica e vai para os logs e para o Sentry com o `correlationId`, nunca com o corpo da requisição.
@@ -1243,8 +1369,11 @@ Um único tratador de erros traduz erros de domínio para o `ApiError` do §1.7 
 | `ConsentRequired` | `403` `CONSENT_REQUIRED` |
 | `EssayPagesMissing` | `409` `ESSAY_PAGES_MISSING` com `missingPages` |
 | `EssaySubmissionLimitReached` | `429` `RATE_LIMITED` com `dailyLimit` ou com `failedLimit` e `resetsAt` |
+| `FeedbackLimitReached` | `429` `RATE_LIMITED` com `dailyLimit` |
+| `RefreshLimitReached` | `429` `RATE_LIMITED`, em `refresh-entitlements` |
 | `EssayImagesUnavailable` | `503` `SERVICE_UNAVAILABLE` |
 | `CommandIdConflict` | `409` `COMMAND_ID_CONFLICT` |
+| `AccountNotFound` | `404` `ACCOUNT_NOT_FOUND`, no login com `createIfMissing: false` de uma identidade sem conta |
 | `AccountDeleting` | `409` `ACCOUNT_DELETING`, no login ou na renovação de uma conta em exclusão |
 | Falha de validação | `400` `VALIDATION_FAILED` |
 | Token ausente ou inválido | `401` `UNAUTHENTICATED` |
@@ -1252,11 +1381,40 @@ Um único tratador de erros traduz erros de domínio para o `ApiError` do §1.7 
 
 ### 12.4 Segurança HTTP
 
-- `@fastify/helmet` com os cabeçalhos padrão; `@fastify/cors` **desabilitado** (o app nativo não precisa de CORS); habilitar só se a web for adotada, com lista explícita de origens.
+- `@fastify/helmet` com os cabeçalhos padrão. CORS **desligado**: o app nativo não precisa dele.
+- **Exceção para a página web de exclusão de conta** (`src/api/web-access.ts`): com `ACCOUNT_DELETION_WEB_ORIGIN`, o navegador alcança `POST /v1/auth/login` e `POST /v1/commands/request-account-deletion`, só a partir dessa origem. As outras rotas continuam fechadas, e não há cookies. Sem a variável, nada muda.
 - `@fastify/rate-limit` global e mais restrito em `/v1/auth/*`. Chave de limite: `userId` quando autenticado, IP caso contrário.
 - `trustProxy` ligado, porque a API fica atrás do Caddy; o IP real vem de `X-Forwarded-For` somente do proxy.
 - `bodyLimit` de 64 KiB (as fotos não passam pela API) e tempo limite de requisição.
 - O servidor escuta em `0.0.0.0` apenas dentro da rede do Compose; a única porta pública é a do proxy (guia de DevOps).
+
+### 12.5 Relatos de problemas e consulta da equipe
+
+`SubmitFeedback` guarda o relato em `write.feedback` e não publica evento. O `id` do relato é o `commandId`. Regras, todas em constantes:
+
+- Motivo `other` exige texto; um relato sem questão só pode ser `other`. O texto vai até 500 caracteres, sem os espaços das pontas, e vazio vira nulo.
+- Até 20 relatos por aluno em 24 horas; o seguinte recebe `429`. Dois envios no mesmo instante podem passar um pouco do limite.
+- A questão **não** é conferida no acervo: um relato que esperou a conexão continua valendo se ela tiver saído. Por isso a tabela não tem chave estrangeira para ela.
+- O relay apaga os relatos recebidos há mais de 12 meses, e a exclusão de conta apaga os do aluno.
+
+**Consulta da equipe.** `GET /v1/team/feedback` fica fora do grupo de rotas do aluno: o token do app não vale nela, e a chave da equipe não vale nas outras. A credencial vai em `Authorization: Bearer`. O servidor só conhece o SHA-256 de cada chave, em `TEAM_API_KEYS`, no formato `nome:hash,nome:hash`; um valor malformado impede a API de subir.
+
+- Sem a variável, a rota não existe (`404`). Chave ausente ou errada: `401`. Limite de 30 requisições por minuto.
+- Cada consulta registra no log o nome da chave e os filtros, nunca a chave.
+- `location` diz onde achar a questão. Ela vem do acervo de escrita, que ainda conhece a questão depois da retirada.
+
+Para criar uma chave e o hash dela, na máquina de quem vai usá-la:
+
+```bash
+key=$(openssl rand -base64 32); echo "chave: $key"
+printf %s "$key" | sha256sum | cut -d' ' -f1
+```
+
+**Trocar uma chave:** acrescente o hash novo à variável, com o mesmo nome se quiser, reinicie a API, passe a usar a chave nova e retire o hash antigo, reiniciando de novo. Se uma chave vazar, retire o hash na hora.
+
+No servidor, o mesmo resultado sai de `npm run --silent feedback:list -- --database <banco>`, com os filtros `--since`, `--until`, `--reason`, `--questionId`, `--after` e `--limit`.
+
+O texto livre pode conter qualquer coisa. Ele nunca vai para os logs, mas aparece na saída da rota e do comando: não a guarde em lugar público.
 
 ## 13. Autenticação e identidade
 
@@ -1264,10 +1422,10 @@ Proposta P1: login com Google e com Apple (OIDC) sem senha. Ela não exige envio
 
 ### 13.1 `POST /v1/auth/login`
 
-Recebe `{ provider, idToken }`. A API:
+Recebe `{ provider, idToken, createIfMissing? }`. A API:
 
-1. Valida o `idToken` com `jose` contra as chaves públicas do provedor (`createRemoteJWKSet`), conferindo assinatura, `iss`, `aud` (os identificadores de cliente do app: `GOOGLE_CLIENT_IDS` e `APPLE_CLIENT_ID`), `exp` e, quando usado, o `nonce`. Os endereços de chaves e os valores de `iss` dos provedores devem ser reconfirmados nas documentações do Google e da Apple na implementação.
-2. Encontra ou cria `write.users` por `(provider, provider_sub)`.
+1. Valida o `idToken` com `jose` contra as chaves públicas do provedor (`createRemoteJWKSet`), conferindo assinatura, `iss`, `aud` (os identificadores de cliente do app, `GOOGLE_CLIENT_IDS` e `APPLE_CLIENT_ID`, e o da página web de exclusão na Apple, `APPLE_WEB_CLIENT_ID`), `exp` e, quando usado, o `nonce`. Os endereços de chaves e os valores de `iss` dos provedores devem ser reconfirmados nas documentações do Google e da Apple na implementação.
+2. Encontra ou cria `write.users` por `(provider, provider_sub)`. Com `createIfMissing: false`, só encontra: sem conta, responde `404` `ACCOUNT_NOT_FOUND` e não grava nada. A página web de exclusão usa assim, para não criar uma conta só para apagá-la.
 3. Emite um JWT de acesso e um refresh token opaco aleatório.
 4. Responde `{ accessToken, accessTokenExpiresAt, refreshToken }`.
 
@@ -1301,9 +1459,50 @@ export interface EntitlementPort {
 }
 ```
 
-O adaptador lê `write.entitlements` (`plan = 'PREMIUM'` e `valid_until` nulo ou posterior a `at`); sem linha, é `FREE`. **A fonte que preenche essa tabela é decisão em aberto** (§1.6), e o custo de cada caminho está no §1.8. Nenhum endpoint público concede Premium.
+O adaptador lê `write.entitlements` (`plan = 'PREMIUM'` e `valid_until` nulo ou posterior a `at`); sem linha, é `FREE`. A tabela é preenchida pela sincronização da assinatura, descrita abaixo.
 
-**Premium de teste.** Para testar a redação antes de essa fonte existir, um operador com acesso ao banco usa o comando abaixo (`src/bootstrap/test-premium.ts`). A validade é obrigatória, e o comando recusa rodar se `NODE_ENV` não for `development` ou `test`, inclusive quando a variável está ausente.
+**Da loja para o plano** (`src/domain/billing/subscription.ts`):
+
+| Situação na loja | Plano |
+| --- | --- |
+| Ativa, inclusive com a renovação desligada | `PREMIUM` até o fim do período |
+| Falha de cobrança, em carência | `PREMIUM` até o fim da carência, em leituras que valem 24 horas |
+| Falha de cobrança, depois da carência (retenção) | `FREE`, com `subscription.billingIssue` |
+| Pendente, pausada, expirada ou reembolsada | `FREE` |
+
+O Premium que vem da loja sempre tem validade: sem notícia dela, ele vence sozinho.
+
+**Sincronização** (`src/application/billing/sync-subscription.handler.ts`). Lê o estado atual pela `SubscriptionProviderPort` e grava, na mesma transação, `write.subscriptions` e `write.entitlements`:
+
+- A leitura só vale se for mais nova que a registrada, então avisos repetidos ou fora de ordem não importam.
+- Uma compra pertence a uma conta. Restaurá-la em outra é recusado enquanto a original existir; depois da exclusão da original, a compra fica livre.
+- Compra feita no ambiente de teste da loja só vale para as contas aceitas pela configuração.
+- Se o provedor não conhece mais a assinatura, ela vira expirada. Quem nunca assinou fica como está.
+- Se o provedor falhar, nada muda.
+
+**Provedor: RevenueCat**, pela API v2 e por HTTP, sem SDK (`infrastructure/billing/revenuecat.subscription-provider.adapter.ts`). O cliente lá é a conta do app, pelo `userId`. Só valem as assinaturas da App Store e do Google Play que liberam o direito `premium`.
+
+- `gives_access` decide o acesso, e `status` só diz o motivo. A API não tem situação de reembolso: a compra reembolsada chega sem acesso e vira `expired`.
+- A API não informa quando a carência termina. Cada leitura em carência vale por 24 horas, e a conciliação a renova.
+- `purchase_id` guarda o identificador da assinatura no RevenueCat. O da loja, nessa API, é o da última cobrança e muda a cada renovação.
+- Consultar uma conta que o RevenueCat não conhece não a cria. Por isso a v2, e não a v1: uma leitura atrasada recriaria o cliente apagado na exclusão da conta.
+- Só um `404` do tipo `resource_missing` conta como falta de assinatura. Qualquer outra resposta é falha, com nova tentativa.
+
+**Quem pede a leitura.** Três origens publicam `SubscriptionSyncRequested`, e o Worker da fila `billing` faz a sincronização acima:
+
+| Origem | Quando | Regra |
+| --- | --- | --- |
+| `POST /v1/webhooks/billing` | O RevenueCat avisa uma mudança | Confere o cabeçalho `Authorization` inteiro. Grava o aviso em `processed_events` e o pedido na mesma transação. Do conteúdo, lê só o identificador do aviso e as contas; numa transferência, relê as duas |
+| `RefreshEntitlements` | O app comprou ou restaurou | Até 10 por hora por conta, contados no `command_log` |
+| Conciliação, no relay | A cada 5 minutos, para avisos perdidos | Ativa que vence em até 1 hora ou já passou do fim: releitura a cada hora. Em carência, retenção, pendência ou pausa: a cada 6 horas |
+
+O RevenueCat reenvia um aviso por cerca de 80 minutos e desiste. A conciliação só alcança assinaturas já registradas: se o primeiro aviso de uma compra se perder, quem a recupera é o pedido do app.
+
+**Compra de teste.** Em desenvolvimento e teste, a compra no ambiente de teste das lojas vale para todos. Em produção, só para as contas de `SUBSCRIPTION_TEST_ACCOUNTS`, como a que a revisão da Apple usa. A loja de teste do próprio RevenueCat não é aceita.
+
+**Para ligar:** no painel do RevenueCat, crie o direito `premium` com os produtos das lojas, escolha manter a compra na conta original ao restaurar, crie uma chave v2 com `customer_information:subscriptions:read` e `customer_information:customers:read_write`, e cadastre o aviso para `https://<API>/v1/webhooks/billing` com um valor aleatório no cabeçalho `Authorization`. Depois defina as variáveis do §18. Para trocar o segredo do aviso, mude nos dois lados em seguida: os recusados no intervalo são reenviados.
+
+**Premium de teste.** Para testar a redação sem uma compra, um operador com acesso ao banco usa o comando abaixo (`src/bootstrap/test-premium.ts`). A validade é obrigatória, e o comando recusa rodar se `NODE_ENV` não for `development` ou `test`, inclusive quando a variável está ausente.
 
 O comando também recusa um banco de destino que não seja local (`localhost`, `127.0.0.1` ou `::1`). Em produção o Postgres atende pelo host `postgres`, na rede interna. Dois limites:
 
@@ -1319,7 +1518,7 @@ NODE_ENV=development DATABASE_URL=... npm run premium:test -- revoke <userId>
 
 Resposta (`GetEntitlements`): `plan`, `essayQuota` (`limit`, `used` do período atual, `resetsAt`) ou `null` quando o plano não dá direito, e `asOf` igual ao instante da leitura.
 
-**`GetConsents` também lê do write store**, pela `ConsentReader`, pelo mesmo motivo: o app decide com ela se mostra a tela de consentimento logo depois de um aceite ou de uma revogação.
+**`GetConsents` também lê do write store**, pela `ConsentReader`, pelo mesmo motivo: o app decide com ela se mostra a tela de consentimento logo depois de um aceite ou de uma revogação. **`GetTeamFeedback`** também, porque nenhum evento leva os relatos ao read store.
 
 ## 15. Observabilidade
 
@@ -1339,7 +1538,7 @@ Servidas por `prom-client` em `GET /metrics`, na porta interna `METRICS_PORT` (p
 | `outbox_oldest_pending_age_seconds` | Gauge | — | relay | Relay parado ou Redis fora |
 | `dead_letter_total` | Contador | — | relay | Mensagens publicadas na `dead-letter` (alerta principal) |
 | `push_notifications_total` | Contador | `outcome`: `sent`, `invalid_token`, `retry`, `rejected` (por aparelho), `failed` (requisição inteira: tempo limite, `4xx`, `5xx`) | worker | Avisos por push |
-| `queue_jobs` | Gauge | `queue` (`essay-correction`, `mock-exam-processing`, `projections`, `notifications`, `dead-letter`); `state` (`waiting`, `active`, `delayed`, `failed`) | worker | Profundidade das filas |
+| `queue_jobs` | Gauge | `queue` (`essay-correction`, `mock-exam-processing`, `projections`, `notifications`, `billing`, `account-deletion`, `dead-letter`); `state` (`waiting`, `active`, `delayed`, `failed`) | worker | Profundidade das filas |
 | `queue_oldest_waiting_age_seconds` | Gauge | `queue` | worker | Atraso das filas (idade do job mais antigo à espera) |
 | `ai_requests_total` | Contador | `outcome`: `success`, `rejected` (conteúdo ou requisição recusados), `failed` (tempo limite, `429`, `5xx`, configuração) | worker | Uso e falhas da IA |
 | `ai_tokens_total` | Contador | `kind`: `input`, `cached_input`, `output` | worker | Tokens consumidos |
@@ -1387,9 +1586,57 @@ Executor proposto: Vitest (P7). Os testes de integração leem `TEST_DATABASE_UR
 | API | Cada status e `code` do §1.7; `404` de `GetEssay`; um usuário não lê a redação de outro; tokens inválidos e expirados; limite de taxa |
 | Autenticação | `idToken` com `aud`, `iss` ou `exp` errado é recusado; rotação de refresh; reuso de token revogado revoga a família |
 | Contrato | O esquema `zod` de cada comando é atribuível ao tipo de `contracts/` (falha de `tsc` se divergir) |
+| Assinatura | Adaptador contra um servidor local no formato do RevenueCat; aviso sem credencial, repetido e de transferência; provedor fora do ar; aviso perdido; compra de teste; exclusão da conta |
 | Ponta a ponta do §8.1 | Premium envia redação, `202`, relay, Worker (IA falsa), projeção e `GetEssay` com `completed` |
 
 Toda nova fronteira (comando, consulta, evento, saída da IA) é testada em sucesso, entrada inválida, ausência e falha. O teste de carga (B7) é descrito no guia de DevOps; o backend fornece os cenários: rajada de comandos (latência do `202`), drenagem de fila com IA falsa de latência fixa e concorrência de cota. As metas iniciais (por exemplo, `p95` do `202` abaixo de 300 ms) são propostas a confirmar com a equipe.
+
+### 17.1 IA simulada
+
+`backend/test/fake-ai/` tem um servidor local que imita a parte da API Responses usada pelo adaptador. Com ele, o fluxo inteiro roda sem chave e sem custo. As transcrições e as notas são inventadas, e os textos dizem que são simulados.
+
+```bash
+npm run ai:fake   # http://127.0.0.1:4010/v1; a porta muda com FAKE_AI_PORT
+```
+
+O Worker usa o servidor com estas variáveis:
+
+```bash
+NODE_ENV=development
+AI_FAKE_URL=http://127.0.0.1:4010/v1
+AI_PROMPT_VERSION=enem-v1
+AI_MODEL=ia-simulada
+```
+
+`AI_TIMEOUT_MS` e os três preços continuam obrigatórios. O consumo informado é zero, então o custo registrado também é.
+
+**Trava contra o uso em produção.** Com `AI_FAKE_URL`, o Worker só sobe se todas estas condições valerem. Em produção, nenhuma das três primeiras vale:
+
+- `NODE_ENV` é `development` ou `test`. A imagem de produção define `production`.
+- `OPENAI_API_KEY` não está no ambiente. O arquivo do Worker em produção a traz.
+- O banco é local (`localhost`, `127.0.0.1` ou `::1`), para uma nota inventada não chegar a um aluno.
+- O servidor simulado também é local.
+
+O servidor fica fora de `src/`, então não entra na imagem, e só escuta em `127.0.0.1`. Um túnel que exponha o banco de produção em `localhost` passa pela verificação do banco: não rode o Worker com um túnel desses aberto.
+
+**Cenários.** Sem configuração, toda chamada dá certo. `PUT /scenario` troca o comportamento e zera a contagem; `GET /scenario` mostra o cenário e quantas chamadas chegaram em cada passo.
+
+```bash
+curl -X PUT http://127.0.0.1:4010/scenario -d '{"transcription":{"outcome":"server-error","times":2}}'
+```
+
+| `outcome` | Passo | O que o aluno recebe |
+| --- | --- | --- |
+| `ok` | Os dois | Dez linhas por página; nota 640 |
+| `unreadable`, `illegible` | Transcrição | `IMAGE_UNREADABLE` |
+| `empty` | Transcrição | `NO_ESSAY_TEXT` |
+| `short` | Transcrição | Nota zero, `TOO_SHORT` |
+| `zero` | Correção | Nota zero, `OFF_TOPIC` |
+| `refusal`, `invalid` | Os dois | `AI_INVALID_OUTPUT`, depois de duas respostas |
+| `bad-request` | Os dois | `AI_REJECTED` |
+| `bad-key`, `rate-limit`, `server-error` | Os dois | Nova tentativa; `PROCESSING_FAILED` se todas falharem |
+
+`delayMs` atrasa a resposta: acima de `AI_TIMEOUT_MS`, o Worker desiste e tenta de novo. `times` limita o cenário às primeiras chamadas, e depois o servidor volta ao normal. O cenário vale para o servidor inteiro, então não misture testes simultâneos.
 
 ## 18. Variáveis de ambiente
 
@@ -1402,7 +1649,15 @@ Somente nomes: valores nunca entram no repositório, nos logs nem nesta document
 | `REDIS_URL` | BullMQ | Com senha |
 | `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` | Tokens de acesso | Segredo com pelo menos 32 bytes |
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_ID` | Validação do `idToken` | Valores públicos |
+| `ACCOUNT_DELETION_WEB_ORIGIN` | Origem da página web de exclusão de conta (§12.4), só na API | Opcional; `https://` sem barra no fim. Sem ela, nenhum navegador alcança a API |
+| `APPLE_WEB_CLIENT_ID` | Services ID do login da Apple nessa página, só na API | Opcional; valor público. O do Google entra em `GOOGLE_CLIENT_IDS` |
+| `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Revogação do acesso na exclusão de conta (§9.10), **na API e no Worker** | Opcionais, sempre as três. A chave é **segredo**: o arquivo `.p8` do Sign in with Apple em base64, numa linha (`base64 -w0 AuthKey_XXXX.p8`; no Mac, `base64 -i AuthKey_XXXX.p8`). Com elas, o Worker também precisa de `APPLE_CLIENT_ID` |
+| `TEAM_API_KEYS` | Consulta da equipe (§12.5), só na API | Pares `nome:sha256-da-chave` separados por vírgula. Sem ela, a rota não existe |
+| `REVENUECAT_WEBHOOK_AUTHORIZATION` | Avisos do RevenueCat (§14), só na API | **Segredo**, opcional; o valor exato do cabeçalho `Authorization` cadastrado no painel deles. Sem ela, a rota não existe |
+| `REVENUECAT_SECRET_API_KEY`, `REVENUECAT_PROJECT_ID` | Consulta e exclusão do assinante (§14), só no Worker | Opcionais, sempre as duas. A chave é **segredo** e da API v2. Sem elas, a fila `billing` não é consumida |
+| `SUBSCRIPTION_TEST_ACCOUNTS` | Contas cuja compra de teste libera o Premium em produção (§14), só no Worker | Opcional; `userId` separados por vírgula |
 | `OPENAI_API_KEY` | IA | **Segredo**; só no servidor e apenas no ambiente do Worker |
+| `AI_FAKE_URL` | IA simulada (§17.1) | Só em desenvolvimento e testes; o Worker não sobe com ela em produção. `FAKE_AI_PORT` muda a porta do servidor simulado |
 | `AI_MODEL`, `AI_TIMEOUT_MS` | IA | Modelo confirmado na documentação da API; `AI_TIMEOUT_MS` deve ficar abaixo do `stop_grace_period` do Worker (150 s), com folga para gravar o resultado. Vale para cada chamada, e cada redação faz duas: até 60000 cabe a redação inteira |
 | `AI_PRICE_INPUT_PER_M`, `AI_PRICE_CACHED_INPUT_PER_M`, `AI_PRICE_OUTPUT_PER_M` | Cálculo de custo | 1,00 / 0,05 / 5,00 em 30/10/2026 |
 | `AI_MONTHLY_BUDGET_USD` | Orçamento mensal da IA | Opcional; hoje só alimenta `ai_monthly_budget_usd` (o freio depende de aprovação) |
@@ -1457,8 +1712,8 @@ Os marcos `F#` e `D#` referem-se aos guias do Front-End e do DevOps.
 | --- | --- | --- |
 | Aprovação de P1, P2, P3, P6, P7, P8 e P9 | Responsável pelo produto | B0 em diante |
 | Exceção de `GetEntitlements` (leitura do write store) | Arquiteto responsável | B2 |
-| Fonte do plano Premium e preenchimento de `write.entitlements` | Produto | Premium real em produção |
-| Comparação das notas da `enem-v1` com as de corretores, numa amostra autorizada | Produto | Ativar a correção em produção |
+| Contas nas lojas e no RevenueCat, com produtos, chaves e aviso cadastrados (§14) | Produto e DevOps | Premium real em produção |
+| Comparação das notas da `enem-v1` com as de corretores (§10.7): quem corrige, o tamanho da amostra autorizada e o critério de aceite | Produto | Ativar a correção em produção |
 | Texto da tela de consentimento | Produto e jurídico | Trocar a versão provisória (§7.6) |
 | Bucket, credencial e regra de ciclo de vida das fotos | DevOps, com a conta do produto | Envio real em produção (§7.5) |
 | Limite de taxa da conta na OpenAI e tokens por imagem | Equipe do backend | B4 |
@@ -1521,18 +1776,17 @@ Atualizado em 08/11/2026. Aprovados pelo responsável pelo produto nesta etapa: 
 
 | Item | Bloqueio |
 | --- | --- |
-| Projetor de `performance_summary` e conteúdo de `GetPerformanceSummary` (hoje `404` até existir projeção) | Campos de desempenho definidos com o produto |
 | Envio de lembretes do cronograma, XP, sequência e conquistas | Regras não definidas pelo produto |
 | Publicação de questões com imagem | Bucket e credenciais na Oracle (§9.9) e direito de uso de cada item |
-| Chamada real à IA e correção em produção | Comparação com corretores (§10.4) e chave da OpenAI |
+| Chamada real à IA e correção em produção | Comparação com corretores (§10.7) e chave da OpenAI |
 | Envio real das fotos | Bucket e credencial na Oracle (§7.5) |
 | Correção da Fuvest e de outros vestibulares | Rubrica não aprovada |
 | Freio orçamentário (`AI_MONTHLY_BUDGET_USD`) | Aprovação (§10.5) |
 | Sentry (P9) | Marco B6 |
 | Envio real de push | Credenciais do Firebase e da Apple e build de desenvolvimento |
-| Fonte do plano Premium (quem preenche `write.entitlements`) | Produto |
-| Revogação automática do acesso na Apple | Chave privada da Apple no servidor |
-| Página de exclusão de conta na web, exigida pelo Google Play | Produto (login ou canal de atendimento, e hospedagem) |
+| Venda do Premium | Contas nas lojas e no RevenueCat (§14) e compra no app |
+| Revogação automática do acesso na Apple, pronta (§21.21) | Chave privada da Apple no servidor |
+| Página de exclusão de conta na web, exigida pelo Google Play | Hospedagem e identificadores de login da web |
 | Cópia periódica dos registros de exclusão para fora do banco | Agendamento pelo DevOps |
 | Prazos de retenção, inclusive os da limpeza periódica (§8.4) | LGPD |
 
@@ -1659,7 +1913,7 @@ COMMIT;
 
 Validação em `backend/`, com PostgreSQL 18 e Redis 8.2 descartáveis: `typecheck` e `lint` sem erros; 300 testes passando, dos quais 55 de integração. A `0006` foi aplicada, desfeita e reaplicada num banco vazio, com o esquema igual no fim.
 
-Sem verificação: revogação real na Apple e apagamento de fotos num armazenamento real.
+Sem verificação: revogação real na Apple (§21.21) e apagamento de fotos num armazenamento real.
 
 ### 21.9 Armazenamento das fotos (27/12/2026)
 
@@ -1696,3 +1950,137 @@ Validação em `backend/`, com PostgreSQL 18, Redis 8.2 e um servidor MinIO loca
 - As imagens dos testes são inventadas.
 
 Sem verificação na Oracle: as permissões das duas credenciais e a leitura e a gravação com a API compatível dela. Antes da primeira publicação com imagem, repita `test/integration/content-images.test.ts` contra ela, com uma credencial só de teste. A suíte cria o próprio bucket e não o apaga.
+
+### 21.11 IA simulada (28/12/2026)
+
+O servidor simulado e a trava contra o uso em produção estão no §17.1. Não há biblioteca nova, contrato novo nem migração. A API, o relay e o Worker rodaram juntos contra ele, com PostgreSQL 18, Redis 8.2 e um servidor MinIO locais, em seis cenários: correção normal, erro `500` seguido de sucesso, demora seguida de sucesso, folha ilegível, texto curto e recusa da IA.
+
+A simulação confere o fluxo e o formato, nunca a qualidade da correção. A chamada real à IA continua sem verificação.
+
+### 21.12 Desempenho e revisão de erros (28/12/2026)
+
+As regras de revisão, a amostra mínima por matéria e a ausência de nota estimada são propostas e esperam aprovação no merge. Não há biblioteca nova nem comando ou evento novo.
+
+A migração `0008_question_progress` cria `read.question_progress` e dois índices, um em `write.practice_answers` e outro em `write.mock_exams`. Depois dela, suba os Workers novos e rode `npm run progress:rebuild` (§11.1). Para desfazer, pare a API e os Workers e volte o código para a versão anterior; nenhuma resposta se perde:
+
+```sql
+BEGIN;
+DROP TABLE "read"."question_progress";
+DROP INDEX "write"."practice_answers_user";
+DROP INDEX "write"."mock_exams_user";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798459608466;
+COMMIT;
+```
+
+### 21.13 Questões no app (28/12/2026)
+
+O texto das questões no app, com as imagens pela API, é pedido do responsável pelo produto, de 28/12/2026. O formato do pacote, a consulta de diferenças e a aceitação de resposta a questão retirada esperam aprovação no merge. Não há biblioteca nova.
+
+A migração `0009_content_revision` cria duas tabelas de leitura e três colunas; o que já estava publicado entra na revisão 1. Para desfazer, pare a API e os Workers e volte o código para a versão anterior. Um app que já use o pacote deixa de receber correções até a `0009` voltar:
+
+```sql
+BEGIN;
+DROP TABLE "read"."content_revision";
+DROP TABLE "read"."question_removal_view";
+ALTER TABLE "read"."exam_paper_view" DROP COLUMN "revision";
+ALTER TABLE "read"."question_view" DROP COLUMN "revision", DROP COLUMN "requires_connection";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798460160628;
+COMMIT;
+```
+
+As consultas `GetExamPaperList`, `GetExamPaperQuestions`, `GetPracticeQuestions` e `GetTopicList` continuam no ar. Podem sair quando nenhuma versão do app as usar.
+
+### 21.14 Comparação com corretores (28/12/2026)
+
+O comando do §10.7 está pronto, sem biblioteca nova, contrato novo nem migração. As regras dos dois passos da correção saíram de `worker.ts` para `bootstrap/ai.ts`, e o Worker e o comando usam as mesmas.
+
+Validação em `backend/`, com PostgreSQL 18, Redis 8.2 e um servidor MinIO local: `typecheck` e `lint` sem erros, 431 testes passando e o fluxo do §21.11 repetido. As redações e as notas dos testes são inventadas, então nada aqui diz se a `enem-v1` corrige bem.
+
+### 21.15 Assinatura no servidor (28/12/2026)
+
+Prontos o domínio, a tabela, a regra da loja para o plano e a sincronização pela `SubscriptionProviderPort`. O adaptador veio depois (§21.18). `GetEntitlements` ganhou o campo `subscription`. As regras do §14 são propostas e esperam aprovação no merge. Não há biblioteca nova.
+
+A migração `0010_subscriptions` cria `write.subscriptions` e a inclui em `write.erase_account`. Para desfazer, volte o código para a versão anterior, rode de novo o corpo da função da migração `0006` com `CREATE OR REPLACE FUNCTION` e depois:
+
+```sql
+BEGIN;
+DROP TABLE "write"."subscriptions";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798480402071;
+COMMIT;
+```
+
+As linhas de `write.entitlements` ficam e vencem na própria validade.
+
+### 21.16 Relatos de problemas (28/12/2026)
+
+O botão de relato e a consulta por API são pedido do responsável pelo produto, de 28/12/2026. O limite de 20 por dia, a guarda de 12 meses e o acesso por chave de equipe são propostos e esperam aprovação no merge. Não há biblioteca nova.
+
+A migração `0011_feedback` cria `write.feedback` e a inclui em `write.erase_account`. Para desfazer, volte o código para a versão anterior, rode de novo o corpo da função da migração `0010` com `CREATE OR REPLACE FUNCTION` e depois o script abaixo, que **apaga os relatos**:
+
+```sql
+BEGIN;
+DROP TABLE "write"."feedback";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798480768033;
+COMMIT;
+```
+
+### 21.17 Página web de exclusão de conta (28/12/2026)
+
+O servidor aceita a página com login (§12.4 e §13.1), desligada até haver configuração. Não há migração nem biblioteca nova. Pontos para quem fizer ou configurar a página:
+
+- **A página entra com `createIfMissing: false`** (§13.1). Quem usar um login diferente do app recebe `404` `ACCOUNT_NOT_FOUND`, sem criar conta. Sem esse campo, o login cria uma conta vazia, a página a exclui, e a do app continua. O campo e o código de erro entraram nos contratos e esperam aprovação.
+- O Services ID precisa estar ligado ao identificador principal do app na Apple, para o `sub` ser o mesmo nos dois logins. Sem verificação com contas reais.
+- Na Apple, um código de autorização obtido na página pertence ao Services ID. A revogação (§9.10) só conhece o identificador do app, então a página não deve mandar o código: ele seria recusado, e a conta seria excluída sem revogar o acesso.
+
+### 21.18 RevenueCat (28/12/2026)
+
+O RevenueCat foi aprovado pelo responsável pelo produto em 28/12/2026. O servidor fala com ele por HTTP, sem biblioteca nova. Sem as variáveis do §18, nada muda: a rota de avisos não existe e a fila `billing` não é consumida. Esperam aprovação no merge o limite de 10 pedidos por hora, a validade de 24 horas da leitura em carência e os intervalos da conciliação.
+
+Não há migração. Para voltar o código à versão anterior, apague antes os pedidos pendentes, que ela não conhece:
+
+```sql
+DELETE FROM "write"."outbox" WHERE event_type = 'SubscriptionSyncRequested'
+  OR envelope #>> '{payload,original,type}' = 'SubscriptionSyncRequested';
+```
+
+O formato da API foi conferido na documentação do RevenueCat em 28/12/2026, e os testes usam um servidor local com esse formato e dados inventados. **Sem verificação com uma conta real:**
+
+- a resposta verdadeira da API, inclusive a duração dos produtos (sem ela, o plano mensal ou anual sai do tamanho do período) e como chega uma compra reembolsada;
+- se o identificador da assinatura continua o mesmo nas renovações, o que a documentação sugere, mas não afirma;
+- se uma assinatura ativa pode ser restaurada em outra conta depois de o cliente original ser apagado.
+
+### 21.19 Sequência de dias (28/12/2026)
+
+Prontas a projeção e a consulta `GetStudyStreak` (§11). Não há biblioteca nova nem comando ou evento novo. São propostas e esperam aprovação no merge:
+
+- o que faz um dia contar: 5 questões diferentes, 15 minutos de foco, um simulado concluído ou uma redação enviada;
+- a sequência continua valendo até o fim do dia seguinte ao último estudo, sem congelamento nem recuperação;
+- o que foi feito sem conexão conta no dia em que aconteceu, mesmo que chegue depois, e pode refazer a sequência.
+
+A migração `0012_study_daily` cria `read.study_daily`, a coluna `write.essays.submitted_at` e um índice em `write.focus_sessions`. Depois dela, suba os Workers novos e rode `npm run progress:rebuild` (§11.1). A redação anterior à migração conta no dia em que o servidor a recebeu. A exclusão de conta apaga as linhas da projeção.
+
+Para desfazer, pare a API e os Workers e volte o código para a versão anterior. Só se perde a hora do envio das redações feitas no intervalo:
+
+```sql
+BEGIN;
+DROP TABLE "read"."study_daily";
+DROP INDEX "write"."focus_sessions_user";
+ALTER TABLE "write"."essays" DROP COLUMN "submitted_at";
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798482079889;
+COMMIT;
+```
+
+### 21.20 Revisão da rodada 3 (28/12/2026)
+
+A assinatura, os relatos, a página de exclusão e o RevenueCat foram relidos por quem não os escreveu, com a API no ar e os papéis restritos do banco. Corrigidos, cada um com um teste que falhava antes:
+
+- uma falha na releitura das assinaturas ou na limpeza dos relatos interrompia a publicação do outbox inteiro, inclusive de redações e simulados (§8.4);
+- texto com o caractere nulo, data fora do intervalo do Postgres e cursor sem UUID davam erro interno (§12.2).
+
+Não há migração, contrato nem biblioteca nova.
+
+### 21.21 Revogação do acesso na Apple (28/12/2026)
+
+A exclusão de conta revoga o acesso do Sign in with Apple, como a Apple pede (§9.10). O adaptador fala com a API REST por HTTP e assina com o `jose`, que já era usado. Sem as variáveis do §18, nada muda. O contrato já previa o código, e não há migração nem biblioteca nova.
+
+O formato foi conferido na documentação da Apple em 28/12/2026 (Token validation, Token revocation, TN3107 e TN3194), e os testes usam um servidor local que confere a assinatura. **Sem verificação com a Apple de verdade**, porque falta a chave. Ao ligar, exclua uma conta de teste que entrou com a Apple e veja se o app some da lista em Ajustes, na conta Apple do aparelho.

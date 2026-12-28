@@ -15,7 +15,9 @@ import { makeUpdateStudyProfileHandler } from '../../src/application/commands/up
 import { makeGetFocusSummaryHandler } from '../../src/application/queries/get-focus-summary.handler.ts';
 import { makeGetStudyProfileHandler } from '../../src/application/queries/get-study-profile.handler.ts';
 import { makeGetStudyScheduleHandler } from '../../src/application/queries/get-study-schedule.handler.ts';
+import { makeGetStudyStreakHandler } from '../../src/application/queries/get-study-streak.handler.ts';
 import { localDay } from '../../src/domain/study/local-day.ts';
+import { studyStreak } from '../../src/domain/study/study-streak.ts';
 import { makeProjectionsProcessor } from '../../src/workers/projections/projections.worker.ts';
 import { memoryStore } from '../support/memory-store.ts';
 
@@ -23,6 +25,7 @@ import type { ApiError } from '@contracts/api-error.ts';
 import type { FocusSummaryView } from '@contracts/queries/get-focus-summary.query.ts';
 import type { StudyProfileView } from '@contracts/queries/get-study-profile.query.ts';
 import type { StudyScheduleView } from '@contracts/queries/get-study-schedule.query.ts';
+import type { StudyStreakView } from '@contracts/queries/get-study-streak.query.ts';
 
 // Rotas de estudo com handlers reais e armazenamento em memória. O usuário vem do cabeçalho
 // x-user só neste teste; a autenticação de verdade é coberta em server.test.ts.
@@ -54,6 +57,7 @@ beforeEach(() => {
     getStudyProfile: makeGetStudyProfileHandler(reads),
     getStudySchedule: makeGetStudyScheduleHandler(reads),
     getFocusSummary: makeGetFocusSummaryHandler({ ...reads, dayOf: localDay }),
+    getStudyStreak: makeGetStudyStreakHandler({ reads: store.studyDayReads, now: clock, dayOf: localDay, streakOf: studyStreak }),
   });
 });
 
@@ -256,5 +260,20 @@ describe('sessões de foco', () => {
   ])('recusa %s', async (_, payload) => {
     expect((await send('record-routine-progress', payload)).statusCode).toBe(400);
     expect(store.state.study.focusSessions.size).toBe(0);
+  });
+});
+
+describe('sequência de dias', () => {
+  it('responde zerada para quem ainda não estudou e soma o foco do próprio aluno', async () => {
+    expect(await read<StudyStreakView>('/me/study-streak')).toMatchObject({ current: 0, longest: 0, today: { questions: 0, focusSeconds: 0, done: false }, asOf: '2026-10-31T12:00:00.000Z' });
+
+    const session = { method: 'pomodoro', startedAt: '2026-10-31T10:00:00.000Z', focusSeconds: 900, breakSeconds: 0, completed: true };
+    await send('record-routine-progress', session);
+    await project();
+    const mine = await read<StudyStreakView>('/me/study-streak');
+    expect(mine).toMatchObject({ current: 1, longest: 1, today: { questions: 0, focusSeconds: 900, done: true } });
+    expect(mine.week.map((d) => d.date)).toEqual(['25', '26', '27', '28', '29', '30', '31'].map((d) => `2026-10-${d}`));
+    expect(mine.week.filter((d) => d.studied)).toEqual([{ date: '2026-10-31', studied: true }]);
+    expect(await read<StudyStreakView>('/me/study-streak', 'user-2')).toMatchObject({ current: 0, today: { focusSeconds: 0 } });
   });
 });

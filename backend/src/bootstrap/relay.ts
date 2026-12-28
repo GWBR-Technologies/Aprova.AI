@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import type { QueuePort } from '../application/ports/queue.port.ts';
 import { createLogger } from '../infrastructure/observability/logger.ts';
 import { createMetrics, startMetricsServer } from '../infrastructure/observability/metrics.ts';
@@ -30,7 +32,7 @@ const countingQueue: QueuePort = {
   },
 };
 
-const relay = startRelay({ uow: drizzleUnitOfWork(db), queue: countingQueue, now, logger });
+const relay = startRelay({ uow: drizzleUnitOfWork(db), queue: countingQueue, now, newId: randomUUID, logger });
 const metricsServer = startMetricsServer(intEnv('METRICS_PORT', 9464), () => metrics.registry.metrics(), metrics.registry.contentType);
 logger.info({}, 'Relay do outbox iniciado');
 

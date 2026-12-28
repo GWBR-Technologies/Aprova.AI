@@ -1,9 +1,10 @@
-import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lt, notExists, or, sql } from 'drizzle-orm';
 
 import type { OutboxRepository } from '../../application/ports/outbox.port.ts';
+import { SUBSCRIPTION_SYNC_CONSUMER } from '../../application/ports/processed-events.port.ts';
 import { accountHashOf } from './account.repository.ts';
 import type { Executor } from './database.ts';
-import { accountDeletions, essays, mockExams, outbox } from './schema.ts';
+import { accountDeletions, essays, mockExams, outbox, processedEvents } from './schema.ts';
 
 /** Situação do outbox para as métricas do relay. */
 export async function outboxPendingStats(db: Executor, now: Date) {
@@ -93,7 +94,16 @@ export function outboxRepository(db: Executor): OutboxRepository {
           ),
         )
         .returning({ id: outbox.id });
-      return essayRows.length + mockExamRows.length + deletionRows.length;
+      const answered = db
+        .select({ eventId: processedEvents.eventId })
+        .from(processedEvents)
+        .where(and(eq(processedEvents.consumer, SUBSCRIPTION_SYNC_CONSUMER), eq(processedEvents.eventId, outbox.eventId)));
+      const syncRows = await db
+        .update(outbox)
+        .set({ publishedAt: null })
+        .where(and(eq(outbox.eventType, 'SubscriptionSyncRequested'), lt(outbox.publishedAt, publishedBefore), notExists(answered)))
+        .returning({ id: outbox.id });
+      return essayRows.length + mockExamRows.length + deletionRows.length + syncRows.length;
     },
 
     async deletePublishedBefore(before) {

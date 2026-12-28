@@ -35,6 +35,7 @@ export interface EssayRepository {
     themeVersion: number;
     pageCount: number;
     quotaPeriod: string;
+    submittedAt: Date; // hora do aparelho, nunca depois do recebimento
   }): Promise<boolean>;
   find(id: string): Promise<EssayRecord | null>;
   /** Redações aceitas do usuário a partir de `since`, em qualquer estado. */

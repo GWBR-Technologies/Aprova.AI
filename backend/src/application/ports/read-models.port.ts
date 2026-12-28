@@ -35,7 +35,6 @@ export interface ReadModelWriter {
 export interface ReadStore {
   essay(userId: string, essayId: string): Promise<EssayViewRow | null>;
   essays(userId: string, page: { before: Date | null; limit: number }): Promise<EssayViewRow[]>;
-  performanceSummary(userId: string): Promise<{ data: Record<string, unknown>; asOf: Date } | null>;
   mockExams(userId: string, page: { before: Date | null; limit: number }): Promise<MockExamViewRow[]>;
   mockExam(userId: string, mockExamId: string): Promise<MockExamViewRow | null>;
 }
