@@ -1,4 +1,4 @@
-import type { EssayQuotaExceededDetails } from '@contracts/api-error.ts';
+import type { EssayPagesMissingDetails, EssayQuotaExceededDetails, EssaySubmissionLimitDetails } from '@contracts/api-error.ts';
 
 // Erros de regra que a camada api traduz para o ApiError do §1.7. Lançá-los dentro de
 // UnitOfWork.run desfaz a transação inteira, inclusive a reivindicação do commandId.
@@ -9,11 +9,36 @@ export class PremiumRequired extends Error {
   }
 }
 
+/** Falta o aceite vigente da versão atual para enviar a redação ao provedor de IA. */
+export class ConsentRequired extends Error {
+  constructor() {
+    super('Consentimento necessário');
+  }
+}
+
 export class EssayQuotaExceeded extends Error {
   readonly details: EssayQuotaExceededDetails;
 
   constructor(details: EssayQuotaExceededDetails) {
     super('Cota mensal de correções esgotada');
+    this.details = details;
+  }
+}
+
+export class EssaySubmissionLimitReached extends Error {
+  readonly details: EssaySubmissionLimitDetails;
+
+  constructor(details: EssaySubmissionLimitDetails) {
+    super('Limite de envios de redação atingido');
+    this.details = details;
+  }
+}
+
+export class EssayPagesMissing extends Error {
+  readonly details: EssayPagesMissingDetails;
+
+  constructor(details: EssayPagesMissingDetails) {
+    super('Páginas da redação não encontradas no armazenamento');
     this.details = details;
   }
 }
@@ -33,6 +58,13 @@ export class NotFound extends Error {
 export class Unauthenticated extends Error {
   constructor() {
     super('Credencial ausente, inválida ou expirada');
+  }
+}
+
+/** Login ou renovação de uma conta cuja exclusão ainda não terminou. */
+export class AccountDeleting extends Error {
+  constructor() {
+    super('Conta em exclusão');
   }
 }
 

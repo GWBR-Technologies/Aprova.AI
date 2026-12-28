@@ -13,10 +13,10 @@ export function makeRecordRoutineProgressHandler(deps: Deps) {
       return acceptCommand(tx, userId, cmd, 'RecordRoutineProgress', now, async () => {
         // Mesmas decisões do AnswerQuestion: id igual ao commandId e horário do aparelho (issuedAt).
         await tx.routineProgress.insert({
+          ...cmd.payload,
           id: cmd.commandId,
           userId,
-          commandId: cmd.commandId,
-          payload: cmd.payload,
+          startedAt: new Date(cmd.payload.startedAt),
           recordedAt: new Date(cmd.issuedAt),
         });
         await tx.outbox.add({

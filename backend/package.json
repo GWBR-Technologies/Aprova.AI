@@ -14,7 +14,15 @@
     "lint": "eslint .",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "node src/bootstrap/migrate.ts"
+    "db:migrate": "node src/bootstrap/migrate.ts",
+    "content:check": "node src/bootstrap/content.ts check",
+    "content:import": "node src/bootstrap/content.ts import",
+    "content:review": "node src/bootstrap/content.ts review",
+    "content:publish": "node src/bootstrap/content.ts publish",
+    "content:withdraw": "node src/bootstrap/content.ts withdraw",
+    "accounts:export-deletions": "node src/bootstrap/account-deletions.ts export",
+    "accounts:reapply-deletions": "node src/bootstrap/account-deletions.ts reapply",
+    "premium:test": "node src/bootstrap/test-premium.ts"
   },
   "dependencies": {
     "@fastify/helmet": "13.2.0",

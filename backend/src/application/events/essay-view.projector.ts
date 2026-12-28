@@ -12,6 +12,8 @@ export async function projectEssayView(tx: Tx, essayId: string): Promise<boolean
     essayId: essay.id,
     userId: essay.userId,
     status: essay.status,
+    themeId: essay.themeId,
+    transcript: essay.status === 'completed' ? essay.text : null,
     result: essay.result,
     failureCode: essay.failureCode,
     aggregateVersion: essay.version,

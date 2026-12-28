@@ -6,30 +6,63 @@ import { describe, expect, it } from 'vitest';
 import { buildServer, type ApiDeps } from '../../src/api/server.ts';
 import { makeAnswerQuestionHandler } from '../../src/application/commands/answer-question.handler.ts';
 import { makeCompleteMockExamHandler } from '../../src/application/commands/complete-mock-exam.handler.ts';
+import { makeCreateEssayUploadHandler } from '../../src/application/commands/create-essay-upload.handler.ts';
 import { makeRecordRoutineProgressHandler } from '../../src/application/commands/record-routine-progress.handler.ts';
+import { makeRecordConsentHandler } from '../../src/application/commands/record-consent.handler.ts';
+import { makeRegisterPushTokenHandler } from '../../src/application/commands/register-push-token.handler.ts';
+import { makeRequestAccountDeletionHandler } from '../../src/application/commands/request-account-deletion.handler.ts';
+import { makeSaveStudyScheduleHandler } from '../../src/application/commands/save-study-schedule.handler.ts';
 import { makeSubmitEssayHandler } from '../../src/application/commands/submit-essay.handler.ts';
-import { Unauthenticated } from '../../src/application/errors.ts';
+import { makeUpdateStudyProfileHandler } from '../../src/application/commands/update-study-profile.handler.ts';
+import { AccountDeleting, Unauthenticated } from '../../src/application/errors.ts';
+import { makeGetEssayThemeListHandler } from '../../src/application/queries/get-essay-theme-list.handler.ts';
+import { makeGetEssayThemeHandler } from '../../src/application/queries/get-essay-theme.handler.ts';
+import { makeGetConsentsHandler } from '../../src/application/queries/get-consents.handler.ts';
 import { makeGetEssayHandler } from '../../src/application/queries/get-essay.handler.ts';
+import { makeGetEssayListHandler } from '../../src/application/queries/get-essay-list.handler.ts';
+import { makeGetExamPaperListHandler } from '../../src/application/queries/get-exam-paper-list.handler.ts';
+import { makeGetExamPaperQuestionsHandler } from '../../src/application/queries/get-exam-paper-questions.handler.ts';
+import { makeGetFocusSummaryHandler } from '../../src/application/queries/get-focus-summary.handler.ts';
 import { makeGetMockExamHistoryHandler } from '../../src/application/queries/get-mock-exam-history.handler.ts';
 import { makeGetMockExamResultHandler } from '../../src/application/queries/get-mock-exam-result.handler.ts';
 import { makeGetPerformanceSummaryHandler } from '../../src/application/queries/get-performance-summary.handler.ts';
+import { makeGetPracticeQuestionsHandler } from '../../src/application/queries/get-practice-questions.handler.ts';
+import { makeGetStudyProfileHandler } from '../../src/application/queries/get-study-profile.handler.ts';
+import { makeGetStudyScheduleHandler } from '../../src/application/queries/get-study-schedule.handler.ts';
+import { makeGetTopicListHandler } from '../../src/application/queries/get-topic-list.handler.ts';
 import { quotaPeriod } from '../../src/domain/essay/quota-period.ts';
-import { memoryStore } from '../support/memory-store.ts';
+import { localDay } from '../../src/domain/study/local-day.ts';
+import { unconfiguredEssayImages } from '../../src/infrastructure/storage/unconfigured.essay-image.adapter.ts';
+import { seedPaper } from '../support/content-memory-store.ts';
+import { exampleResult } from '../support/essay-ai.ts';
+import { memoryEssayImages } from '../support/essay-images.ts';
+import { answerTo, mockExamOf } from '../support/exam-commands.ts';
+import { memoryStore, TEST_CONSENT_VERSION, TEST_ESSAY_RULES } from '../support/memory-store.ts';
 
 import type { ApiError } from '@contracts/api-error.ts';
+import type { ConsentsView } from '@contracts/queries/get-consents.query.ts';
+import type { EssayListView } from '@contracts/queries/get-essay-list.query.ts';
+import type { EssayUploadTicket } from '@contracts/uploads/essay-upload.ts';
 
 const tokens = { accessToken: 'a', accessTokenExpiresAt: '2026-10-31T12:15:00.000Z', refreshToken: 'r' };
 
-function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore()): ApiDeps {
+function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore(), storage = memoryEssayImages()): ApiDeps {
+  const essays = { images: storage.images, rules: TEST_ESSAY_RULES };
   const commandDeps = { uow: store.uow, now: () => new Date(), newId: randomUUID };
   return {
     commands: {
       answerQuestion: makeAnswerQuestionHandler(commandDeps),
       recordRoutineProgress: makeRecordRoutineProgressHandler(commandDeps),
       completeMockExam: makeCompleteMockExamHandler(commandDeps),
-      submitEssay: makeSubmitEssayHandler({ ...commandDeps, monthlyLimit: 4 }),
+      updateStudyProfile: makeUpdateStudyProfileHandler(commandDeps),
+      saveStudySchedule: makeSaveStudyScheduleHandler(commandDeps),
+      submitEssay: makeSubmitEssayHandler({ ...commandDeps, ...essays, maxImageBytes: 100 }),
+      registerPushToken: makeRegisterPushTokenHandler(commandDeps),
+      requestAccountDeletion: makeRequestAccountDeletionHandler(commandDeps),
+      recordConsent: makeRecordConsentHandler({ ...commandDeps, versions: { essay_ai: TEST_CONSENT_VERSION } }),
     },
-    essayMaxChars: 50,
+    createEssayUpload: makeCreateEssayUploadHandler({ ...commandDeps, ...essays, ttlMs: 600_000 }),
+    essayLimits: { maxPages: 4, maxImageBytes: 100 },
     logger: pino({ level: 'silent' }),
     bodyLimitBytes: 64 * 1024,
     verifyAccessToken: async (token) => (token === 'valid' ? 'user-1' : null),
@@ -43,10 +76,21 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore()): ApiDeps 
     },
     queries: {
       getEntitlements: async () => ({ plan: 'FREE', essayQuota: null, asOf: '2026-10-31T12:00:00.000Z' }),
+      getConsents: makeGetConsentsHandler({ consents: store.consents, now: () => new Date(), versions: { essay_ai: TEST_CONSENT_VERSION } }),
       getEssay: makeGetEssayHandler({ reads: store.reads }),
+      getEssayList: makeGetEssayListHandler({ reads: store.reads, now: () => new Date() }),
       getPerformanceSummary: makeGetPerformanceSummaryHandler({ reads: store.reads }),
       getMockExamHistory: makeGetMockExamHistoryHandler({ reads: store.reads, now: () => new Date() }),
       getMockExamResult: makeGetMockExamResultHandler({ reads: store.reads }),
+      getStudyProfile: makeGetStudyProfileHandler({ reads: store.studyReads, now: () => new Date() }),
+      getStudySchedule: makeGetStudyScheduleHandler({ reads: store.studyReads, now: () => new Date() }),
+      getFocusSummary: makeGetFocusSummaryHandler({ reads: store.studyReads, now: () => new Date(), dayOf: localDay }),
+      getEssayThemeList: makeGetEssayThemeListHandler({ reads: store.contentReads, now: () => new Date() }),
+      getEssayTheme: makeGetEssayThemeHandler({ reads: store.contentReads }),
+      getExamPaperList: makeGetExamPaperListHandler({ reads: store.contentReads, now: () => new Date() }),
+      getExamPaperQuestions: makeGetExamPaperQuestionsHandler({ reads: store.contentReads }),
+      getPracticeQuestions: makeGetPracticeQuestionsHandler({ reads: store.contentReads, now: () => new Date() }),
+      getTopicList: makeGetTopicListHandler({ reads: store.contentReads, now: () => new Date() }),
     },
     ...overrides,
   };
@@ -70,7 +114,10 @@ describe('autenticação', () => {
     const missing = await app.inject({ url: '/v1/me/entitlements' });
     const invalid = await app.inject({ url: '/v1/me/entitlements', headers: { authorization: 'Bearer forjado' } });
 
-    for (const res of [missing, invalid]) {
+    const study = await Promise.all(['profile', 'schedule'].map((name) => app.inject({ url: `/v1/me/study-${name}` })));
+    const focus = await app.inject({ url: '/v1/me/focus-summary' });
+
+    for (const res of [missing, invalid, ...study, focus]) {
       const body = res.json<ApiError>();
       expect(res.statusCode).toBe(401);
       expect(body.code).toBe('UNAUTHENTICATED');
@@ -87,6 +134,38 @@ describe('autenticação', () => {
     expect(ok.json()).toEqual(tokens);
     expect(bad.statusCode).toBe(400);
     expect(bad.json<ApiError>()).toMatchObject({ code: 'VALIDATION_FAILED', details: { fields: ['provider'] } });
+  });
+
+  it('RequestAccountDeletion responde 202 e a conta deixa de aceitar comandos', async () => {
+    const store = memoryStore();
+    store.state.users.set('google|aluno', 'user-1');
+    const app = await buildServer(deps({}, store));
+    const send = (name: string, payload: unknown) =>
+      app.inject({
+        method: 'POST',
+        url: `/v1/commands/${name}`,
+        headers: { authorization: 'Bearer valid' },
+        payload: { commandId: randomUUID(), issuedAt: '2026-10-31T12:00:00Z', payload },
+      });
+
+    expect((await send('request-account-deletion', { appleAuthorizationCode: '' })).statusCode).toBe(400);
+    expect((await send('request-account-deletion', {})).statusCode).toBe(202);
+    const refused = await send('register-push-token', { token: 'ExponentPushToken[aparelho]' });
+    expect(refused.statusCode).toBe(401);
+    expect(refused.json<ApiError>().code).toBe('UNAUTHENTICATED');
+    const replay = await send('request-account-deletion', {});
+    expect(replay.statusCode).toBe(202);
+    expect(replay.headers['idempotent-replayed']).toBe('true');
+  });
+
+  it('o login de uma conta em exclusão recebe 409 com o motivo', async () => {
+    const login = async () => {
+      throw new AccountDeleting();
+    };
+    const app = await buildServer(deps({ auth: { ...deps().auth, login } }));
+    const res = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { provider: 'google', idToken: 'x' } });
+    expect(res.statusCode).toBe(409);
+    expect(res.json<ApiError>()).toMatchObject({ code: 'ACCOUNT_DELETING', message: expect.stringContaining('em andamento') });
   });
 
   it('traduz refresh recusado em 401 e logout em 204', async () => {
@@ -154,8 +233,10 @@ describe('comandos', () => {
   const command = (payload: unknown, commandId = randomUUID()) => ({ commandId, issuedAt: '2026-10-31T12:00:00.000Z', payload });
 
   it('responde 202 e repete a mesma resposta num reenvio', async () => {
-    const app = await buildServer(deps());
-    const body = command({ alternativa: 'B' });
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    const { questions } = seedPaper(store.state.content);
+    const body = command(answerTo(questions[0]?.id ?? ''));
     const first = await app.inject({ method: 'POST', url: '/v1/commands/answer-question', headers: auth, payload: body });
     const replay = await app.inject({ method: 'POST', url: '/v1/commands/answer-question', headers: auth, payload: body });
 
@@ -168,10 +249,12 @@ describe('comandos', () => {
   });
 
   it('responde 409 quando o mesmo commandId chega com outro payload', async () => {
-    const app = await buildServer(deps());
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    const questionId = seedPaper(store.state.content).questions[0]?.id ?? '';
     const commandId = randomUUID();
-    await app.inject({ method: 'POST', url: '/v1/commands/record-routine-progress', headers: auth, payload: command({ a: 1 }, commandId) });
-    const conflict = await app.inject({ method: 'POST', url: '/v1/commands/record-routine-progress', headers: auth, payload: command({ a: 2 }, commandId) });
+    await app.inject({ method: 'POST', url: '/v1/commands/answer-question', headers: auth, payload: command(answerTo(questionId), commandId) });
+    const conflict = await app.inject({ method: 'POST', url: '/v1/commands/answer-question', headers: auth, payload: command(answerTo(questionId, { selectedOption: 'B' }), commandId) });
 
     expect(conflict.statusCode).toBe(409);
     expect(conflict.json<ApiError>()).toMatchObject({ code: 'COMMAND_ID_CONFLICT', correlationId: commandId });
@@ -179,8 +262,8 @@ describe('comandos', () => {
 
   it('valida o envelope e o payload na borda', async () => {
     const app = await buildServer(deps());
-    const badId = await app.inject({ method: 'POST', url: '/v1/commands/answer-question', headers: auth, payload: { ...command({}), commandId: '123' } });
-    const noExamId = await app.inject({ method: 'POST', url: '/v1/commands/complete-mock-exam', headers: auth, payload: command({ nota: 10 }) });
+    const badId = await app.inject({ method: 'POST', url: '/v1/commands/answer-question', headers: auth, payload: { ...command(answerTo(randomUUID())), commandId: '123' } });
+    const noExamId = await app.inject({ method: 'POST', url: '/v1/commands/complete-mock-exam', headers: auth, payload: command({ ...mockExamOf(randomUUID()), mockExamId: undefined }) });
     const noAuth = await app.inject({ method: 'POST', url: '/v1/commands/answer-question', payload: command({}) });
 
     expect(badId.statusCode).toBe(400);
@@ -189,10 +272,11 @@ describe('comandos', () => {
   });
 
   it('recusa mockExamId reutilizado por outro comando', async () => {
-    const app = await buildServer(deps());
-    const mockExamId = randomUUID();
-    const first = await app.inject({ method: 'POST', url: '/v1/commands/complete-mock-exam', headers: auth, payload: command({ mockExamId }) });
-    const reused = await app.inject({ method: 'POST', url: '/v1/commands/complete-mock-exam', headers: auth, payload: command({ mockExamId }) });
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    const exam = mockExamOf(seedPaper(store.state.content).paper.id);
+    const first = await app.inject({ method: 'POST', url: '/v1/commands/complete-mock-exam', headers: auth, payload: command(exam) });
+    const reused = await app.inject({ method: 'POST', url: '/v1/commands/complete-mock-exam', headers: auth, payload: command(exam) });
 
     expect(first.statusCode).toBe(202);
     expect(reused.statusCode).toBe(400);
@@ -200,39 +284,298 @@ describe('comandos', () => {
 });
 
 describe('SubmitEssay pela API', () => {
-  const submit = (text = 'Uma redação curta.') => ({
-    commandId: randomUUID(),
-    issuedAt: '2026-10-31T12:00:00.000Z',
-    payload: { essayId: randomUUID(), text },
-  });
+  function essayApi(overrides: Partial<ApiDeps> = {}) {
+    const store = memoryStore();
+    const storage = memoryEssayImages();
+    store.acceptAi('user-1');
+    const themeId = store.addTheme();
+    const send = async (payload: Record<string, unknown> = {}, uploaded = 1) => {
+      const essayId = randomUUID();
+      storage.upload('user-1', essayId, uploaded);
+      const app = await buildServer(deps(overrides, store, storage));
+      return app.inject({
+        method: 'POST',
+        url: '/v1/commands/submit-essay',
+        headers: auth,
+        payload: { commandId: randomUUID(), issuedAt: '2026-10-31T12:00:00.000Z', payload: { essayId, themeId, pageCount: 1, ...payload } },
+      });
+    };
+    return { store, storage, send };
+  }
 
   it('responde 403 PREMIUM_REQUIRED para quem não é Premium', async () => {
-    const app = await buildServer(deps());
-    const res = await app.inject({ method: 'POST', url: '/v1/commands/submit-essay', headers: auth, payload: submit() });
+    const res = await essayApi().send();
     expect(res.statusCode).toBe(403);
     expect(res.json<ApiError>().code).toBe('PREMIUM_REQUIRED');
   });
 
   it('aceita a redação do Premium e informa a cota esgotada com limit, used e resetsAt', async () => {
-    const store = memoryStore();
+    const { store, send } = essayApi();
     store.setPlan('user-1', 'PREMIUM');
-    store.state.quota.set(`user-1|${quotaPeriod(new Date())}`, 3);
-    const app = await buildServer(deps({}, store));
+    store.state.quota.set(`user-1|${quotaPeriod(new Date())}`, 4);
 
-    const accepted = await app.inject({ method: 'POST', url: '/v1/commands/submit-essay', headers: auth, payload: submit() });
-    expect(accepted.statusCode).toBe(202);
-
-    const rejected = await app.inject({ method: 'POST', url: '/v1/commands/submit-essay', headers: auth, payload: submit() });
+    expect((await send()).statusCode).toBe(202);
+    const rejected = await send();
     expect(rejected.statusCode).toBe(403);
-    expect(rejected.json<ApiError>()).toMatchObject({ code: 'ESSAY_QUOTA_EXCEEDED', details: { limit: 4, used: 4 } });
+    expect(rejected.json<ApiError>()).toMatchObject({ code: 'ESSAY_QUOTA_EXCEEDED', details: { limit: 5, used: 5 } });
   });
 
-  it('recusa texto vazio ou acima do limite configurado', async () => {
+  it('responde 403 CONSENT_REQUIRED sem o aceite para a IA', async () => {
+    const { store, send } = essayApi();
+    store.setPlan('user-1', 'PREMIUM');
+    store.acceptAi('user-1', undefined, false);
+    const res = await send();
+    expect(res.statusCode).toBe(403);
+    expect(res.json<ApiError>().code).toBe('CONSENT_REQUIRED');
+  });
+
+  it('informa as páginas que faltam com 409 e o armazenamento fora do ar com 503', async () => {
+    const { store, storage, send } = essayApi();
+    store.setPlan('user-1', 'PREMIUM');
+
+    const missing = await send({ pageCount: 3 });
+    expect(missing.statusCode).toBe(409);
+    expect(missing.json<ApiError>()).toMatchObject({ code: 'ESSAY_PAGES_MISSING', details: { missingPages: [2, 3] } });
+
+    storage.setDown(true);
+    const down = await send();
+    expect(down.statusCode).toBe(503);
+    expect(down.json<ApiError>().code).toBe('SERVICE_UNAVAILABLE');
+  });
+
+  it('informa o limite diário em RATE_LIMITED', async () => {
+    const { store, send } = essayApi();
+    store.setPlan('user-1', 'PREMIUM');
+    for (let i = 0; i < 10; i += 1) {
+      expect((await send()).statusCode).toBe(202);
+      for (const essay of store.state.essays.values()) essay.status = 'completed';
+      store.state.quota.clear();
+    }
+    const res = await send();
+    expect(res.statusCode).toBe(429);
+    expect(res.json<ApiError>()).toMatchObject({ code: 'RATE_LIMITED', details: { dailyLimit: 10 } });
+  });
+
+  it('recusa número de páginas fora do limite, tema inválido e o texto digitado do contrato antigo', async () => {
+    const { store, send } = essayApi();
+    store.setPlan('user-1', 'PREMIUM');
+    const cases: [Record<string, unknown>, string][] = [
+      [{ pageCount: 0 }, 'payload.pageCount'],
+      [{ pageCount: 5 }, 'payload.pageCount'],
+      [{ pageCount: 1.5 }, 'payload.pageCount'],
+      [{ themeId: 'tema' }, 'payload.themeId'],
+      [{ text: 'Redação digitada.', themeId: undefined, pageCount: undefined }, 'payload.themeId'],
+    ];
+    for (const [payload, field] of cases) {
+      const res = await send(payload);
+      expect(res.statusCode).toBe(400);
+      expect(res.json<ApiError>().details).toMatchObject({ fields: expect.arrayContaining([field]) });
+    }
+  });
+});
+
+// O app repete o envio inteiro: pede as autorizações das páginas de novo e reenvia o mesmo comando.
+describe('nova tentativa de envio da redação pela API', () => {
+  async function retryApi() {
+    const store = memoryStore();
+    const storage = memoryEssayImages();
+    store.acceptAi('user-1');
+    store.setPlan('user-1', 'PREMIUM');
+    const app = await buildServer(deps({}, store, storage));
+    const essayId = randomUUID();
+    const command = {
+      commandId: randomUUID(),
+      issuedAt: '2026-10-31T12:00:00.000Z',
+      payload: { essayId, themeId: store.addTheme(), pageCount: 2 },
+    };
+    const post = (url: string, payload: object) => app.inject({ method: 'POST', url, headers: auth, payload });
+    return {
+      store,
+      storage,
+      essayId,
+      requestUpload: (page: number) => post('/v1/essay-uploads', { essayId, page, sizeBytes: 100 }),
+      submit: () => post('/v1/commands/submit-essay', command),
+      quotaUsed: () => store.state.quota.get(`user-1|${quotaPeriod(new Date())}`) ?? 0,
+    };
+  }
+
+  it('com o 202 perdido, a página responde VALIDATION_FAILED e o mesmo comando devolve o 202 original', async () => {
+    const { store, storage, essayId, requestUpload, submit, quotaUsed } = await retryApi();
+    store.state.quota.set(`user-1|${quotaPeriod(new Date())}`, 4);
+    storage.upload('user-1', essayId, 2);
+    const lost = await submit();
+    expect(lost.statusCode).toBe(202);
+
+    // O estado mudou desde o primeiro envio: era a última correção do mês, e o Worker já apagou as fotos.
+    store.setPlan('user-1', 'FREE');
+    store.acceptAi('user-1', undefined, false);
+    storage.objects.clear();
+
+    const refused = await requestUpload(1);
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json<ApiError>().code).toBe('VALIDATION_FAILED');
+
+    const replay = await submit();
+    expect(replay.statusCode).toBe(202);
+    expect(replay.json()).toEqual(lost.json());
+    expect(quotaUsed()).toBe(5);
+    expect(store.state.essays.size).toBe(1);
+    expect(store.state.outbox).toHaveLength(1);
+  });
+
+  it('depois de ESSAY_PAGES_MISSING, aceita as páginas de novo e o mesmo comando, gastando a cota uma vez', async () => {
+    const { store, storage, essayId, requestUpload, submit, quotaUsed } = await retryApi();
+    storage.upload('user-1', essayId, 1);
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const missing = await submit();
+      expect(missing.statusCode).toBe(409);
+      expect(missing.json<ApiError>()).toMatchObject({ code: 'ESSAY_PAGES_MISSING', details: { missingPages: [2] } });
+      expect(quotaUsed()).toBe(0);
+    }
+
+    for (const page of [1, 2]) expect((await requestUpload(page)).statusCode).toBe(200);
+    storage.upload('user-1', essayId, 2);
+
+    expect((await submit()).statusCode).toBe(202);
+    expect((await submit()).statusCode).toBe(202);
+    expect(quotaUsed()).toBe(1);
+    expect(store.state.essays.size).toBe(1);
+    expect(store.state.outbox).toHaveLength(1);
+  });
+});
+
+describe('envio de página pela API', () => {
+  const request = (payload: Record<string, unknown> = {}) => ({
+    method: 'POST' as const,
+    url: '/v1/essay-uploads',
+    headers: auth,
+    payload: { essayId: randomUUID(), page: 1, sizeBytes: 100, ...payload },
+  });
+
+  it('devolve a autorização do Premium e ignora um userId no corpo', async () => {
+    const store = memoryStore();
+    store.acceptAi('user-1');
+    const storage = memoryEssayImages();
+    store.setPlan('user-1', 'PREMIUM');
+    const app = await buildServer(deps({}, store, storage));
+    const res = await app.inject(request({ userId: 'user-2' }));
+
+    expect(res.statusCode).toBe(200);
+    const ticket = res.json<EssayUploadTicket>();
+    expect(ticket).toEqual({ url: expect.any(String), fields: expect.any(Object), expiresAt: expect.stringMatching(/Z$/) });
+    expect(storage.signed[0]?.page.userId).toBe('user-1');
+  });
+
+  it('recusa sem Premium, sem token de acesso e fora dos limites de página e tamanho', async () => {
+    const store = memoryStore();
+    store.acceptAi('user-1');
+    const app = await buildServer(deps({}, store));
+    expect((await app.inject(request())).json<ApiError>().code).toBe('PREMIUM_REQUIRED');
+    expect((await app.inject({ ...request(), headers: {} })).statusCode).toBe(401);
+
+    store.setPlan('user-1', 'PREMIUM');
+    for (const [payload, field] of [[{ page: 0 }, 'page'], [{ page: 5 }, 'page'], [{ sizeBytes: 0 }, 'sizeBytes'], [{ sizeBytes: 101 }, 'sizeBytes']] as const) {
+      const res = await app.inject(request(payload));
+      expect(res.statusCode).toBe(400);
+      expect(res.json<ApiError>()).toMatchObject({ code: 'VALIDATION_FAILED', details: { fields: [field] } });
+    }
+  });
+
+  it('responde 503 enquanto o armazenamento não está configurado', async () => {
+    const store = memoryStore();
+    store.acceptAi('user-1');
+    store.setPlan('user-1', 'PREMIUM');
+    const app = await buildServer(deps({}, store, { ...memoryEssayImages(), images: unconfiguredEssayImages() }));
+    const res = await app.inject(request());
+    expect(res.statusCode).toBe(503);
+    expect(res.json<ApiError>().code).toBe('SERVICE_UNAVAILABLE');
+  });
+
+  it('limita os pedidos por usuário', async () => {
+    const store = memoryStore();
+    store.acceptAi('user-1');
+    store.setPlan('user-1', 'PREMIUM');
+    const app = await buildServer(deps({}, store));
+    const statuses: number[] = [];
+    for (let i = 0; i < 31; i += 1) statuses.push((await app.inject(request())).statusCode);
+    expect(statuses.filter((s) => s === 200)).toHaveLength(30);
+    expect(statuses.at(-1)).toBe(429);
+  });
+});
+
+describe('consentimento pela API', () => {
+  const record = (payload: Record<string, unknown>) => ({
+    method: 'POST' as const,
+    url: '/v1/commands/record-consent',
+    headers: auth,
+    payload: { commandId: randomUUID(), issuedAt: '2026-10-31T12:00:00.000Z', payload },
+  });
+
+  it('registra aceite e revogação sem reescrever o histórico, e GetConsents mostra o vigente', async () => {
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    const read = async () => (await app.inject({ url: '/v1/me/consents', headers: auth })).json<ConsentsView>().consents;
+    const base = { purpose: 'essay_ai', requiredVersion: TEST_CONSENT_VERSION };
+    expect(await read()).toEqual([{ ...base, granted: false, recorded: null }]);
+
+    const accept = record({ purpose: 'essay_ai', version: TEST_CONSENT_VERSION, granted: true });
+    expect((await app.inject(accept)).statusCode).toBe(202);
+    expect((await app.inject(accept)).headers['idempotent-replayed']).toBe('true');
+    expect(await read()).toEqual([{ ...base, granted: true, recorded: { version: TEST_CONSENT_VERSION, granted: true, at: expect.stringMatching(/Z$/) } }]);
+
+    // Revogar vale mesmo a partir de um texto antigo.
+    expect((await app.inject(record({ purpose: 'essay_ai', version: 'antiga', granted: false }))).statusCode).toBe(202);
+    expect(await read()).toMatchObject([{ granted: false, recorded: { version: 'antiga', granted: false } }]);
+    expect(store.state.consents.map((c) => [c.userId, c.granted])).toEqual([['user-1', true], ['user-1', false]]);
+    expect(store.state.outbox).toEqual([]);
+  });
+
+  it('recusa aceite de outra versão, finalidade desconhecida e falta de token de acesso', async () => {
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    for (const payload of [
+      { purpose: 'essay_ai', version: 'antiga', granted: true },
+      { purpose: 'anuncios', version: TEST_CONSENT_VERSION, granted: true },
+      { purpose: 'essay_ai', version: TEST_CONSENT_VERSION },
+    ]) {
+      expect((await app.inject(record(payload))).json<ApiError>().code).toBe('VALIDATION_FAILED');
+    }
+    expect((await app.inject({ url: '/v1/me/consents' })).statusCode).toBe(401);
+    expect(store.state.consents).toEqual([]);
+  });
+});
+
+describe('RegisterPushToken pela API', () => {
+  const token = 'ExponentPushToken[abc-123_XYZ]';
+  const register = (payload: unknown) => ({ commandId: randomUUID(), issuedAt: '2026-10-31T12:00:00.000Z', payload });
+  const send = (payload: unknown) => ({ method: 'POST' as const, url: '/v1/commands/register-push-token', headers: auth, payload: register(payload) });
+
+  it('responde 202 e grava o token para o usuário do token de acesso', async () => {
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    const res = await app.inject(send({ token, userId: 'user-2' }));
+
+    expect(res.statusCode).toBe(202);
+    expect([...store.state.pushTokens]).toEqual([[token, 'user-1']]);
+  });
+
+  it('recusa valor fora do formato do Expo sem devolver o valor', async () => {
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    for (const invalid of ['segredo', 'ExponentPushToken[]', 'ExponentPushToken[a b]', `ExponentPushToken[${'x'.repeat(300)}]`, 1, undefined]) {
+      const res = await app.inject(send({ token: invalid }));
+      expect(res.statusCode).toBe(400);
+      expect(res.json<ApiError>()).toMatchObject({ code: 'VALIDATION_FAILED', details: { fields: ['payload.token'] } });
+      expect(res.body).not.toContain('segredo');
+    }
+    expect(store.state.pushTokens.size).toBe(0);
+  });
+
+  it('exige token de acesso', async () => {
     const app = await buildServer(deps());
-    const empty = await app.inject({ method: 'POST', url: '/v1/commands/submit-essay', headers: auth, payload: submit('   ') });
-    const long = await app.inject({ method: 'POST', url: '/v1/commands/submit-essay', headers: auth, payload: submit('x'.repeat(51)) });
-    expect(empty.statusCode).toBe(400);
-    expect(long.statusCode).toBe(400);
+    const res = await app.inject({ ...send({ token }), headers: {} });
+    expect(res.statusCode).toBe(401);
   });
 });
 
@@ -250,7 +593,9 @@ describe('consultas de leitura', () => {
     essayId,
     userId,
     status,
-    result: status === 'completed' ? { resumo: 'ok' } : null,
+    themeId: '7f1c2f0e-6f0a-4b52-9a55-3f2d8f0f7a11',
+    transcript: 'Texto lido da folha.',
+    result: status === 'completed' ? exampleResult : null,
     failureCode: status === 'failed' ? ('AI_REJECTED' as const) : null,
     aggregateVersion: status === 'processing' ? 1 : 2,
     createdAt: new Date('2026-10-31T12:00:00Z'),
@@ -271,7 +616,9 @@ describe('consultas de leitura', () => {
     expect(after.json()).toEqual({
       essayId,
       status: 'completed',
-      result: { resumo: 'ok' },
+      themeId: '7f1c2f0e-6f0a-4b52-9a55-3f2d8f0f7a11',
+      transcript: 'Texto lido da folha.',
+      result: exampleResult,
       failure: null,
       createdAt: '2026-10-31T12:00:00.000Z',
       asOf: '2026-10-31T12:01:00.000Z',
@@ -286,7 +633,7 @@ describe('consultas de leitura', () => {
 
     const res = await app.inject({ url: `/v1/essays/${essayId}`, headers: auth });
     expect(res.statusCode).toBe(404);
-    expect(res.body).not.toContain('resumo');
+    expect(res.body).not.toContain('EXEMPLO de comentário');
   });
 
   it('GetEssay expõe só o código da falha e recusa id inválido', async () => {
@@ -297,8 +644,55 @@ describe('consultas de leitura', () => {
 
     const failed = await app.inject({ url: `/v1/essays/${essayId}`, headers: auth });
     const invalid = await app.inject({ url: '/v1/essays/nao-e-uuid', headers: auth });
-    expect(failed.json()).toMatchObject({ status: 'failed', result: null, failure: { code: 'AI_REJECTED' } });
+    expect(failed.json()).toMatchObject({ status: 'failed', transcript: null, result: null, failure: { code: 'AI_REJECTED' } });
     expect(invalid.statusCode).toBe(400);
+  });
+
+  it('GetEssayList pagina as redações do usuário da mais recente à mais antiga', async () => {
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    const statuses = ['completed', 'failed', 'processing'] as const;
+    for (const [i, status] of statuses.entries()) {
+      const essayId = randomUUID();
+      const createdAt = new Date(`2026-10-0${i + 1}T12:00:00Z`);
+      store.state.essayView.set(essayId, { ...view(essayId, 'user-1', status), createdAt, asOf: new Date(createdAt.getTime() + 1_000) });
+    }
+
+    const first = await app.inject({ url: '/v1/me/essays?limit=2', headers: auth });
+    const firstBody = first.json<EssayListView>();
+    expect(first.statusCode).toBe(200);
+    expect(firstBody.items).toEqual([
+      { essayId: expect.any(String), status: 'processing', failure: null, createdAt: '2026-10-03T12:00:00.000Z' },
+      { essayId: expect.any(String), status: 'failed', failure: { code: 'AI_REJECTED' }, createdAt: '2026-10-02T12:00:00.000Z' },
+    ]);
+    expect(firstBody.asOf).toBe('2026-10-03T12:00:01.000Z');
+
+    const second = await app.inject({ url: `/v1/me/essays?limit=2&before=${firstBody.nextBefore}`, headers: auth });
+    expect(second.json()).toMatchObject({ items: [{ status: 'completed', createdAt: '2026-10-01T12:00:00.000Z' }], nextBefore: null });
+    // O resultado da correção só sai por GetEssay.
+    expect(second.body).not.toContain('EXEMPLO de comentário');
+    expect(second.body).not.toContain('Texto lido');
+  });
+
+  it('GetEssayList não mostra redações de outro usuário e devolve a lista vazia com asOf', async () => {
+    const store = memoryStore();
+    const app = await buildServer(deps({}, store));
+    const essayId = randomUUID();
+    store.state.essayView.set(essayId, view(essayId, 'user-2', 'completed'));
+
+    const res = await app.inject({ url: '/v1/me/essays', headers: auth });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ items: [], nextBefore: null, asOf: expect.stringMatching(/Z$/) });
+  });
+
+  it('GetEssayList recusa limite e cursor inválidos e exige token de acesso', async () => {
+    const app = await buildServer(deps());
+    for (const query of ['limit=0', 'limit=101', 'limit=abc', 'limit=1.5', 'before=ontem']) {
+      const res = await app.inject({ url: `/v1/me/essays?${query}`, headers: auth });
+      expect(res.statusCode).toBe(400);
+      expect(res.json<ApiError>().code).toBe('VALIDATION_FAILED');
+    }
+    expect((await app.inject({ url: '/v1/me/essays' })).statusCode).toBe(401);
   });
 
   it('GetPerformanceSummary devolve 404 enquanto não há projeção', async () => {

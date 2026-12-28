@@ -1,10 +1,18 @@
+import type { AccountDeletionRepository, AccountRepository } from './account.port.ts';
 import type { RefreshTokenRepository, UserRepository } from './auth.port.ts';
 import type { CommandLogRepository } from './command-log.port.ts';
+import type { ContentReadModelWriter } from './content-read-models.port.ts';
+import type { ConsentRepository } from './consent.port.ts';
 import type { EntitlementPort } from './entitlement.port.ts';
 import type { AiUsageRepository, EssayQuotaRepository, EssayRepository } from './essay-store.port.ts';
+import type { EssayThemeCatalog } from './essay-theme.port.ts';
+import type { ExamPaperCatalog } from './exam-paper.port.ts';
 import type { OutboxRepository } from './outbox.port.ts';
 import type { ProcessedEventsRepository } from './processed-events.port.ts';
+import type { PushTokenRepository } from './push-token.port.ts';
 import type { ReadModelWriter } from './read-models.port.ts';
+import type { StudyProfileRepository, StudyScheduleRepository } from './study-plan.port.ts';
+import type { StudyReadModelWriter } from './study-read-models.port.ts';
 import type { MockExamRepository, QuestionAnswerRepository, RoutineProgressRepository } from './study-records.port.ts';
 
 /** Repositórios ligados a uma única transação do banco. */
@@ -13,15 +21,25 @@ export type Tx = {
   outbox: OutboxRepository;
   processedEvents: ProcessedEventsRepository;
   entitlements: EntitlementPort;
+  consents: ConsentRepository;
   essays: EssayRepository;
   essayQuota: EssayQuotaRepository;
   aiUsage: AiUsageRepository;
   questionAnswers: QuestionAnswerRepository;
   routineProgress: RoutineProgressRepository;
   mockExams: MockExamRepository;
+  studyProfiles: StudyProfileRepository;
+  studySchedules: StudyScheduleRepository;
+  accounts: AccountRepository;
+  accountDeletions: AccountDeletionRepository;
   users: UserRepository;
   refreshTokens: RefreshTokenRepository;
+  pushTokens: PushTokenRepository;
   readModels: ReadModelWriter;
+  studyReadModels: StudyReadModelWriter;
+  essayThemes: EssayThemeCatalog;
+  examPapers: ExamPaperCatalog;
+  contentReadModels: ContentReadModelWriter;
 };
 
 export interface UnitOfWork {
