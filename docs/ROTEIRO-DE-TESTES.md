@@ -4,6 +4,8 @@ Este roteiro ensina como testar o Aprova.AI em um iPhone e em um Android, sem pr
 
 As mensagens entre aspas são o texto exato que o app mostra. Se o texto for diferente, anote isso também.
 
+As seções 8 a 13 são as novas desta versão: modo offline, desempenho, revisão de erros, lembretes, fonte ampliada, feedback e planos.
+
 ## Antes de começar
 
 - **Versão do app:** instale o build de teste (preview) enviado pela equipe. Não use o build de desenvolvimento: ele mostra telas com dados de exemplo, que não são reais.
@@ -12,7 +14,7 @@ As mensagens entre aspas são o texto exato que o app mostra. Se o texto for dif
 - **Internet:** comece com Wi-Fi. Os passos marcados como "sem internet" pedem para desligar o Wi-Fi e os dados móveis, e depois ligar de novo.
 - **Permissões:** o app pede acesso à câmera, para fotografar a redação, e pode pedir permissão para avisos. Aceite quando o passo pedir e recuse quando o passo pedir para recusar.
 - **Servidor:** as telas que buscam dados precisam do servidor de teste. Se ele estiver fora do ar, o app mostra uma mensagem de erro. Isso é um resultado a anotar, não um erro do seu teste.
-- **Fora deste roteiro:** assistente de texto e de voz, conquistas, compartilhar, paywall, revisão de erros e revisão de conteúdo. Essas telas só existem no build de desenvolvimento e ainda não têm dados reais. A assinatura do Premium também não está disponível neste app, então não há compra para testar.
+- **Fora deste roteiro:** assistente de texto e de voz, conquistas, compartilhar e revisão de conteúdo. Essas telas só existem no build de desenvolvimento e ainda não têm dados reais. A revisão de erros faz parte do roteiro (seção 9). A tela de planos (seção 13) vem da branch `feat/assinaturaPremium`, ainda não na `development`. A compra e a restauração do Premium não são testadas aqui.
 
 ## 1. Entrada e conta
 
@@ -29,7 +31,7 @@ As mensagens entre aspas são o texto exato que o app mostra. Se o texto for dif
 
 | Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
 | --- | --- | --- | --- | --- |
-| 2.1 | Abra a aba Início, no centro da barra de baixo. | Aparece uma saudação que muda conforme a hora: "Bom dia", "Boa tarde" ou "Boa noite". Há o cartão "Iniciar sessão de foco" (Pomodoro, 52/17 ou Flowtime), o cartão "Redação" e o aviso "Sem dados de estudo". O aviso aparece sempre neste build, é esperado. | ☐ Ok ☐ Falhou | |
+| 2.1 | Abra a aba Início, no centro da barra de baixo. | Aparece uma saudação que muda conforme a hora: "Bom dia", "Boa tarde" ou "Boa noite". Há os cartões "Iniciar sessão de foco" (Pomodoro, 52/17 ou Flowtime), "Redação" e "Desempenho". | ☐ Ok ☐ Falhou | |
 | 2.2 | Toque em "Iniciar sessão de foco". | Abre a tela "Métodos de estudo". | ☐ Ok ☐ Falhou | |
 | 2.3 | Volte e toque no cartão "Redação". | Abre a aba Redação. | ☐ Ok ☐ Falhou | |
 | 2.4 | Volte ao Início e toque no ícone de pessoa, no canto superior direito. | Abre a aba Perfil. | ☐ Ok ☐ Falhou | |
@@ -44,9 +46,9 @@ As mensagens entre aspas são o texto exato que o app mostra. Se o texto for dif
 | 3.3 | Toque em "Começar o treino". | Abre a tela de questões, com o enunciado e as alternativas. O botão "Confirmar resposta" fica desativado. | ☐ Ok ☐ Falhou | |
 | 3.4 | Escolha uma alternativa e toque em "Confirmar resposta". | Aparece "Resposta correta." (verde) ou "Resposta incorreta. A certa é a X." (vermelho), com a letra da alternativa certa. | ☐ Ok ☐ Falhou | |
 | 3.5 | Toque em "Abrir a prova oficial". | Abre o endereço da prova oficial no navegador do aparelho. | ☐ Ok ☐ Falhou | |
-| 3.6 | Toque em "Próxima questão" e continue até o fim das questões do filtro. | Aparece "Fim das questões", com o texto "Você viu todas as questões publicadas para este filtro." Se o filtro não tiver questões, aparece "Nenhuma questão publicada". | ☐ Ok ☐ Falhou | |
+| 3.6 | Toque em "Próxima questão" e continue até o fim das questões do filtro. | Aparece "Fim das questões", com o texto "Você viu todas as questões disponíveis para este filtro." Se o filtro não tiver questões, aparece "Nenhuma questão publicada". | ☐ Ok ☐ Falhou | |
 | 3.7 | Volte a Estudo e toque em um tema da seção "Por tema". | Abre o treino só com as questões daquele tema. | ☐ Ok ☐ Falhou | |
-| 3.8 | (Sem internet) Desligue a internet e abra a aba Estudo. Depois toque em "Começar o treino". | Aparece "Sem conexão. Os temas aparecem quando a internet voltar." em "Por tema". Ao começar o treino, aparece "Sem conexão. As questões carregam quando a internet voltar." | ☐ Ok ☐ Falhou | |
+| 3.8 | (Sem internet) Desligue a internet e abra a aba Estudo. Depois toque em "Começar o treino". | Aparece a faixa "Sem conexão. Suas ações serão enviadas quando houver internet.". Em "Por tema", aparece "Alguns temas precisam de internet e estão escondidos.". No treino, as questões guardadas no aparelho aparecem. Se não houver nenhuma, aparece "Sem questões sem conexão", com "As questões que faltam precisam de internet.". | ☐ Ok ☐ Falhou | |
 | 3.9 | (Com a internet ligada de novo) Responda uma questão, desligue a internet e responda a próxima. | A correção aparece na hora e nenhuma mensagem de erro aparece. Quando a internet voltar, a resposta é enviada sozinha. Se aparecer "Não foi possível guardar esta resposta no seu histórico.", anote. | ☐ Ok ☐ Falhou | |
 
 ## 4. Simulados
@@ -56,7 +58,7 @@ As mensagens entre aspas são o texto exato que o app mostra. Se o texto for dif
 | 4.1 | Abra a aba Simulados. | Aparecem o título "Simulados", a seção "Provas" e a seção "Seus resultados". Se não houver provas, aparece "Ainda não há provas publicadas neste vestibular." | ☐ Ok ☐ Falhou | |
 | 4.2 | Toque em "Fazer este simulado" em uma prova. | Abre a tela da prova. Se houver mais de uma língua estrangeira, aparece a seção "Língua estrangeira". O botão "Começar o simulado" fica desativado com a dica "Escolha a língua estrangeira." até você escolher uma. | ☐ Ok ☐ Falhou | |
 | 4.3 | Escolha a língua, se a prova pedir, e toque em "Começar o simulado". | Se a prova tiver imagens, aparece "Baixando imagens: X de Y". Depois abre a primeira questão e o cronômetro começa. | ☐ Ok ☐ Falhou | |
-| 4.4 | (Sem internet) Desligue a internet e toque em "Fazer este simulado" em outra prova. | Aparece "Sem conexão. Para começar, a prova precisa ser baixada com internet." | ☐ Ok ☐ Falhou | |
+| 4.4 | (Sem internet) Desligue a internet, volte à aba Simulados e abra uma prova que tenha imagens. | Na tela da prova, o botão "Começar o simulado" fica desativado, com a dica "Esta prova tem imagens e só começa com internet.". Na lista, aparece "Algumas provas precisam de internet e estão escondidas.". | ☐ Ok ☐ Falhou | |
 | 4.5 | Na prova, responda algumas questões e use "Próxima" e "Anterior". Toque em "Todas as questões". | A barra "Questões respondidas" anda conforme você responde. A lista mostra cada questão como respondida ou em branco. | ☐ Ok ☐ Falhou | |
 | 4.6 | Toque na seta de voltar e depois na aba Simulados. | Aparece a faixa "EM ANDAMENTO" com o botão "Continuar o simulado". Ao tocar nele, as respostas que você marcou continuam lá. | ☐ Ok ☐ Falhou | |
 | 4.7 | Com um simulado em andamento, toque em "Fazer este simulado" em outra prova. | Aparece "Você já tem um simulado em andamento", com "Continuar o simulado" e "Descartar e escolher outro". | ☐ Ok ☐ Falhou | |
@@ -95,7 +97,7 @@ As mensagens entre aspas são o texto exato que o app mostra. Se o texto for dif
 
 | Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
 | --- | --- | --- | --- | --- |
-| 6.1 | Abra a aba Perfil. | Aparecem o título "Configurações" e o bloco do plano. Se a conta for gratuita, aparece "Plano gratuito". Se for Premium, aparece "Plano Premium", com "Correções de redação neste mês: X de Y usadas". Depois, a lista: "Métodos de foco", "Vestibular principal", "Objetivo de nota", "Cronograma de estudo", "Uso de IA na redação", "Excluir minha conta" e "Sair da conta". | ☐ Ok ☐ Falhou | |
+| 6.1 | Abra a aba Perfil. | Aparecem o título "Configurações" e o bloco do plano. Se a conta for gratuita, aparece "Plano gratuito". Se for Premium, aparece "Plano Premium", com "Correções de redação neste mês: X de Y usadas". Depois, a lista: "Métodos de foco", "Vestibular principal", "Objetivo de nota", "Cronograma de estudo", "Lembretes e avisos" (seção 10), "Uso de IA na redação", "Excluir minha conta" e "Sair da conta". No grupo "AJUDA", aparece "Enviar feedback" (seção 12). Se a conta for gratuita, o bloco do plano também mostra "Ver planos" (seção 13). | ☐ Ok ☐ Falhou | |
 | 6.2 | Toque em "Objetivo de nota", escolha a prova e a nota e toque em "Salvar objetivo". | Volta ao Perfil, e a linha "Objetivo de nota" mostra "N pontos". Se não salvar, aparece "Não foi possível salvar o objetivo. Tente de novo." | ☐ Ok ☐ Falhou | |
 | 6.3 | Toque em "Cronograma de estudo" e depois em "Adicionar", na seção "Blocos de estudo". | Abre "Novo bloco", com os campos "O que estudar" (exemplo: "Ex.: Matemática · Funções"), "Horário", "Duração", "Dias" e "Vestibular". | ☐ Ok ☐ Falhou | |
 | 6.4 | Toque em "Concluir bloco" sem preencher o nome. | Aparece "Dê um nome ao bloco.". Depois, sem escolher nenhum dia, aparece "Escolha pelo menos um dia.". | ☐ Ok ☐ Falhou | |
@@ -120,6 +122,90 @@ As mensagens entre aspas são o texto exato que o app mostra. Se o texto for dif
 | 7.7 | Toque em "Flowtime". Depois toque em "Iniciar" e em "Terminar e descansar". | Antes de começar, aparece "Pronto para começar". Durante o foco, aparece "Foco em andamento". Depois de terminar, aparece "Pausa sugerida", com "Voltar ao foco". Abaixo, aparecem as estatísticas "foco hoje", "maior sessão" e "sessões". | ☐ Ok ☐ Falhou | |
 | 7.8 | Em uma sessão de foco, toque no cartão "Estudando ... Trocar". | O app vai para a aba Estudo, para você trocar a matéria. | ☐ Ok ☐ Falhou | |
 
+## 8. Modo offline e questões no aparelho
+
+As questões ficam guardadas no aparelho e são atualizadas quando o app é aberto com internet, no máximo uma vez por hora. Sem internet, o app mostra o que já está guardado e esconde o que depende do servidor.
+
+| Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
+| --- | --- | --- | --- | --- |
+| 8.1 | (Com internet) Abra o app, entre na aba Estudo, toque em "Começar o treino" e responda algumas questões. | As questões aparecem com o enunciado e as alternativas, e a correção mostra "Resposta correta." ou "Resposta incorreta. A certa é a X.". | ☐ Ok ☐ Falhou | |
+| 8.2 | (Sem internet) Desligue o Wi-Fi e os dados móveis. Feche o app por completo, abra de novo e entre na aba Estudo. | O app abre sem erro. Aparece a faixa "Sem conexão. Suas ações serão enviadas quando houver internet.", no topo das telas. | ☐ Ok ☐ Falhou | |
+| 8.3 | (Sem internet) Toque em "Começar o treino" e responda as questões que aparecerem. | As questões guardadas aparecem e a correção mostra na hora. Se alguma questão estiver escondida, aparece "Algumas questões precisam de internet e estão escondidas.". | ☐ Ok ☐ Falhou | |
+| 8.4 | (Sem internet) Em uma questão, observe o link "Abrir a prova oficial". | O link não aparece sem internet. | ☐ Ok ☐ Falhou | |
+| 8.5 | (Sem internet) Responda todas as questões do filtro até acabar. | Aparece "Você já respondeu todas", com "Não sobrou questão nova neste filtro.". Se você pulou alguma, aparece o botão "Ver todas de novo". | ☐ Ok ☐ Falhou | |
+| 8.6 | Ligue o Wi-Fi de novo e espere alguns segundos. Abra o treino outra vez. | O aviso "Algumas questões precisam de internet e estão escondidas." some e o link "Abrir a prova oficial" volta. | ☐ Ok ☐ Falhou | |
+
+## 9. Desempenho e revisão de erros
+
+| Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
+| --- | --- | --- | --- | --- |
+| 9.1 | No Início, toque no cartão "Desempenho" ("Acertos, simulados, redações e tempo de foco"). | Abre a tela "Desempenho". Aparece o texto "Atualizado agora há pouco" ou "Atualizado há N min". | ☐ Ok ☐ Falhou | |
+| 9.2 | Com a conta de teste sem nenhuma atividade, observe a tela "Desempenho". | Aparece "Você ainda não tem dados de desempenho", com a mensagem "Responda questões, faça um simulado ou estude com o cronômetro para ver o seu desempenho.". | ☐ Ok ☐ Falhou | |
+| 9.3 | Responda 3 questões no treino da aba Estudo e volte ao "Desempenho". | A seção de questões mostra "N certas em M questões", com os números das suas respostas. Antes de responder, ela mostra "Você ainda não respondeu questões.". | ☐ Ok ☐ Falhou | |
+| 9.4 | Observe as seções de simulados e de redações, sem nenhum concluído. | Aparecem "Nenhum simulado concluído." e "Nenhuma redação corrigida.". Na seção de redações, aparece também "Notas estimadas por correção de IA. Não substituem a nota oficial da prova.". | ☐ Ok ☐ Falhou | |
+| 9.5 | Observe a seção "Tempo de foco". | Aparece o título "Tempo de foco" e o total "N nos últimos 30 dias". Se você concluir uma sessão de foco (seção 7), o total pode mudar. Anote se ele não muda. | ☐ Ok ☐ Falhou | |
+| 9.6 | Com erros para revisar hoje, toque no botão "Revisar N erros de hoje" na tela "Desempenho". | Abre a tela "Questões para revisar". | ☐ Ok ☐ Falhou | |
+| 9.7 | Na aba Estudo, observe o cartão "Revisão de erros". | O cartão aparece sempre. Mostra "Nada para revisar hoje" ou "N para revisar hoje". Ao tocar, abre a tela "Questões para revisar". | ☐ Ok ☐ Falhou | |
+| 9.8 | Na tela "Questões para revisar", observe as abas de área e as questões. | Cada questão mostra a situação: "PENDENTE" ou "ERROU DE NOVO". Há o botão "Revisar agora", que abre o treino de revisão. | ☐ Ok ☐ Falhou | |
+| 9.9 | Sem nada para revisar hoje, abra "Questões para revisar". | Aparece "Nada para revisar hoje", com "O que você errar volta aqui no dia de revisar.". Se houver questões para os próximos dias, aparece a linha "1 questão volta nos próximos dias." ou "2 questões voltam nos próximos dias.", conforme o número. | ☐ Ok ☐ Falhou | |
+| 9.10 | (Sem internet) Desligue a internet e abra "Questões para revisar" e o "Desempenho". | Em "Questões para revisar", aparece "Algumas questões precisam de internet e estão escondidas.". Em "Desempenho", aparece "O desempenho precisa de internet. A revisão de erros funciona sem ela.", com o botão "Revisar erros". A revisão das questões guardadas continua funcionando. | ☐ Ok ☐ Falhou | |
+
+## 10. Lembretes e avisos
+
+Há duas chaves, ambas desligadas no início: "Lembrar dos blocos do cronograma" e "Avisar o fim das fases do cronômetro". A tela fica em Perfil, na linha "Lembretes e avisos", e também na tela "Cronograma de estudo". A permissão de notificações do aparelho só é pedida quando você liga uma chave.
+
+| Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
+| --- | --- | --- | --- | --- |
+| 10.1 | Vá em Perfil e toque em "Lembretes e avisos". | Abre a tela "Lembretes e avisos", com as duas chaves desligadas. Cada uma tem uma linha de ajuda: "Um aviso no horário de cada bloco, nos dias marcados." e "No Pomodoro, no 52/17 e na pausa do Flowtime, mesmo com o app em segundo plano.". | ☐ Ok ☐ Falhou | |
+| 10.2 | Toque em "Lembrar dos blocos do cronograma" para ligar a chave. | Aparece o pedido de permissão de notificações do aparelho. Aceite e a chave fica ligada. | ☐ Ok ☐ Falhou | |
+| 10.3 | (Opcional, em outro teste) Negue a permissão de notificações e tente ligar uma chave. | Aparece o aviso "Este aparelho não está permitindo as notificações do app. Sem a permissão, nenhum aviso aparece.", com os botões "Permitir notificações" e "Abrir os ajustes do aparelho". O segundo abre os ajustes do aparelho. | ☐ Ok ☐ Falhou | |
+| 10.4 | Crie um bloco de estudo (passo 6.3) para daqui a 5 minutos, no dia de hoje. Com a chave de blocos ligada, feche o app e espere o horário. | No horário, aparece a notificação "Hora de estudar", com o nome do bloco. | ☐ Ok ☐ Falhou | |
+| 10.5 | Vá em Configurar tempos (passo 7.5) e ajuste Foco para 5 min e Pausa curta para 1 min. Volte ao Pomodoro e ligue "Avisar o fim das fases do cronômetro" em "Lembretes e avisos". Inicie o cronômetro e deixe o app em segundo plano. | Quando o foco acabar, aparece a notificação "Hora da pausa", com "Seu tempo de foco terminou.". Quando a pausa acabar, aparece "Hora de voltar ao foco", com "A pausa terminou.". | ☐ Ok ☐ Falhou | |
+| 10.6 | Desligue as duas chaves e espere o próximo horário de bloco. | Nenhum aviso chega. | ☐ Ok ☐ Falhou | |
+| 10.7 | (Opcional, por último) Saia da conta (passo 1.3) e entre de novo. | Nenhum aviso de bloco chega depois de sair. | ☐ Ok ☐ Falhou | |
+
+## 11. Fonte ampliada
+
+Para este passo, aumente o tamanho da fonte do aparelho até o maior valor. O caminho muda conforme o aparelho: procure "Tamanho do texto" ou "Tamanho da fonte" nos ajustes. Depois abra o app. Com fonte grande, o texto cresce, e os blocos que ficavam lado a lado passam a ficar um embaixo do outro. Os nomes das abas e os números grandes crescem até um limite, para não se sobrepor.
+
+| Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
+| --- | --- | --- | --- | --- |
+| 11.1 | Abra a aba Início. | Os textos ficam maiores, sem serem cortados. Os cartões se ajustam à altura do texto. | ☐ Ok ☐ Falhou | |
+| 11.2 | Observe os nomes das abas da barra de baixo. | Os nomes crescem até um limite e não são cortados nem se sobrepõem. | ☐ Ok ☐ Falhou | |
+| 11.3 | Abra "Desempenho" (passo 9.1). | Os números ficam embaixo do nome de cada seção, e não ao lado. | ☐ Ok ☐ Falhou | |
+| 11.4 | Abra "Questões para revisar" (passo 9.7). | A situação da questão, como "PENDENTE", fica embaixo do texto da questão. | ☐ Ok ☐ Falhou | |
+| 11.5 | Abra o resultado de uma redação (passo 5.16). | O "Ponto forte" e o "A melhorar" ficam um embaixo do outro. | ☐ Ok ☐ Falhou | |
+| 11.6 | Em Foco, abra "Configurar tempos" (passo 7.5). | O contador de cada campo fica embaixo da explicação, e os valores cabem na tela. | ☐ Ok ☐ Falhou | |
+| 11.7 | Em uma sessão de foco (passo 7.2), observe o tempo e as estatísticas de "foco hoje", "maior sessão" e "sessões" (passo 7.7). | O tempo grande e os totais aparecem inteiros, sem cortes. | ☐ Ok ☐ Falhou | |
+| 11.8 | Em um simulado em andamento (passo 4.6), observe o botão "Todas as questões". | O botão aparece inteiro, sem cortes. | ☐ Ok ☐ Falhou | |
+
+Se algum texto ficar cortado, sobreposto ou fora da tela, anote o nome da tela e o passo. Essa é uma falha, mesmo que o texto apareça.
+
+## 12. Feedback e relato de problemas
+
+| Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
+| --- | --- | --- | --- | --- |
+| 12.1 | Vá em Perfil, no grupo "AJUDA", e toque em "Enviar feedback". | Abre a tela "Enviar feedback", com o texto "Conte o que aconteceu ou o que poderia melhorar.", o campo "Detalhes (opcional)" e o botão "Enviar". | ☐ Ok ☐ Falhou | |
+| 12.2 | Escreva um detalhe e toque em "Enviar". | Aparece "Recebemos o seu relato. Obrigado por ajudar.". Toque em "Concluir" para voltar. | ☐ Ok ☐ Falhou | |
+| 12.3 | (Sem internet) Desligue a internet, escreva um detalhe e toque em "Enviar". | Aparece "Seu relato ficou guardado no aparelho e será enviado quando houver conexão.". Ao ligar a internet, o envio acontece sozinho. | ☐ Ok ☐ Falhou | |
+| 12.4 | Em Estudo, abra o treino, responda uma questão e toque em "Relatar um problema". | Abre a tela "Relatar um problema", com "O que está errado?" e as opções "O gabarito está errado", "O texto tem erro", "Problema na imagem", "A matéria ou o assunto está errado" e "Outro problema". | ☐ Ok ☐ Falhou | |
+| 12.5 | Escolha "Outro problema" e deixe o campo "Descreva o que aconteceu" vazio. | O botão "Enviar" fica desativado, com a dica "Descreva o que aconteceu.". | ☐ Ok ☐ Falhou | |
+| 12.6 | Escreva o que aconteceu e toque em "Enviar". | Aparece "Recebemos o seu relato. Obrigado por ajudar.". | ☐ Ok ☐ Falhou | |
+| 12.7 | Abra o resultado de um simulado (passo 4.10) e toque no ícone de bandeira ao lado de uma questão. | Abre a tela "Relatar um problema" para aquela questão, com as opções de motivo. | ☐ Ok ☐ Falhou | |
+
+## 13. Planos e assinatura
+
+A compra depende da loja e da chave de configuração do build. Por isso, este roteiro só confere a tela de planos. Se a loja não estiver configurada no build, os passos abaixo mostram isso, e é o resultado esperado.
+
+| Nº | Passo | Resultado esperado | Ok ou falhou | Anotação |
+| --- | --- | --- | --- | --- |
+| 13.1 | Com a conta gratuita e a internet ligada, vá em Perfil e observe o bloco do plano. | Aparece "Plano gratuito", com "A correção de redação por IA é um recurso Premium." e o botão "Ver planos". Se o build não tiver a chave da loja, aparece também "A assinatura ainda não está disponível neste app.". | ☐ Ok ☐ Falhou | |
+| 13.2 | Toque em "Ver planos". | Abre a tela de planos, com os benefícios "Correção de redação por IA", com "5 correções por mês em temas do Enem. A nota por competência é uma estimativa, não a oficial da prova.", e "Evolução das notas", com "As notas das suas redações aparecem no Desempenho.". | ☐ Ok ☐ Falhou | |
+| 13.3 | Observe os planos. | Aparecem "PLANO MENSAL" e "PLANO ANUAL", com o aviso de renovação automática até você cancelar. Enquanto a loja responde, aparece "Carregando os preços da loja…". Se a loja não responder, aparece "Não foi possível falar com a loja.". Anote qualquer preço que apareça antes de a loja responder. | ☐ Ok ☐ Falhou | |
+| 13.4 | Observe o botão "Assinar agora" e o botão "Restaurar compras". | Sem a loja configurada, "Assinar agora" fica desativado. Se você tocar em "Restaurar compras" com uma conta sem assinatura, aparece "Não encontramos assinatura ativa nesta conta da loja. Se você assinou com outro login, Google ou Apple, entre com ele.". | ☐ Ok ☐ Falhou | |
+| 13.5 | (Sem internet) Desligue a internet e abra "Ver planos". | Aparece "A assinatura precisa de internet.". | ☐ Ok ☐ Falhou | |
+| 13.6 | Toque em "Fechar" (o X no topo). | Você volta para a tela anterior, sem comprar nada. | ☐ Ok ☐ Falhou | |
+
 ## Anexo para a equipe: onde fica cada tela
 
 Este anexo é para a equipe, não para quem testa. Ele liga cada seção do roteiro ao código da ponta `docs/roteiroTestes`, para facilitar a correção de falhas.
@@ -133,7 +219,17 @@ Este anexo é para a equipe, não para quem testa. Ele liga cada seção do rote
 | 5. Redação | `(tabs)/redacao.tsx`, `redacao/nova.tsx`, `redacao/tema/[themeId].tsx`, `redacao/foto.tsx`, `redacao/[essayId].tsx` | `essay/ui/EssayListScreen.tsx`, `EssayThemeListScreen.tsx`, `EssayThemeScreen.tsx`, `EssayPhotoScreen.tsx` (com `PhotoCapture.tsx`, `EssayConsentScreen.tsx` e `AccessGate.tsx`), `EssayStatusScreen.tsx` (com `EssayResultView.tsx`, `PushPrompt.tsx`) |
 | 6. Perfil | `(tabs)/perfil.tsx`, `(conta)/uso-de-ia.tsx`, `(conta)/excluir-conta.tsx`, `(planejamento)/cronograma.tsx`, `(planejamento)/objetivo-nota.tsx` | `account/ui/AccountScreen.tsx`, `AiConsentScreen.tsx`, `DeleteAccountScreen.tsx`, `routine/ui/ScheduleScreen.tsx`, `performance/ui/ScoreGoalScreen.tsx` |
 | 7. Foco | `(foco)/metodos-estudo.tsx`, `(foco)/pomodoro.tsx`, `(foco)/pomodoro-config.tsx`, `(foco)/metodo-5217.tsx`, `(foco)/flowtime.tsx` | `routine/ui/FocusMethodsScreen.tsx`, `PomodoroScreen.tsx`, `PomodoroConfigScreen.tsx`, `LongBlocksScreen.tsx`, `FlowtimeScreen.tsx` (com `FocusTimer.tsx` e `FocusStats.tsx`) |
+| 8. Modo offline | `(tabs)/estudo.tsx`, `treino.tsx`, `simulado/[paperId].tsx` | `questions/ui/StudyScreen.tsx`, `PracticeScreen.tsx`, `mock-exams/ui/MockExamStartScreen.tsx`, `components/OfflineBanner.tsx` (faixa global, em `components/Screen.tsx`), `core/content/sync.ts` (sincronia do acervo, no máximo uma vez por hora) |
+| 9. Desempenho e revisão | `(planejamento)/desempenho.tsx`, `(questoes)/fila-revisao.tsx`, cartão em `(tabs)/index.tsx` | `performance/ui/PerformanceScreen.tsx`, `questions/ui/ReviewQueueScreen.tsx`, cartão "Revisão de erros" em `StudyScreen.tsx`, cartão "Desempenho" em `home/ui/HomeScreen.tsx` |
+| 10. Lembretes e avisos | `(conta)/avisos.tsx`, linha em `(tabs)/perfil.tsx` e `(planejamento)/cronograma.tsx` | `account/ui/NotificationSettingsScreen.tsx`, `core/reminders/study-reminders.ts` (blocos), `core/reminders/timer-alert.ts` e `use-timer-alert.ts` (fases do cronômetro), `features/routine/events/ReminderSync.tsx` (montado em `app/_layout.tsx`) |
+| 11. Fonte ampliada | (todas) | `hooks/use-large-text.ts` (limite de 1,3), usado em `FocusStats.tsx`, `PomodoroConfigScreen.tsx`, `EssayResultView.tsx`, `MockExamRunScreen.tsx`, `ReviewQueueScreen.tsx` e `PerformanceScreen.tsx` |
+| 12. Feedback e relato | `relatar.tsx`, `(tabs)/perfil.tsx` (grupo "AJUDA") | `feedback/ui/FeedbackScreen.tsx`, `ReasonList.tsx`, `components/ReportProblemButton.tsx`, `constants/feedback.ts` (em `feat/assinaturaPremium`) |
+| 13. Planos | `(gamificacao)/paywall.tsx`, bloco do plano em `(tabs)/perfil.tsx` | `account/ui/PaywallScreen.tsx`, `PlanCard.tsx`, `core/billing/store-config.ts` (em `feat/assinaturaPremium`) |
 
-Telas que só existem no build de desenvolvimento, fora do roteiro (lista em `src/constants/routes.ts`, `DEV_ONLY_ROUTES`): `(questoes)/fila-revisao`, `(questoes)/revisao-conteudo`, `(redacoes)/redacao-resultado`, `(gamificacao)/conquistas`, `(gamificacao)/compartilhar`, `(gamificacao)/paywall`, `(assistente)/assistente-texto` e `(assistente)/assistente-voz`.
+Telas que só existem no build de desenvolvimento, fora do roteiro (lista em `src/constants/routes.ts`, `DEV_ONLY_ROUTES`): `(questoes)/revisao-conteudo`, `(redacoes)/redacao-resultado`, `(gamificacao)/conquistas`, `(gamificacao)/compartilhar`, `(assistente)/assistente-texto` e `(assistente)/assistente-voz`. A `(questoes)/fila-revisao` já não é exclusiva do desenvolvimento.
 
 Nas telas de Início, Estudo, Perfil, Foco, Cronograma e Objetivo de nota, a prop `preview` é `__DEV__`. No build de teste ela é falsa, então essas telas mostram só dados reais ou o estado vazio.
+
+As seções 12 e 13 vêm de `feat/assinaturaPremium` (ba41227), que ainda não está na `development`. Os passos delas precisam ser conferidos de novo quando essa branch entrar.
+
+**Ainda não incluído nesta versão** (aguarda a branch do Front-End): sequência de dias. Também falta a conferência com TalkBack e VoiceOver em aparelho real (`docs/DESIGN.md`, pendente, e guia Front-End §11.4), que não entra no roteiro de quem testa.

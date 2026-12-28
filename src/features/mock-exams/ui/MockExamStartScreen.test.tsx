@@ -90,6 +90,8 @@ describe('MockExamStartScreen', () => {
 
     expect(start).toBeDisabled();
     expect(screen.getByText('Escolha a língua estrangeira.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Licença CC BY-ND 3.0' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Abrir a prova oficial' })).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Espanhol' }));
     await fireEvent.press(start);

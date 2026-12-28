@@ -25,6 +25,7 @@ Inclui o que já está implementado e à espera de merge. E-mail e nome **não**
 | `write.study_profiles`, `read.study_profile_view` | Vestibular, prazo, rotina, área mais difícil, metas, preferências | Sim | Indefinida |
 | `write.study_schedules`, blocos e `read.study_schedule_view` | Dias, horários e **título livre** dos blocos | Sim | Indefinida |
 | `write.focus_sessions`, `write.routine_progress`, `read.focus_daily` | Horários e duração do estudo | Sim | Indefinida |
+| `write.feedback` (proposto) | Relato, texto livre e versão do app | Sim, e o texto pode conter qualquer coisa | 12 meses ([relato](feedback.md)) |
 | `write.push_tokens` | Token de aviso do aparelho | Sim | Até o logout ou o token ficar inválido |
 | `write.outbox`, `write.processed_events`, filas no Redis | Identificadores; sem texto de redação | Pseudônimo | Outbox publicado: 7 dias. Eventos processados: indefinida. No Redis, conforme a fila |
 | Logs e métricas | Identificadores técnicos; texto e tokens são omitidos | Pseudônimo | `[PRECISA ESCLARECER: retenção no coletor externo]` |
@@ -154,7 +155,7 @@ Consequências:
 
 ### 4.4 Exclusão pela web
 
-A loja do Google pede uma página fora do app. Como não há e-mail guardado, a pessoa se identifica entrando com o mesmo Google ou Apple. `[PRECISA ESCLARECER: se a página terá login ou um canal de atendimento, e quem a hospeda]`
+A loja do Google pede uma página fora do app. Como não há e-mail guardado, a pessoa se identifica entrando com o mesmo Google ou Apple. **[padrão]:** esse login nunca cria conta. O app e a página usam a mesma rota; a página envia `createIfMissing: false` e, sem conta para aquele login, recebe `404` `ACCOUNT_NOT_FOUND`. `[PRECISA ESCLARECER: se a página terá login ou um canal de atendimento, e quem a hospeda]`
 
 ## 5. Retenção: opções
 

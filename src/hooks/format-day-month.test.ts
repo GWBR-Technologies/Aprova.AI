@@ -1,4 +1,4 @@
-import { formatDayMonth } from './format-day-month';
+import { formatDayMonth, formatDayMonthYear } from './format-day-month';
 
 describe('formatDayMonth', () => {
   it('usa o fuso de Brasília na virada de mês', () => {
@@ -13,5 +13,12 @@ describe('formatDayMonth', () => {
 
   it('devolve um marcador para data inválida', () => {
     expect(formatDayMonth('lixo')).toBe('--/--');
+  });
+});
+
+describe('formatDayMonthYear', () => {
+  it('leva o ano, também no fuso de Brasília', () => {
+    expect(formatDayMonthYear('2027-01-01T02:59:00Z')).toBe('31/12/2026');
+    expect(formatDayMonthYear('lixo')).toBe('--/--/----');
   });
 });

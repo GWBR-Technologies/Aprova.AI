@@ -4,6 +4,7 @@
 import type { EssayUploadTicket } from '@contracts/uploads/essay-upload';
 
 import { ApiRequestError } from './errors';
+import { isSecureUrl } from './secure-url';
 
 const UPLOAD_TIMEOUT_MS = 120_000;
 
@@ -27,7 +28,7 @@ export function localFileSize(uri: string): Promise<number | null> {
 
 /** Formulário do POST assinado: os campos da autorização e, por último, o arquivo. */
 export function postUploadForm(ticket: EssayUploadTicket, file: { uri: string; name: string }): Promise<void> {
-  if (!ticket.url.startsWith('https://')) return Promise.reject(unavailable());
+  if (!isSecureUrl(ticket.url)) return Promise.reject(unavailable());
 
   const form = new FormData();
   for (const [name, value] of Object.entries(ticket.fields)) form.append(name, value);

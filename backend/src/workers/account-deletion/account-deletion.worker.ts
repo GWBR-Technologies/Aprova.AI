@@ -3,6 +3,7 @@ import type { PendingRevocation } from '../../application/ports/account.port.ts'
 import type { EssayImagePort } from '../../application/ports/essay-image.port.ts';
 import type { Logger } from '../../application/ports/logger.port.ts';
 import { type MessageHandler, PermanentFailure } from '../../application/ports/queue.port.ts';
+import type { SubscriptionProviderPort } from '../../application/ports/subscription.port.ts';
 import type { UnitOfWork } from '../../application/ports/unit-of-work.port.ts';
 
 import type { AccountDeletionRequested } from '@contracts/events/account.event.ts';
@@ -13,13 +14,15 @@ type Deps = {
   uow: UnitOfWork;
   images: EssayImagePort;
   revocation: AccessRevocationPort;
+  subscriptions: Pick<SubscriptionProviderPort, 'deleteSubscriber'>;
   logger: Logger;
   now: () => Date;
   newId: () => string;
 };
 
 /**
- * Revoga o acesso no provedor de login, apaga as fotos e depois os dados, numa única transação. Cada
+ * Revoga o acesso no provedor de login, apaga as fotos, o cliente no provedor de assinaturas e depois os
+ * dados, numa única transação. Cada
  * passo pode ser repetido, e o registro da exclusão diz o que falta. Uma falha na revogação não segura
  * o apagamento: ele é feito, e só a revogação volta a ser tentada.
  */
@@ -46,6 +49,7 @@ export function makeAccountDeletionProcessor(deps: Deps): MessageHandler {
   async function erase(message: AccountDeletionRequested, accountHash: string) {
     const { userId } = message.payload;
     await deps.images.removeAllOf(userId);
+    await deps.subscriptions.deleteSubscriber(userId);
     const now = deps.now();
     await deps.uow.run(async (tx) => {
       await tx.accounts.erase(userId);

@@ -21,6 +21,7 @@ Precisa de Docker com Compose 2.24 ou mais novo (`!reset` e `!override`) e de `o
 | `E2E_SEM_BUILD=1` | Reaproveita a imagem `aprovaai-backend:e2e` |
 | `E2E_BUILD_ARGS` | Argumentos a mais para o `docker build` (proxy ou imagem base própria) |
 | `E2E_S3_COMPOSE` | Arquivo de Compose que troca o armazenamento de teste por um servidor S3 (contrato abaixo) |
+| `E2E_ACERVO` | Pasta com um acervo de verdade para rodar no lugar do inventado (abaixo) |
 
 ### Armazenamento
 
@@ -38,11 +39,30 @@ execução), endereçamento por caminho, POST com política assinada e nenhuma p
 3. Questões no app: o pacote do build vem vazio e o acervo chega por `GET /v1/content/changes`.
 4. Treino: responde com o acervo do aparelho, envia pelo outbox e lê o progresso e o desempenho.
 5. Simulado: baixa a imagem da prova, responde, envia e lê o resultado e o histórico.
-6. Redação por foto: aceite do uso de IA, envio das páginas, correção, resultado, cota e fotos apagadas.
-7. Exclusão da conta: aparelho limpo, fotos apagadas (inclusive uma enviada sem o comando) e conta nova no login.
+6. Relato de problema: envia pelo outbox um erro numa questão e um comentário, e os lê com a chave da equipe, sem
+   identificação do aluno. Um token de aluno não abre essa consulta.
+7. Redação por foto: aceite do uso de IA, envio das páginas, correção, resultado, cota e fotos apagadas.
+8. Exclusão da conta: aparelho limpo, fotos apagadas (inclusive uma enviada sem o comando), relatos apagados e conta
+   nova no login.
+9. Exclusão pela web: a página e a configuração dela saem do Caddy, e as regras de `infra/web/` apagam, com a
+   audiência da web, a conta criada com a Apple no passo 1.
 
 No fim, o `rodar.sh` confere que o identificador do aluno excluído não sobrou em nenhuma tabela nem no bucket das
 fotos. A exceção são os dois eventos da exclusão no outbox, que o relay apaga em 7 dias.
+
+## Rodada com um acervo de verdade
+
+```bash
+E2E_ACERVO=/caminho/do/acervo ./infra/e2e/rodar.sh
+```
+
+A pasta tem uma subpasta por prova ou tema, no formato do `content:check`, e pode ter um `assuntos.json`. O
+`rodar.sh` importa, revisa e publica tudo na pilha de teste, gera o pacote com `content:pack`, prepara-o como no
+build do app e roda `app/acervo.e2e.js`: o pacote abre sem conexão com todas as questões liberadas, o servidor não
+tem nada além dele, e o simulado dos dois dias do ano mais recente baixa as imagens e fecha pelo gabarito.
+
+Serve para conferir um acervo antes de publicar. **Nada dele entra no repositório**: a pasta é montada só para
+leitura, e o pacote gerado fica em `.tmp/`, fora do Git, e é apagado no fim (a não ser com `E2E_MANTER=1`).
 
 ## Teste de carga
 

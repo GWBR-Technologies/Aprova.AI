@@ -3,14 +3,17 @@ import type { z } from 'zod';
 
 import {
   AccountDeleting,
+  AccountNotFound,
   CommandIdConflict,
   ConsentRequired,
   EssayPagesMissing,
   EssayQuotaExceeded,
   EssaySubmissionLimitReached,
+  FeedbackLimitReached,
   InvalidCommand,
   NotFound,
   PremiumRequired,
+  RefreshLimitReached,
   Unauthenticated,
 } from '../application/errors.ts';
 import { ContentImagesUnavailable } from '../application/ports/content-image.port.ts';
@@ -28,9 +31,18 @@ export class ValidationFailed extends Error {
   }
 }
 
+/** Campos com o caractere nulo, que o Postgres não guarda em texto. */
+const nullCharFields = (value: unknown, path = ''): string[] => {
+  if (typeof value === 'string') return value.includes('\0') ? [path || '(raiz)'] : [];
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.entries(value).flatMap(([key, item]) => nullCharFields(item, path ? `${path}.${key}` : key));
+};
+
 export function parseInput<T>(schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw new ValidationFailed(parsed.error.issues.map((i) => i.path.join('.') || '(raiz)'));
+  const invalid = nullCharFields(parsed.data);
+  if (invalid.length > 0) throw new ValidationFailed(invalid);
   return parsed.data;
 }
 
@@ -40,6 +52,7 @@ const messages: Record<ErrorCode, string> = {
   UNAUTHENTICATED: 'Sua sessão expirou. Entre novamente.',
   PREMIUM_REQUIRED: 'A correção de redação é exclusiva do plano Premium.',
   ACCOUNT_DELETING: 'A exclusão desta conta está em andamento. Tente entrar de novo mais tarde.',
+  ACCOUNT_NOT_FOUND: 'Não há conta com este login. Entre com o mesmo login usado no app.',
   CONSENT_REQUIRED: 'Autorize o uso da IA para enviar a sua redação.',
   ESSAY_QUOTA_EXCEEDED: 'Você já usou todas as correções de redação deste mês.',
   ESSAY_PAGES_MISSING: 'Faltam fotos da redação. Envie de novo as páginas indicadas.',
@@ -55,6 +68,7 @@ const statuses: Record<ErrorCode, number> = {
   UNAUTHENTICATED: 401,
   PREMIUM_REQUIRED: 403,
   ACCOUNT_DELETING: 409,
+  ACCOUNT_NOT_FOUND: 404,
   CONSENT_REQUIRED: 403,
   ESSAY_QUOTA_EXCEEDED: 403,
   ESSAY_PAGES_MISSING: 409,
@@ -81,11 +95,13 @@ function classify(err: unknown): { code: ErrorCode; details?: Record<string, unk
   if (err instanceof InvalidCommand) return { code: 'VALIDATION_FAILED' };
   if (err instanceof Unauthenticated) return { code: 'UNAUTHENTICATED' };
   if (err instanceof AccountDeleting) return { code: 'ACCOUNT_DELETING' };
+  if (err instanceof AccountNotFound) return { code: 'ACCOUNT_NOT_FOUND' };
   if (err instanceof PremiumRequired) return { code: 'PREMIUM_REQUIRED' };
   if (err instanceof ConsentRequired) return { code: 'CONSENT_REQUIRED' };
   if (err instanceof EssayQuotaExceeded) return { code: 'ESSAY_QUOTA_EXCEEDED', details: err.details };
   if (err instanceof EssayPagesMissing) return { code: 'ESSAY_PAGES_MISSING', details: err.details };
-  if (err instanceof EssaySubmissionLimitReached) return { code: 'RATE_LIMITED', details: err.details };
+  if (err instanceof EssaySubmissionLimitReached || err instanceof FeedbackLimitReached) return { code: 'RATE_LIMITED', details: err.details };
+  if (err instanceof RefreshLimitReached) return { code: 'RATE_LIMITED' };
   if (err instanceof EssayImagesUnavailable || err instanceof ContentImagesUnavailable) return { code: 'SERVICE_UNAVAILABLE' };
   if (err instanceof NotFound) return { code: 'NOT_FOUND' };
   if (err instanceof CommandIdConflict) return { code: 'COMMAND_ID_CONFLICT' };

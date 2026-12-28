@@ -1,4 +1,4 @@
-import { AccountDeleting, Unauthenticated } from '../errors.ts';
+import { AccountDeleting, AccountNotFound, Unauthenticated } from '../errors.ts';
 import type { AccessTokenPort, IdentityProviderPort } from '../ports/auth.port.ts';
 import type { UnitOfWork } from '../ports/unit-of-work.port.ts';
 
@@ -21,7 +21,11 @@ export function makeLoginHandler(deps: Deps) {
 
     const now = deps.now();
     const { userId, refreshToken } = await deps.uow.run(async (tx) => {
-      const userId = await tx.users.findOrCreate(request.provider, subject);
+      const userId =
+        request.createIfMissing === false
+          ? await tx.users.find(request.provider, subject)
+          : await tx.users.findOrCreate(request.provider, subject);
+      if (!userId) throw new AccountNotFound();
       if (!(await tx.accounts.isActive(userId))) throw new AccountDeleting();
       const refreshToken = await tx.refreshTokens.create(userId, deps.newId(), new Date(now.getTime() + deps.refreshTtlMs));
       return { userId, refreshToken };

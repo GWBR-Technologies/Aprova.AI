@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
 
 import pino from 'pino';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { makeAnswerQuestionHandler } from '../../src/application/commands/answer-question.handler.ts';
 import { makeCompleteMockExamHandler } from '../../src/application/commands/complete-mock-exam.handler.ts';
 import type { OutboxMessage } from '../../src/application/messages.ts';
 import type { QueueName, QueuePort } from '../../src/application/ports/queue.port.ts';
+import type { UnitOfWork } from '../../src/application/ports/unit-of-work.port.ts';
 import { makeProjectionsProcessor } from '../../src/workers/projections/projections.worker.ts';
-import { relayOnce } from '../../src/workers/relay/outbox-relay.ts';
+import { relayOnce, startRelay } from '../../src/workers/relay/outbox-relay.ts';
 import { ROUTES } from '../../src/workers/relay/routes.ts';
 import { seedPaper } from '../support/content-memory-store.ts';
 import { answerTo, mockExamOf } from '../support/exam-commands.ts';
@@ -45,6 +46,23 @@ describe('relay do outbox', () => {
     expect(queue.published.map((p) => p.queue)).toEqual(['mock-exam-processing', 'projections']);
     expect(queue.published[0]?.jobId).toBe(`MockExamCompleted_${cmd.payload.mockExamId}_${cmd.commandId}`);
     await expect(relayOnce({ uow: store.uow, queue: queue.port, now: () => new Date() })).resolves.toBe(0);
+  });
+
+  it('uma falha na conciliação das assinaturas ou na limpeza não segura a publicação', async () => {
+    const store = memoryStore();
+    const now = () => new Date();
+    await makeCompleteMockExamHandler({ uow: store.uow, now, newId: randomUUID })('user-1', command(mockExamOf(seedPaper(store.state.content).paper.id)));
+    const broken = async () => {
+      throw new Error('EXEMPLO de falha');
+    };
+    const uow: UnitOfWork = {
+      run: (work) =>
+        store.uow.run((tx) => work({ ...tx, subscriptions: { ...tx.subscriptions, findUnchecked: broken }, feedback: { ...tx.feedback, deleteReceivedBefore: broken } })),
+    };
+    const queue = fakeQueue();
+    const relay = startRelay({ uow, queue: queue.port, now, newId: randomUUID, logger });
+    await vi.waitFor(() => expect(queue.published).toHaveLength(2));
+    await relay.stop();
   });
 
   it('leva os eventos de conclusão também para a fila notifications', () => {

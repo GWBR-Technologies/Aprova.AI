@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import pino from 'pino';
 import { describe, expect, it } from 'vitest';
 
 import { makeLoginHandler } from '../../src/application/auth/login.handler.ts';
@@ -9,7 +10,8 @@ import { makeRegisterPushTokenHandler } from '../../src/application/commands/reg
 import { makeRequestAccountDeletionHandler } from '../../src/application/commands/request-account-deletion.handler.ts';
 import { makeSubmitEssayHandler } from '../../src/application/commands/submit-essay.handler.ts';
 import { AccountDeleting, Unauthenticated } from '../../src/application/errors.ts';
-import { deletionCommand } from '../support/account-deletion.ts';
+import { type AccessRevocationPort, AccessRevocationRejected } from '../../src/application/ports/access-revocation.port.ts';
+import { deletionCommand, fakeRevocation } from '../support/account-deletion.ts';
 import { memoryEssayImages } from '../support/essay-images.ts';
 import { memoryStore, TEST_ESSAY_RULES } from '../support/memory-store.ts';
 
@@ -17,14 +19,14 @@ import type { IdentityProvider } from '@contracts/auth/auth.ts';
 
 const NOW = new Date('2026-10-31T12:00:00Z');
 
-async function setup(provider: IdentityProvider = 'google') {
+async function setup(provider: IdentityProvider = 'google', revocation: AccessRevocationPort | null = null) {
   const store = memoryStore(() => NOW);
   const deps = { uow: store.uow, now: () => NOW, newId: randomUUID };
   const accessTokens = { issue: async (userId: string) => ({ token: userId, expiresAt: NOW }), verify: async () => null };
   const authDeps = { ...deps, accessTokens, refreshTtlMs: 60_000, identity: { verify: async (_: IdentityProvider, idToken: string) => idToken } };
   const login = (idToken = 'aluno') => makeLoginHandler(authDeps)({ provider, idToken });
   const session = await login();
-  return { store, deps, login, session, userId: session.accessToken, refresh: makeRefreshHandler(authDeps), request: makeRequestAccountDeletionHandler(deps) };
+  return { store, deps, login, session, userId: session.accessToken, refresh: makeRefreshHandler(authDeps), request: makeRequestAccountDeletionHandler({ ...deps, logger: pino({ level: 'silent' }), revocation }) };
 }
 
 describe('RequestAccountDeletion', () => {
@@ -85,6 +87,50 @@ describe('RequestAccountDeletion', () => {
     await expect(login()).rejects.toBeInstanceOf(AccountDeleting);
     expect(store.state.pushTokens.size).toBe(0);
     expect(store.state.essays.size).toBe(0);
+  });
+
+  it('com a chave da Apple, troca o código no pedido e guarda o token, uma vez só', async () => {
+    const revocation = fakeRevocation();
+    const { store, userId, request } = await setup('apple', revocation.port);
+    const command = deletionCommand(randomUUID(), { appleAuthorizationCode: 'codigo' });
+    await request(userId, command);
+    expect((await request(userId, command)).replayed).toBe(true);
+
+    expect(revocation.usedCodes).toEqual(['codigo']);
+    expect(store.state.deletions.get(userId)?.revocation).toEqual({ token: 'token-de-codigo' });
+    expect(JSON.stringify(store.state.outbox)).not.toContain('codigo');
+  });
+
+  it('com a Apple fora do ar o código fica para o Worker, e recusado é descartado; a exclusão segue', async () => {
+    const failing = (err: Error): AccessRevocationPort => ({ exchange: () => Promise.reject(err), revoke: () => Promise.reject(err) });
+    for (const [err, expected] of [[new Error('fora do ar'), { authorizationCode: 'codigo' }], [new AccessRevocationRejected('usado'), null]] as const) {
+      const { store, userId, request } = await setup('apple', failing(err));
+      await request(userId, deletionCommand(randomUUID(), { appleAuthorizationCode: 'codigo' }));
+      expect(store.state.deletions.get(userId)?.revocation).toEqual(expected);
+      expect(store.state.outbox).toHaveLength(1);
+    }
+  });
+
+  it('em dois envios ao mesmo tempo, o token obtido não se perde', async () => {
+    const { port } = fakeRevocation();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    // O primeiro envio troca o código, mas só recebe o token depois de o segundo ter pedido a exclusão.
+    const slow: AccessRevocationPort = {
+      ...port,
+      exchange: async (code) => {
+        const token = await port.exchange(code);
+        await held;
+        return token;
+      },
+    };
+    const { store, userId, request } = await setup('apple', slow);
+    const command = deletionCommand(randomUUID(), { appleAuthorizationCode: 'codigo' });
+    const first = request(userId, command);
+    await request(userId, command);
+    release();
+    expect((await first).replayed).toBe(true);
+    expect(store.state.deletions.get(userId)?.revocation).toEqual({ token: 'token-de-codigo' });
   });
 
   it.each([

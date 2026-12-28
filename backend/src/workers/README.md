@@ -1,10 +1,10 @@
 # backend/src/workers
 
-Um processador BullMQ por fila. Hoje são consumidas `essay-correction` (só com `AI_PROMPT_VERSION` registrada) e `projections`; `mock-exam-processing` ainda não tem consumidor. Cada handler é idempotente por `eventId`.
+Um processador BullMQ por fila. Hoje há consumidor para `projections`, `mock-exam-processing`, `account-deletion` e `notifications`, e para `essay-correction`, que só é consumida quando `AI_PROMPT_VERSION` está definida e registrada. Cada handler é idempotente por `eventId`.
 
 - Pode importar: `application` e `contracts`.
 - Não pode importar: `infrastructure` (a ligação é feita em `bootstrap/`) e `api`.
 
-Hoje: `essay-correction/`, `projections/` e `relay/` (relay do outbox, reconciliador e limpeza). `mock-exam-processing` espera as regras de simulado.
+Hoje há pastas para `account-deletion/`, `essay-correction/`, `mock-exam-processing/`, `notifications/`, `projections/` e `relay/` (relay do outbox, reconciliador e limpeza).
 
 Regras completas em `docs/ARQUITETURA.md` (§10).

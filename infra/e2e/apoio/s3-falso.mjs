@@ -1,6 +1,7 @@
 // Armazenamento S3 de teste, na memória, com o que o backend usa: criar bucket, PUT, HEAD, GET, DELETE, listar por
 // prefixo e o POST de formulário com política. NÃO confere assinatura nem credencial: só existe dentro da rede do
-// teste. A compatibilidade com o armazenamento de verdade não é provada aqui.
+// teste, ou em 127.0.0.1 com S3_HTTP_PORT, que é como o infra/dev o usa. A compatibilidade com o armazenamento de
+// verdade não é provada aqui.
 import { Buffer } from 'node:buffer';
 import { createServer } from 'node:http';
 
@@ -72,9 +73,12 @@ async function handle(request, response) {
   return response.end(request.method === 'HEAD' ? undefined : object.bytes);
 }
 
-createServer((request, response) => {
+const localPort = Number(process.env.S3_HTTP_PORT);
+const server = createServer((request, response) => {
   handle(request, response).catch((error) => {
     console.error(`${request.method} falhou: ${error.message}`);
     failure(response, 500, 'InternalError');
   });
-}).listen(9000);
+});
+if (localPort) server.listen(localPort, '127.0.0.1');
+else server.listen(9000);

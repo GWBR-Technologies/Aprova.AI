@@ -25,6 +25,7 @@ services:
     env_file: [/opt/aprova/secrets/caddy.env]
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./web/excluir-conta:/srv/excluir-conta:ro
       - caddy_data:/data
       - caddy_config:/config
     # Cada conexão aberta custa memória: com 128 MB o proxy era derrubado no teste de carga. O GOMEMLIMIT faz o

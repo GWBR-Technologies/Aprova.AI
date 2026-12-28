@@ -21,15 +21,18 @@ const { loadAttempt, saveProgress } = require('@/core/storage/mock-attempt');
 const { readProgress, refreshProgress } = require('@/core/study/progress');
 const { prepareAccountDeletion, requestAccountDeletion } = require('@/features/account/commands/request-account-deletion.command');
 const { submitEssay } = require('@/features/essay/commands/submit-essay.command');
+const { submitFeedback } = require('@/features/feedback/commands/submit-feedback.command');
 const { completeMockExam } = require('@/features/mock-exams/commands/complete-mock-exam.command');
 const { discardMockExam, startMockExam } = require('@/features/mock-exams/commands/start-mock-exam.command');
 const { withoutAnswerKey } = require('@/features/mock-exams/queries/attempt.mapper');
 const { answerQuestion } = require('@/features/questions/commands/answer-question.command');
 const { File, Directory, Paths } = require('expo-file-system');
 const SecureStore = require('expo-secure-store');
+const paginaDeExclusao = require('../../web/excluir-conta/fluxo');
 
 const SUB = process.env.E2E_SUB;
 const USER_ID = process.env.E2E_USER_ID;
+const API = 'https://api.e2e.internal';
 const JPEG = Buffer.from(
   '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=',
   'base64',
@@ -52,9 +55,15 @@ async function until(what, read, done, ms = 45_000) {
   }
 }
 
-async function idToken(provider, sub) {
-  const response = await fetch(`https://www.googleapis.com/e2e/token?provider=${provider}&sub=${sub}`);
+async function idToken(provider, sub, extras = {}) {
+  const response = await fetch(`https://www.googleapis.com/e2e/token?${new URLSearchParams({ provider, sub, ...extras })}`);
   return (await response.json()).idToken;
+}
+
+/** A consulta dos relatos, como a equipe a faz: com a chave própria, e não com um login de aluno. */
+async function teamFeedback(key = process.env.E2E_TEAM_KEY) {
+  const response = await fetch(`${API}/v1/team/feedback`, { headers: { authorization: `Bearer ${key}` } });
+  return { status: response.status, body: await response.json() };
 }
 
 /** Objetos do aluno no bucket das fotos, conferidos fora do app. */
@@ -160,6 +169,32 @@ test('simulado: baixa a imagem, responde, envia e recebe o resultado', async () 
   expect(await loadAttempt(USER_ID)).toBeNull();
 });
 
+test('relato de problema: vai pelo outbox, e a equipe lê sem saber quem é o aluno', async () => {
+  const [{ questionId }] = await library.practiceQuestions({ exam: 'enem' });
+  const question = await library.practiceQuestion(questionId);
+  const reported = { questionId, answerKeyVersion: question.answerKeyVersion, selectedOption: 'A' };
+  await submitFeedback(USER_ID, { reason: 'answer_key', message: 'EXEMPLO: o gabarito parece errado', question: reported, screen: 'practice' });
+  await submitFeedback(USER_ID, { reason: 'other', message: 'EXEMPLO: comentário geral', question: null, screen: 'settings' });
+  expect(await delivered('submit-feedback')).toHaveLength(2);
+
+  const { status, body } = await teamFeedback();
+  expect(status).toBe(200);
+  expect(body.items.map((item) => item.reason).sort()).toEqual(['answer_key', 'other']);
+  const about = body.items.find((item) => item.question);
+  const { year, stage, number } = question;
+  expect(about.question).toMatchObject({ ...reported, location: { exam: 'enem', year, stage, number } });
+  expect(about.context).toMatchObject({ screen: 'practice', platform: 'android', contentRevision: await library.revision() });
+  expect(JSON.stringify(body)).not.toContain(USER_ID);
+
+  // Só a chave da equipe abre a consulta; o token de um aluno não vale.
+  const login = await fetch(`${API}/v1/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ provider: 'google', idToken: await idToken('google', SUB) }),
+  });
+  expect((await teamFeedback((await login.json()).accessToken)).status).toBe(401);
+});
+
 test('redação por foto: aceite, envio de duas páginas, correção e fotos apagadas', async () => {
   const { consents } = await apiGet('/v1/me/consents');
   const consent = consents.find((item) => item.purpose === 'essay_ai');
@@ -203,4 +238,23 @@ test('exclusão da conta: apaga no aparelho e no servidor, inclusive foto sem en
   await until('a exclusão terminar', async () => session.signIn('google', await idToken('google', SUB)).then(() => session.getState().userId), (id) => id !== USER_ID);
   expect((await apiGet('/v1/me/mock-exams')).items).toEqual([]);
   expect((await apiGet('/v1/me/question-progress')).items).toEqual([]);
+  expect((await teamFeedback()).body.items).toEqual([]);
+});
+
+test('exclusão pela web: as regras da página apagam a conta que o app criou com a Apple', async () => {
+  const page = await fetch(`${API}/excluir-conta/`);
+  expect(page.status).toBe(200);
+  expect(page.headers.get('content-security-policy')).toContain("script-src 'self'");
+  const config = await (await fetch(`${API}/excluir-conta/config.json`)).json();
+  expect(config).toMatchObject({ googleClientId: 'e2e.apps.googleusercontent.com', appleClientId: 'e2e.web.apple' });
+
+  // O que a página faz na volta do provedor, com o identificador da web como audiência.
+  const excluirPelaWeb = async (sub) => {
+    const saved = { provedor: 'apple', estado: randomUUID(), nonce: randomUUID() };
+    const token = await idToken('apple', sub, { aud: config.appleClientId, nonce: saved.nonce });
+    const back = paginaDeExclusao.lerRetorno(`#${new URLSearchParams({ id_token: token, state: saved.estado })}`, saved);
+    return paginaDeExclusao.excluirConta({ api: API, ...back, buscar: fetch, novoId: randomUUID, agora: () => new Date() });
+  };
+  expect(await excluirPelaWeb(`maca-${SUB}`)).toBe('pedida');
+  await until('a conta da Apple sumir', () => excluirPelaWeb(`maca-${SUB}`), (result) => result === 'sem-conta');
 });

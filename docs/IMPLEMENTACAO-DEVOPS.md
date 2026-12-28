@@ -890,6 +890,23 @@ O endereço dá acesso ao pacote inteiro, com os gabaritos: trate como segredo. 
 
 **Trava contra publicar o conteúdo.** O CI roda `node infra/pacote/conferir.mjs`, que falha se os dois arquivos ou outro JSON com questões estiver rastreado. O CI só avisa depois do push; para barrar antes, ligue o hook uma vez em cada clone: `git config core.hooksPath infra/pacote/hooks`. Dados de teste com questões inventadas vão em `.ts`, não em `.json`.
 
+### 12.6 Página web de exclusão de conta
+
+O Google Play exige um endereço em que a pessoa peça a exclusão sem instalar o app. A página está em `infra/web/excluir-conta/`, é estática, não usa biblioteca e o Caddy a serve em `https://API_DOMAIN/excluir-conta/`, no mesmo endereço da API (por isso a API não libera outra origem no navegador).
+
+- **Login:** redirecionamento para o Google ou a Apple, que devolvem o `id_token` no fragmento do endereço (a Apple manda junto um `code`, que a página ignora). Nenhum script de terceiro entra na página, e a política de segurança de conteúdo só aceita arquivos do próprio endereço. O nome não é pedido. O e-mail só é pedido ao Google, que exige `email` ou `profile` junto de `openid`; a página não o mostra nem o guarda.
+- **Pedido:** a página entra com `createIfMissing: false` (quem usa uma conta sem cadastro recebe um aviso e nada é criado) e envia `request-account-deletion`. Os tokens ficam só na memória da aba.
+- **Configuração:** `caddy.env` leva `WEB_GOOGLE_CLIENT_ID`, `WEB_APPLE_CLIENT_ID`, `WEB_PUBLISHER_NAME` e `WEB_SUPPORT_EMAIL`; `api.env` leva `APPLE_WEB_CLIENT_ID`. Sem os identificadores, a página só informa que a exclusão pela web não está disponível.
+
+**Para publicar** (exige o servidor no ar e a versão do backend que aceita a segunda audiência):
+
+1. No cliente **Web** do Google (§22.4), acrescentar o URI de redirecionamento `https://api.<seu-domínio>/excluir-conta/`, exatamente com a barra no fim.
+2. Na Apple, criar um **Services ID** agrupado ao App ID `com.gwbrtechnologies.aprovaai`, com *Sign in with Apple*, o domínio `api.<seu-domínio>` e o mesmo endereço de retorno. Assim o identificador do usuário é o mesmo do app.
+3. Preencher as variáveis, rodar `docker compose up -d` e excluir uma conta de teste com cada login.
+4. No Play Console, informar o endereço no formulário de segurança dos dados, no campo de exclusão de conta.
+
+**Não testado com o Google nem com a Apple reais.** Ao ligar a venda do Premium, acrescente à página o que o serviço de assinaturas guarda.
+
 ## 13. Observabilidade e alertas
 
 ### 13.1 Ferramentas gratuitas (P9)
@@ -1199,9 +1216,9 @@ A API **não sobe** sem `GOOGLE_CLIENT_IDS` e `APPLE_CLIENT_ID`. O segundo já v
 2. Publicar como **In production**. Em *Testing* só entram até 100 pessoas cadastradas. Peça apenas os escopos básicos (`openid`, e-mail, perfil); nome e logotipo na tela de consentimento podem exigir verificação.
 3. Criar o cliente **Web**. O identificador dele vai em `GOOGLE_CLIENT_IDS` (servidor) e em `EXPO_PUBLIC_GOOGLE_CLIENT_ID` (app). O *client secret* desse cliente não é usado: não copie para lugar nenhum.
 4. Criar o cliente **Android** com o `package` `com.gwbrtechnologies.aprovaai` e a impressão **SHA-1** da chave que assina o build (a do EAS aparece em `eas credentials`, depois do passo 9). Após o primeiro envio ao Google Play, crie **outro** cliente Android com a SHA-1 da assinatura do Play (*Versão → Configuração → Integridade do app*).
-5. Criar o cliente **iOS** com o `bundleIdentifier` `com.gwbrtechnologies.aprovaai`. O identificador invertido (`com.googleusercontent.apps.<id>`) vai no plugin de login do `app.json` (`iosUrlScheme`). Se o primeiro login no iPhone for recusado por audiência, acrescente o identificador iOS em `GOOGLE_CLIENT_IDS`, separado por vírgula.
+5. Criar o cliente **iOS** com o `bundleIdentifier` `com.gwbrtechnologies.aprovaai`. O identificador dele vai em `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` (variável do EAS); o `app.config.js` monta a partir dele o `iosUrlScheme` do plugin de login. Se o primeiro login no iPhone for recusado por audiência, acrescente o identificador iOS em `GOOGLE_CLIENT_IDS`, separado por vírgula.
 
-**Apple** (developer.apple.com → *Certificates, Identifiers & Profiles → Identifiers*): criar o App ID `com.gwbrtechnologies.aprovaai` e ligar **Sign in with Apple** e **Push Notifications**. `APPLE_CLIENT_ID` é o próprio `bundleIdentifier`. O app usa só o login nativo do iOS, então não precisa de *Services ID*. Para **excluir a conta**, a Apple pede que o servidor revogue o acesso, o que exige uma chave `.p8` de *Sign in with Apple* (**segredo**). O backend ainda não a usa: até lá a conta é excluída e o aluno revoga o acesso nos ajustes da conta Apple.
+**Apple** (developer.apple.com → *Certificates, Identifiers & Profiles → Identifiers*): criar o App ID `com.gwbrtechnologies.aprovaai` e ligar **Sign in with Apple** e **Push Notifications**. `APPLE_CLIENT_ID` é o próprio `bundleIdentifier`. O app usa só o login nativo do iOS; o *Services ID* só é necessário para a página web de exclusão de conta (§12.6). Para **excluir a conta**, a Apple pede que o servidor revogue o acesso. Em *Certificates, Identifiers & Profiles → Keys*, criar uma chave com **Sign in with Apple** ligada ao App ID e baixar o `.p8` (só dá para baixar uma vez; **segredo**, guardar no cofre). Preencher `APPLE_TEAM_ID` (o Team ID da conta), `APPLE_KEY_ID` (o Key ID da chave) e `APPLE_PRIVATE_KEY` (o `.p8` em base64, numa linha: `base64 -i AuthKey_XXXX.p8`) em `api.env` e `worker.env`, as três juntas. A API e o Worker precisam alcançar `appleid.apple.com` por HTTPS. Sem elas, a conta é excluída e o aluno revoga o acesso nos ajustes da conta Apple, o que também acontece na exclusão pela página web.
 
 Esses identificadores são públicos.
 
@@ -1302,10 +1319,10 @@ Por fim: rodar o `bootstrap-host.sh` de novo, promover a primeira imagem (*Actio
 
 1. Criar a conta (ou organização) no Expo e rodar `eas init`; o `projectId` gerado é público e entra no `app.json`.
 2. Criar um *access token* e gravá-lo como `EXPO_TOKEN` no ambiente `mobile` do GitHub. É **segredo**.
-3. Criar as variáveis do EAS, por ambiente (`eas env:create`): `EXPO_PUBLIC_API_URL` e `EXPO_PUBLIC_GOOGLE_CLIENT_ID`. São públicas: tudo que começa com `EXPO_PUBLIC_` vai dentro do app.
+3. Criar as variáveis do EAS, por ambiente (`eas env:create`): `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_GOOGLE_CLIENT_ID` e, para o iPhone, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`. São públicas: tudo que começa com `EXPO_PUBLIC_` vai dentro do app. `EXPO_PUBLIC_DEV_LOGIN_URL` é só do ambiente local (`infra/dev`) e **não** se cria no EAS.
 4. **Android (push):** criar o projeto no Firebase, adicionar o app com o `package` `com.gwbrtechnologies.aprovaai` e baixar o `google-services.json`. O `.gitignore` do projeto o ignora; quem cuida do app decide como entregá-lo ao build. Gerar a chave da conta de serviço (**segredo**) e carregá-la só no EAS (`eas credentials`, chave FCM V1).
 5. **iOS (push):** no primeiro build, deixe o EAS criar e guardar a chave do APNs. Exige a conta paga da Apple, que já existe.
-6. **Lojas:** política de privacidade em URL pública, conta de teste para a revisão e, no Google Play, uma página na web para pedir a exclusão da conta (ainda não existe). Se a conta do Google Play for **pessoal** e criada depois de 13/11/2023, a produção só é liberada após teste fechado com pelo menos 12 pessoas por 14 dias seguidos.
+6. **Lojas:** política de privacidade em URL pública, conta de teste para a revisão e, no Google Play, uma página na web para pedir a exclusão da conta (§12.6). Se a conta do Google Play for **pessoal** e criada depois de 13/11/2023, a produção só é liberada após teste fechado com pelo menos 12 pessoas por 14 dias seguidos.
 
 ### 22.11 Onde fica cada segredo e o que pode ser enviado
 
@@ -1327,4 +1344,52 @@ Por fim: rodar o `bootstrap-host.sh` de novo, promover a primeira imagem (*Actio
 - Destino externo dos backups.
 - Sentry: aguarda aprovação; `SENTRY_DSN` pode ficar vazio.
 
-Fontes: [recursos Always Free da Oracle](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm), [perguntas sobre o Free Tier da Oracle](https://www.oracle.com/cloud/free/faq/), [preços do Grafana](https://grafana.com/pricing/), [preços do Expo](https://expo.dev/pricing), [ambientes do GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments), [visibilidade de pacotes](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility), [registros A na Hostinger](https://www.hostinger.com/br/support/4468886/), [público do app no Google](https://support.google.com/cloud/answer/15549945), [login do Google no Expo](https://react-native-google-signin.github.io/docs/setting-up/expo), [credenciais do FCM](https://docs.expo.dev/push-notifications/fcm-credentials), [teste fechado do Google Play](https://support.google.com/googleplay/android-developer/answer/14151465).
+### 22.13 Vender o Premium (RevenueCat e lojas)
+
+Aprovado em 28/12/2026: venda só pelas lojas, mensal **R$ 39,99** e anual **R$ 407,90**, sem teste grátis, com o RevenueCat controlando as assinaturas. **Nada disto funciona ainda no app nem no servidor**: os passos 1 a 3 já podem ser feitos; os outros dependem de a equipe avisar que o app com compras está pronto para gerar o build. Menus conferidos em 28/12/2026 nas páginas oficiais; nenhum passo foi executado em conta real.
+
+**Antes de vender**
+
+1. **Apple, contrato.** No App Store Connect, **Business → Agreements**, linha **Paid Apps**: aceitar (só o titular da conta consegue, e o aceite não se desfaz). Na mesma área, preencher conta bancária e dados fiscais. Sem o contrato ativo, a Apple não deixa criar nem vender assinatura.
+2. **Apple, taxa menor.** Pedir a entrada no [Small Business Program](https://developer.apple.com/app-store/small-business-program/): a taxa cai de 26% para 15%. Vale 15 dias depois do fim do mês fiscal da aprovação.
+3. **Google.** Criar a conta no Play Console (taxa única) e o **perfil de pagamentos**, com a conta bancária. Se a conta for pessoal e nova, vale o teste fechado do §22.10.
+
+**Produtos nas lojas**
+
+4. **Primeiro build.** A equipe gera o app com a biblioteca de compras. O Google só libera a criação de assinaturas depois que um build com ela é enviado a alguma faixa de teste.
+5. **Apple.** Criar o app (`com.gwbrtechnologies.aprovaai`). Em **Monetization → Subscriptions**, criar um grupo `Premium` e, nele, `premium_mensal` (1 mês, R$ 39,99) e `premium_anual` (1 ano, R$ 407,90), com nome, descrição e a captura para a revisão. Ligar a carência de cobrança em 16 dias.
+6. **Google.** Em **Monetize with Play → Products → Subscriptions**, criar `premium` com dois planos base de renovação automática, `mensal` (R$ 39,99) e `anual` (R$ 407,90), com carência, e ativar os dois.
+7. Se uma loja não tiver exatamente esses valores, pare e escolha o valor com a equipe.
+
+**RevenueCat**
+
+8. Criar a conta (gratuita até US$ 2.500 de receita por mês; acima, 1%) e um projeto com dois apps, iOS e Android, ambos `com.gwbrtechnologies.aprovaai`.
+9. **Ligar à Apple.** No App Store Connect, **Users and Access → Integrations → In-App Purchase → Generate In-App Purchase Key**. Baixar o arquivo `.p8` (só dá para baixar uma vez) e enviá-lo ao RevenueCat, no app iOS, com o **Issuer ID** da mesma tela.
+10. **Ligar ao Google.** No Google Cloud (o projeto do passo 3 do §22.4), ativar *Google Play Android Developer API*, *Google Play Developer Reporting API* e *Pub/Sub*; criar uma conta de serviço com os papéis *Pub/Sub Editor* e *Monitoring Viewer* e gerar a chave **JSON**. No Play Console, **Users and Permissions → Invite user**, convidar o e-mail da conta de serviço para o app, com: ver informações do app, ver dados financeiros, gerenciar pedidos e assinaturas e gerenciar a presença na loja. Enviar o JSON ao RevenueCat e apagar a cópia do computador. Pode levar até **36 horas** para valer.
+11. **Avisos das lojas.** No RevenueCat, app iOS, **Apple Server to Server notification settings → Apply in App Store Connect**. No app Android, conectar o tópico do Pub/Sub e colá-lo no Play Console em **Monetize with Play → Monetization setup**; enviar a notificação de teste.
+12. No RevenueCat, criar o direito `premium`, ligar a ele os produtos das duas lojas e montar a oferta padrão com o mensal e o anual. Em restauração de compras, escolher **Keep with original App User ID** (recomendação da equipe: impede passar a assinatura de uma conta para outra para ganhar cota nova).
+
+**Chaves**
+
+| Chave | Onde fica | Segredo? |
+| --- | --- | --- |
+| Chave pública do SDK para iOS e outra para Android (**API keys** no RevenueCat) | No app, como variáveis `EXPO_PUBLIC_*` do EAS | Não |
+| Chave secreta do RevenueCat (`sk_…`) | Só no servidor, em `/opt/aprova/secrets` | **Sim** |
+| Valor do cabeçalho `Authorization` do webhook (`openssl rand -hex 32`) | No servidor e no formulário do webhook no RevenueCat | **Sim** |
+| Arquivo `.p8` e JSON da conta de serviço | Enviados só ao RevenueCat; o `.p8` também no cofre | **Sim** |
+
+A chave secreta tem de ser da **API v2**, com as permissões `customer_information:subscriptions:read` e `customer_information:customers:read_write`. Anote também o **id do projeto**.
+
+| Variável | Onde |
+| --- | --- |
+| `EXPO_PUBLIC_REVENUECAT_IOS_API_KEY` e `EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY` | EAS |
+| `REVENUECAT_WEBHOOK_AUTHORIZATION` | `api.env` |
+| `REVENUECAT_SECRET_API_KEY` e `REVENUECAT_PROJECT_ID` (os dois juntos) | `worker.env` |
+| `SUBSCRIPTION_TEST_ACCOUNTS` (contas que podem comprar em teste, como a da revisão da Apple) | `worker.env` |
+
+13. **Webhook, só com o servidor no ar.** No RevenueCat, **Integrations → Webhooks → Add new configuration**, com o endereço `https://api.<seu-domínio>/v1/webhooks/billing` e o cabeçalho do quadro acima.
+14. **Envio para revisão.** Na Apple, a primeira assinatura vai junto com uma versão do app, com o grupo. As lojas também pedem, para vender, política de privacidade e termos de uso publicados, e a conta de teste da revisão.
+
+Fontes: [contratos da Apple](https://developer.apple.com/help/app-store-connect/manage-agreements/sign-and-update-agreements), [chave de compras](https://www.revenuecat.com/docs/service-credentials/itunesconnect-app-specific-shared-secret/in-app-purchase-key-configuration), [credenciais do Google Play](https://www.revenuecat.com/docs/service-credentials/creating-play-service-credentials), [assinaturas no Play Console](https://support.google.com/googleplay/android-developer/answer/140504?hl=en), [pré-requisitos do Play Billing](https://developer.android.com/google/play/billing/getting-ready), [avisos do Google](https://www.revenuecat.com/docs/google-server-notifications), [avisos da Apple](https://www.revenuecat.com/docs/platform-resources/server-notifications/apple-server-notifications), [webhooks](https://www.revenuecat.com/docs/integrations/webhooks), [envio da assinatura à Apple](https://www.revenuecat.com/docs/test-and-launch/submitting-ios-subscription-app), [chaves do RevenueCat](https://www.revenuecat.com/docs/projects/authentication).
+
+Fontes das seções 22.1 a 22.12: [recursos Always Free da Oracle](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm), [perguntas sobre o Free Tier da Oracle](https://www.oracle.com/cloud/free/faq/), [preços do Grafana](https://grafana.com/pricing/), [preços do Expo](https://expo.dev/pricing), [ambientes do GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments), [visibilidade de pacotes](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility), [registros A na Hostinger](https://www.hostinger.com/br/support/4468886/), [público do app no Google](https://support.google.com/cloud/answer/15549945), [login do Google no Expo](https://react-native-google-signin.github.io/docs/setting-up/expo), [credenciais do FCM](https://docs.expo.dev/push-notifications/fcm-credentials), [teste fechado do Google Play](https://support.google.com/googleplay/android-developer/answer/14151465).

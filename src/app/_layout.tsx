@@ -12,6 +12,8 @@ import { wipeDeviceData } from '@/core/account/device-data';
 import { session } from '@/core/api/http';
 import { connectQueryLifecycle, queryClient } from '@/core/api/query-client';
 import { useSessionState } from '@/core/api/use-session';
+import { connectStore } from '@/core/billing/store';
+import { isStoreConfigured } from '@/core/billing/store-config';
 import { routeForNotice } from '@/core/events/push-notice';
 import { subscribePushNotices } from '@/core/events/push-listeners';
 import { registerDevice } from '@/core/events/push-registration';
@@ -19,6 +21,7 @@ import { startOutboxTriggers } from '@/core/outbox/triggers';
 import { contentQueryKey } from '@/core/content/library';
 import { startContentSync } from '@/core/content/sync';
 import { cancelLocalNotifications } from '@/core/reminders/notifications';
+import { FirstAccess } from '@/features/account/events/FirstAccess';
 import { handleEssayNotice } from '@/features/essay/events/essay-events';
 import { ReminderSync } from '@/features/routine/events/ReminderSync';
 import { FocusSettingsProvider } from '@/hooks/use-focus-settings';
@@ -67,6 +70,11 @@ export default function RootLayout() {
     return startContentSync(() => void queryClient.invalidateQueries({ queryKey: contentQueryKey }));
   }, [userId]);
 
+  // Ligada desde a entrada, a loja conclui uma compra que o fechamento do app tenha deixado pelo caminho.
+  useEffect(() => {
+    if (userId && isStoreConfigured()) connectStore(userId).catch(() => undefined);
+  }, [userId]);
+
   // Só na saída confirmada: enquanto a sessão carrega, os lembretes agendados continuam valendo.
   useEffect(() => {
     if (signedOut) cancelLocalNotifications().catch(() => undefined);
@@ -79,6 +87,7 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       {userId ? <ReminderSync userId={userId} /> : null}
+      {userId ? <FirstAccess userId={userId} /> : null}
       {/* A chave por usuário descarta os ajustes em memória quando a conta muda. */}
       <FocusSettingsProvider key={userId ?? 'signed-out'}>
         <StatusBar style="dark" />

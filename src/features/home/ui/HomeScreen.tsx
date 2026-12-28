@@ -8,10 +8,13 @@ import { IconButton } from '@/components/IconButton';
 import { IconChip } from '@/components/IconChip';
 import { ProgressBar } from '@/components/ProgressBar';
 import { Screen } from '@/components/Screen';
-import { ChartLine, ChevronRight, Clock, FileText, Flame, Target, User } from '@/components/icons';
+import { ChartLine, ChevronRight, Clock, FileText, Target, User } from '@/components/icons';
 import { Colors, MinTouchTarget, Radius } from '@/constants/theme';
 import { diaDeHojeIndex, diasDaSemana, materiaFraca, materiaForte, proximasAtividades, type Desempenho } from '@/mocks/home';
 import { semana, usuario } from '@/mocks/usuario';
+
+import { Streak } from './Streak';
+import { StreakCard } from './StreakCard';
 
 function saudacao() {
   const hora = new Date().getHours();
@@ -70,6 +73,7 @@ function HomeWithoutData() {
         </AppText>
         <IconButton icon={User} accessibilityLabel="Abrir perfil" onPress={() => router.navigate('/perfil')} />
       </View>
+      <Streak />
       <FocusCard />
       <Card onPress={() => router.navigate('/redacao')} accessibilityLabel="Abrir redação" padding={13}>
         <View style={styles.rowCenter}>
@@ -121,33 +125,16 @@ function HomePreview() {
         </Pressable>
       </View>
 
-      <Card tone="primary" padding={18} onPress={() => router.push('/conquistas')} accessibilityLabel={`${usuario.streakDias} dias seguidos. Abrir conquistas`}>
-        <View style={styles.streakHead}>
-          <Flame size={22} color={Colors.accent} fill={Colors.accent} strokeWidth={1.8} />
-          <View>
-            <AppText variant="subsection" color={Colors.onPrimary} style={styles.streakTitle}>
-              {usuario.streakDias} dias seguidos
-            </AppText>
-            <AppText variant="tiny" color={Colors.onPrimaryMuted}>
-              Continue hoje para manter a sequência
-            </AppText>
-          </View>
-        </View>
-        <View style={styles.weekRow}>
-          {semana.rotulos.map((rotulo, index) => {
-            const feito = semana.concluidos[index];
-            const hoje = index === semana.hojeIndex;
-            return (
-              <View key={`${rotulo}-${index}`} style={styles.dayCol} accessible accessibilityLabel={`${rotulo}, ${feito ? 'estudou' : hoje ? 'hoje' : 'sem estudo'}`}>
-                <AppText variant="tiny" color={Colors.onPrimaryMuted}>
-                  {rotulo}
-                </AppText>
-                <View style={[styles.dot, feito && styles.dotDone, hoje && !feito && styles.dotToday]} />
-              </View>
-            );
-          })}
-        </View>
-      </Card>
+      <StreakCard
+        title={`${usuario.streakDias} dias seguidos`}
+        hint="Continue hoje para manter a sequência"
+        days={semana.rotulos.map((label, index) => ({
+          key: `${label}-${index}`,
+          label,
+          studied: semana.concluidos[index],
+          today: index === semana.hojeIndex,
+        }))}
+      />
 
       <View style={styles.focusCard}>
         <FocusCard />
@@ -226,13 +213,6 @@ const styles = StyleSheet.create({
   greetingRow: { flexDirection: 'row', alignItems: 'center' },
   name: { fontSize: 20, lineHeight: 26 },
   avatar: { width: MinTouchTarget, height: MinTouchTarget, borderRadius: Radius.pill, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
-  streakHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
-  streakTitle: { fontSize: 17, lineHeight: 22 },
-  weekRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  dayCol: { flex: 1, alignItems: 'center', gap: 6 },
-  dot: { width: 26, height: 26, borderRadius: 13, backgroundColor: Colors.onPrimaryOverlay },
-  dotDone: { backgroundColor: Colors.onPrimary },
-  dotToday: { backgroundColor: 'transparent', borderWidth: 2, borderColor: Colors.accent },
   focusCard: { marginTop: 14 },
   rowCenter: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   section: { marginTop: 22, marginBottom: 10 },

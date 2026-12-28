@@ -100,7 +100,7 @@ flowchart TB
 - Todo comando carrega `commandId` (UUID gerado no cliente), `issuedAt` (ISO 8601 UTC) e o `payload`. O `commandId` é a chave de idempotência: reenviar o mesmo comando devolve a mesma resposta e não repete o efeito.
 - O handler valida o comando na borda, aplica as regras de `domain/`, grava o novo estado e a mensagem de saída na mesma transação e responde `202`.
 - O write store é otimizado para gravações rápidas: inserções e atualizações simples, sem joins de leitura. É o esquema `write` do PostgreSQL (§14).
-- Um comando técnico, que registra um dado de infraestrutura e não um fato do domínio, grava o estado sem publicar evento. Estão nesse caso `RegisterPushToken`, porque nada consumiria o evento e o token de push não deve sair do banco, e `RecordConsent`, que grava o aceite ou a revogação sem consumidor para avisar.
+- Um comando técnico, que registra um dado de infraestrutura e não um fato do domínio, grava o estado sem publicar evento. Estão nesse caso `RegisterPushToken`, porque nada consumiria o evento e o token de push não deve sair do banco, e `RecordConsent`, que grava o aceite ou a revogação sem consumidor para avisar. Pela mesma razão, `SubmitFeedback` grava o relato sem evento (proposta).
 
 ### Elegibilidade e cota da correção de redação (D9)
 
@@ -111,7 +111,7 @@ flowchart TB
 - Sem plano Premium, o comando é rejeitado com `403` e o código `PREMIUM_REQUIRED`. Com a cota esgotada, a rejeição é `403` com `ESSAY_QUOTA_EXCEEDED`, `limit`, `used` e `resetsAt`. Nenhuma das duas consome cota nem cria job.
 - Uma correção que termina em `EssayCorrectionFailed` permanente devolve a cota reservada, na mesma transação que grava a falha. Reenviar o mesmo `commandId` não reserva cota de novo.
 - A cota também volta quando o texto tem até 7 linhas, que é nota zero no Enem. No máximo 10 envios por mês podem terminar sem consumir a cota; acima disso, o envio é recusado com `429` e `RATE_LIMITED` (aprovado em 27/12/2026).
-- Como o usuário se torna Premium (assinatura e cobrança) está em aberto (§14); a arquitetura exige apenas que o plano seja consultável pela `EntitlementPort`.
+- O usuário se torna Premium por assinatura vendida pelas lojas, com o RevenueCat como intermediário (aprovado em 28/12/2026, [`specs/assinatura-premium.md`](specs/assinatura-premium.md)); o domínio depende apenas de o plano ser consultável pela `EntitlementPort`.
 
 ### Lado de leitura
 
@@ -128,6 +128,7 @@ Um comando ou uma consulta só existe no código depois de entrar nestas tabelas
 | `AnswerQuestion` | `POST /v1/commands/answer-question` | Registra uma resposta. Os campos do payload seguem em aberto. | `QuestionAnswered` | Inicial |
 | `RecordRoutineProgress` | `POST /v1/commands/record-routine-progress` | Registra uma sessão de foco (`method`, `startedAt`, `focusSeconds`, `breakSeconds`, `completed`). | `RoutineProgressRecorded` | Inicial; payload aprovado em 27/12/2026 |
 | `SubmitEssay` | `POST /v1/commands/submit-essay` | Envia uma redação, com a regra de Premium e cota. Leva o tema e o número de fotos, sem texto (§14). | `EssaySubmitted` | Inicial; envio por foto aprovado em 27/12/2026 |
+| `SubmitFeedback` | `POST /v1/commands/submit-feedback` | Grava o relato de um problema; sem evento ([`specs/feedback.md`](specs/feedback.md)). | — | Proposta |
 | `RefreshEntitlements` | `POST /v1/commands/refresh-entitlements` | Pede a leitura da assinatura no provedor, depois de comprar ou restaurar ([`specs/assinatura-premium.md`](specs/assinatura-premium.md)). | `SubscriptionSyncRequested` | Proposta |
 | `CompleteMockExam` | `POST /v1/commands/complete-mock-exam` | Conclui um simulado. Além de `mockExamId`, os campos seguem em aberto. | `MockExamCompleted` | Inicial |
 | `UpdateStudyProfile` | `POST /v1/commands/update-study-profile` | Atualização parcial do perfil de estudo e das configurações do Pomodoro. | `StudyProfileUpdated` | Aprovado em 27/12/2026 |
@@ -144,6 +145,7 @@ Um comando ou uma consulta só existe no código depois de entrar nestas tabelas
 | `GetPerformanceSummary` | `GET /v1/me/performance` | Questões e acertos, simulados, redações e foco, sem nota estimada ([`specs/desempenho-e-revisao.md`](specs/desempenho-e-revisao.md)). | Inicial, sem projetor; indicadores propostos |
 | `GetQuestionProgress` | `GET /v1/me/question-progress` | O que o aluno respondeu e a situação da revisão, só com identificadores ([`specs/desempenho-e-revisao.md`](specs/desempenho-e-revisao.md)). | Proposta |
 | `GetStudyStreak` | `GET /v1/me/study-streak` | Sequência de dias de estudo ([`specs/sequencia-xp-conquistas.md`](specs/sequencia-xp-conquistas.md)). | Proposta |
+| `GetTeamFeedback` | `GET /v1/team/feedback` | Relatos dos alunos, só para a equipe, com chave própria. | Proposta |
 | `GetContentChanges` | `GET /v1/content/changes` | O que mudou no acervo desde a revisão que o app tem ([`specs/questoes-no-app-e-offline.md`](specs/questoes-no-app-e-offline.md)). | Proposta |
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados. | Inicial |
 | `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | Estado e resultado de um simulado. | Inicial |
@@ -547,10 +549,11 @@ Cada item abaixo exige decisão antes de qualquer implementação que dependa de
 | Expo Router e biblioteca de dados do cliente | Onde fica a composição de `src/app/` (§10.4). | Aprovado (P5): Expo Router e TanStack Query, implementados. |
 | Contrato exato do GPT 6.1 - Terra | `AiPort`, limites de taxa e prompts. | Parcial: identificador, preços, limites de contexto e de saída e suporte a saída estruturada confirmados (§7). Em aberto: limite de taxa da conta. O formato do resultado está em [`specs/correcao-redacao.md`](specs/correcao-redacao.md), §6. |
 | Rubrica de correção de redação e regras de simulado | Esquema do resultado da IA e dos eventos. | Rubrica do Enem aprovada em 27/12/2026 ([`specs/correcao-redacao.md`](specs/correcao-redacao.md)); em aberto a Fuvest e a validação da amostra. Do simulado, está decidido mostrar acertos; faltam as regras de questão anulada. |
-| Origem dos temas de redação e das questões | Modelo de conteúdo, carga e revisão. | Decidido em 27/12/2026: provas anteriores por vestibular, começando pelo Enem; só se publica o que tiver uso liberado; o simulado mostra acertos, sem nota estimada; carga e revisão por duas pessoas ([`specs/questoes-e-simulados.md`](specs/questoes-e-simulados.md), §7). Em aberto: parecer sobre o Enem, autorizações da Fuvest e da Comvest e os contratos propostos no §4. |
-| Fonte do plano Premium (assinatura, cobrança, preço, período de teste) | Implementação real de `EntitlementPort` e custos de loja. | Em aberto; proposta em [`specs/assinatura-premium.md`](specs/assinatura-premium.md). |
+| Origem dos temas de redação e das questões | Modelo de conteúdo, carga e revisão. | Decidido em 27/12/2026: provas anteriores por vestibular, começando pelo Enem; só se publica o que tiver uso liberado; o simulado mostra acertos, sem nota estimada; carga e revisão por duas pessoas ([`specs/questoes-e-simulados.md`](specs/questoes-e-simulados.md), §7). Desde 28/12/2026, as provas do Enem entram como `cleared`. Em aberto: autorizações da Fuvest e da Comvest e os contratos propostos no §4. |
+| Fonte do plano Premium (assinatura, cobrança, preço, período de teste) | Implementação real de `EntitlementPort` e custos de loja. | Decidido em 28/12/2026: venda só pelas lojas, plano mensal (R$ 39,99) e anual (R$ 407,90), sem teste grátis, com o RevenueCat como intermediário. Em aberto: as regras marcadas como recomendação em [`specs/assinatura-premium.md`](specs/assinatura-premium.md). |
 | Janela da cota de redação (mês corrido ou 30 dias móveis) | Regra de `SubmitEssay` e texto da interface. | Premissa: mês corrido em `America/Sao_Paulo`; confirmar com o produto. |
 | Exceção: `GetEntitlements` lê o write store pela `EntitlementPort` | O plano e a cota precisam ser exatos; a alternativa são os eventos `PlanChanged` e `UserRegistered` mais uma projeção. | Decidido: a exceção foi aprovada. |
+| Exceção: `GetTeamFeedback` lê o write store | O relato não tem evento nem projeção, e só a equipe o lê. | Proposta ([`specs/feedback.md`](specs/feedback.md)). |
 | Exceção: `GetConsents` lê o write store | O consentimento precisa ser exato. | Decidido em 27/12/2026. |
 | Comando `RegisterPushToken`, consulta `GetEssayList` e fila `notifications` | Push e histórico de redações. | Aprovados em 27/12/2026 e registrados nos §4 e §6. |
 | Perfil de estudo, cronograma e sessões de foco | Dados salvos por aluno. | Aprovados em 27/12/2026 (§4 e §5). As sessões de foco ficam em `write.focus_sessions`, que substitui `write.routine_progress`; a tabela antiga deixa de receber linhas e sua remoção fica para uma migração posterior. Lembretes, XP, sequência e conquistas seguem sem regra. |

@@ -176,7 +176,7 @@ describe.skipIf(!dbUrl)('integração do progresso das questões e do desempenho
     expect(await run('--database', 'outro')).toMatchObject({ code: 1, output: expect.stringContaining('e não "outro"') });
     expect(await rows()).toEqual([]);
     const database = new URL(dbUrl ?? '').pathname.slice(1);
-    expect(await run('--database', database)).toEqual({ code: 0, output: 'Alunos com respostas, refeitos: 1\n' });
+    expect(await run('--database', database)).toEqual({ code: 0, output: 'Alunos com respostas, refeitos: 1. Com dias de estudo: 1\n' });
     expect(await withoutDates()).toEqual(projected);
   });
 
