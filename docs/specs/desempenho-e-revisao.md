@@ -19,7 +19,7 @@ Os dados já existem no servidor: respostas do treino, resultados de simulados, 
 | Questões respondidas | Questões **distintas**, do treino e dos simulados. |
 | Acertos | Quantas delas a **última** resposta acertou, pelo gabarito vigente. |
 | Por área e por matéria | Matéria só quando a questão tem uma. |
-| Matéria forte e fraca | Maior e menor proporção de acertos entre as que têm pelo menos 10 questões; no empate, a mais respondida. Com menos de duas, não há. |
+| Matéria forte e fraca | Maior e menor proporção de acertos entre as que têm pelo menos 10 questões; no empate, a mais respondida. Com menos de duas, ou com todas no mesmo aproveitamento, não há. |
 | Simulados | Acertos sobre o total dos 10 mais recentes, sem converter em nota. |
 | Redações | Notas por competência das 10 mais recentes de cada rubrica. Texto insuficiente (`TOO_SHORT`) fica de fora, porque pode ser foto incompleta. |
 | Foco | Tempo dos últimos 7 dias, dia a dia, e o total de 30. |
@@ -89,7 +89,8 @@ Uma linha por aluno e questão, no read store, com a última resposta, a sequên
 
 - A linha é **recalculada** a partir de todas as respostas do aluno àquela questão, em ordem de data, e não somada a cada evento. Assim o projetor é idempotente, aceita resposta que chega atrasada do app sem conexão e serve à reconstrução.
 - A data de uma resposta de treino é a do comando; a de um simulado, a do fim dele. Data no futuro vale como a do recebimento.
-- Dispara com `QuestionAnswered` e `MockExamProcessed`, que se repete quando o gabarito muda.
+- Dispara com `QuestionAnswered` e `MockExamProcessed`, que se repete quando o gabarito muda. Como nenhum dos dois cobre quem só treinou, o `ExamPaperPublished` de um gabarito ou de uma matéria nova também refaz as linhas afetadas.
+- A contagem de vencidas (`reviewDueCount`) não inclui questão retirada nem anulada.
 - Um comando de operador reconstrói as linhas do que já foi gravado. O outbox só guarda eventos por 7 dias, então a fonte é o write store.
 - A exclusão de conta apaga as linhas, como as demais projeções.
 
@@ -132,6 +133,9 @@ Especificados, sem implementação.
 | 14 | Aluno sem nada | Desempenho e progresso | Zeros e listas vazias, sem erro. |
 | 15 | Reconstrução | Comando de operador | Mesmas linhas que o projetor produziria. |
 | 16 | Conta excluída | Banco | Nenhuma linha do aluno. |
+| 17 | Todas as matérias da amostra com o mesmo aproveitamento | Desempenho | Sem matéria forte nem fraca. |
+| 18 | Gabarito novo de questão só treinada | `ExamPaperPublished` | Linha e fila refeitas. |
+| 19 | Questão vencida retirada ou anulada | Desempenho | Fora de `reviewDueCount`. |
 
 ## 7. O que aprovar
 
