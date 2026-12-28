@@ -19,10 +19,15 @@
     "content:import": "node src/bootstrap/content.ts import",
     "content:review": "node src/bootstrap/content.ts review",
     "content:publish": "node src/bootstrap/content.ts publish",
+    "content:topics": "node src/bootstrap/content.ts topics",
+    "content:pack": "node src/bootstrap/content.ts pack",
     "content:withdraw": "node src/bootstrap/content.ts withdraw",
     "accounts:export-deletions": "node src/bootstrap/account-deletions.ts export",
     "accounts:reapply-deletions": "node src/bootstrap/account-deletions.ts reapply",
-    "premium:test": "node src/bootstrap/test-premium.ts"
+    "progress:rebuild": "node src/bootstrap/question-progress.ts",
+    "premium:test": "node src/bootstrap/test-premium.ts",
+    "essays:compare": "node src/bootstrap/compare-essays.ts",
+    "ai:fake": "node test/fake-ai/run.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1197.0",

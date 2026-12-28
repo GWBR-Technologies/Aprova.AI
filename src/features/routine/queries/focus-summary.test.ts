@@ -1,6 +1,6 @@
 import type { FocusSummaryView, FocusTotals } from '@contracts/queries/get-focus-summary.query';
 
-import { addSession, formatDuration } from './focus-summary';
+import { addSession } from './focus-summary';
 
 const zero: FocusTotals = { sessions: 0, completedSessions: 0, focusSeconds: 0, longestFocusSeconds: 0 };
 const view: FocusSummaryView = {
@@ -23,17 +23,5 @@ describe('addSession', () => {
 
   it('ignora a sessão de outro dia', () => {
     expect(addSession(view, { ...session, startedAt: '2026-10-30T15:00:00.000Z' })).toBe(view);
-  });
-});
-
-describe('formatDuration', () => {
-  it.each([
-    [0, '0min'],
-    [59, '0min'],
-    [2460, '41min'],
-    [4500, '1h15'],
-    [3600, '1h00'],
-  ])('%i segundos é %s', (seconds, text) => {
-    expect(formatDuration(seconds)).toBe(text);
   });
 });

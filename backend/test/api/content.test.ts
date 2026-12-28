@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { registerErrorHandler } from '../../src/api/errors.ts';
 import { registerContentRoutes } from '../../src/api/routes/queries/content.routes.ts';
 import { makeGetContentAssetHandler } from '../../src/application/queries/get-content-asset.handler.ts';
+import { makeGetContentChangesHandler } from '../../src/application/queries/get-content-changes.handler.ts';
 import { makeGetEssayThemeListHandler } from '../../src/application/queries/get-essay-theme-list.handler.ts';
 import { makeGetEssayThemeHandler } from '../../src/application/queries/get-essay-theme.handler.ts';
 import { makeGetExamPaperListHandler } from '../../src/application/queries/get-exam-paper-list.handler.ts';
@@ -19,6 +20,7 @@ import { memoryContentImages } from '../support/content-images.ts';
 import { examplePaper, exampleQuestion, exampleTheme, seedPaper, type StoredQuestion } from '../support/content-memory-store.ts';
 import { memoryStore } from '../support/memory-store.ts';
 
+import type { ContentChangesView } from '@contracts/queries/get-content-changes.query.ts';
 import type { EssayThemeListView } from '@contracts/queries/get-essay-theme-list.query.ts';
 import type { ExamPaperListView } from '@contracts/queries/get-exam-paper-list.query.ts';
 import type { ExamPaperQuestionsView } from '@contracts/queries/get-exam-paper-questions.query.ts';
@@ -44,6 +46,7 @@ beforeEach(() => {
     getExamPaperQuestions: makeGetExamPaperQuestionsHandler(reads),
     getPracticeQuestions: makeGetPracticeQuestionsHandler(reads),
     getTopicList: makeGetTopicListHandler(reads),
+    getContentChanges: makeGetContentChangesHandler({ reads: { current: async () => ({ revision: 5, asOf }), changes: async (page) => ({ papers: [], questions: [], removedPaperIds: [JSON.stringify(page)], removedQuestionIds: [], nextAfter: null }) } }),
     getContentAsset: makeGetContentAssetHandler({ reads: store.contentReads, images: storage.images }),
     getEssayTheme: makeGetEssayThemeHandler({ reads: store.contentReads }),
   });
@@ -213,6 +216,23 @@ describe('provas e questões', () => {
   });
 });
 
+describe('diferenças do acervo', () => {
+  const after = `000000000000005-3-${randomUUID()}`;
+
+  it('repassa a revisão e o cursor', async () => {
+    const view = (await app.inject({ url: `/content/changes?since=2&schema=1&limit=200&after=${after}` })).json<ContentChangesView>();
+    expect(view).toMatchObject({ schemaVersion: 1, revision: 5, reset: false, asOf: asOf.toISOString() });
+    expect(JSON.parse(view.removedPaperIds[0] ?? '')).toEqual({ since: 2, after, limit: 200 });
+  });
+
+  it.each(['', 'since=1', 'schema=1', 'since=-1&schema=1', 'since=1.5&schema=1', 'since=1&schema=2', 'since=1&schema=1&limit=201', "since=1&schema=1&after=1' OR"])(
+    'recusa %s',
+    async (query) => {
+      expect((await app.inject({ url: `/content/changes?${query}` })).statusCode).toBe(400);
+    },
+  );
+});
+
 describe('imagens das provas', () => {
   /** Projeta uma prova com a imagem no enunciado de uma questão e devolve o assetId. */
   async function publishWithImage(over: Partial<Parameters<typeof examplePaper>[0]> = {}, bytes: Uint8Array = PNG) {
@@ -258,6 +278,17 @@ describe('imagens das provas', () => {
     expect((await get(assetId)).statusCode).toBe(404);
     expect((await get(assetId, { 'if-none-match': `"${assetId}"` })).statusCode).toBe(404);
     expect(storage.reads).toEqual([]);
+  });
+
+  it('só imagem no enunciado ou nas alternativas exige conexão', async () => {
+    const image = [{ kind: 'image' as const, assetId: storage.add(PNG), description: 'EXEMPLO: figura' }];
+    const paper = examplePaper();
+    const inOption = exampleQuestion(paper.id, 3);
+    inOption.options[1] = { id: 'B', content: image };
+    seedPaper(store.state.content, paper, [exampleQuestion(paper.id, 1, { statement: image }), exampleQuestion(paper.id, 2, { explanation: image }), inOption]);
+    await project('ExamPaperPublished', paper.id);
+    const marked = [...store.state.content.questionView.values()].map((q) => [q.number, q.requiresConnection]);
+    expect(marked).toEqual([[1, true], [2, false], [3, true]]);
   });
 
   it('uma imagem usada por dois itens continua disponível quando só um é retirado', async () => {

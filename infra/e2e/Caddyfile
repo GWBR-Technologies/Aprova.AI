@@ -1,0 +1,7 @@
+# Teste de ponta a ponta: o Caddyfile de produção, sem mudanças, mais o endereço do armazenamento de teste. Os
+# domínios .internal recebem certificado da autoridade local do próprio Caddy.
+import /etc/caddy/Caddyfile.producao
+
+s3.e2e.internal {
+	reverse_proxy s3:9000
+}

@@ -18,6 +18,7 @@ import { formatClock, useCountdown } from '@/hooks/use-countdown';
 
 import { FocusStats } from './FocusStats';
 import { useFocusSession } from './use-focus-session';
+import { usePhaseAlert } from './use-phase-alert';
 
 type Phase = 'foco' | 'pausaCurta' | 'pausaLonga';
 
@@ -102,6 +103,7 @@ export function FocusTimer({ userId, method, title, description, config, color, 
     else session.pause();
   }, [phase, running, seconds, session]);
 
+  usePhaseAlert(userId, { running, remaining, phaseId: phase, next: phase === 'foco' ? 'break' : 'focus' });
   useAnnouncement(changed ? `Agora: ${phaseLabel[phase]}` : null);
 
   const focusing = phase === 'foco';

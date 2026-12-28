@@ -49,7 +49,14 @@ export function TabBar({ state, descriptors, navigation }: TabBarProps) {
             ) : (
               <Icon size={21} color={focused ? Colors.primary : Colors.inkMuted} strokeWidth={focused ? 2.2 : 1.7} />
             )}
-            <AppText variant="tiny" color={focused ? Colors.primary : Colors.inkMuted} style={focused ? styles.selected : undefined}>
+            {/* Cinco rótulos lado a lado: além disso eles se sobrepõem. O leitor de tela lê o nome da aba. */}
+            <AppText
+              variant="tiny"
+              color={focused ? Colors.primary : Colors.inkMuted}
+              style={focused ? styles.selected : undefined}
+              maxFontSizeMultiplier={1.3}
+              numberOfLines={1}
+            >
               {label}
             </AppText>
           </Pressable>

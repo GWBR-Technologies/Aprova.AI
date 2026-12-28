@@ -15,6 +15,7 @@ import { Colors, Radius } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
 import { saveStudyProfile } from '@/core/study/profile';
 import { useFocusSettings, type FocusSettings } from '@/hooks/use-focus-settings';
+import { useLargeText } from '@/hooks/use-large-text';
 
 import { useStoredPomodoro } from './use-stored-pomodoro';
 
@@ -39,6 +40,7 @@ function Config({ userId, preview }: { userId: string; preview: boolean }) {
   const { settings, update } = useFocusSettings();
   const [salvando, setSalvando] = useState(false);
   const [falhou, setFalhou] = useState(false);
+  const large = useLargeText();
   useStoredPomodoro(userId);
 
   const salvar = async () => {
@@ -73,8 +75,10 @@ function Config({ userId, preview }: { userId: string; preview: boolean }) {
 
       <View style={styles.box}>
         {campos.map((campo) => (
-          <View key={campo.chave} style={[styles.row, (preview || campo.chave !== 'sessoes') && styles.divider]}>
-            <View style={styles.flex}>
+          <View
+            key={campo.chave}
+            style={[styles.row, large && styles.stacked, (preview || campo.chave !== 'sessoes') && styles.divider]}>
+            <View style={large ? undefined : styles.flex}>
               <AppText variant="bodyStrong">{campo.titulo}</AppText>
               <AppText variant="tiny" tone="muted">
                 {campo.ajuda}
@@ -116,5 +120,6 @@ const styles = StyleSheet.create({
   note: { marginTop: 12 },
   box: { borderRadius: Radius.lg - 2, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surfaceRaised, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start' },
   divider: { borderBottomWidth: 1, borderBottomColor: Colors.border },
 });

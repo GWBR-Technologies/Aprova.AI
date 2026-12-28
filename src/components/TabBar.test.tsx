@@ -36,6 +36,14 @@ describe('TabBar', () => {
     expect(screen.getByRole('tab', { name: 'Estudo' })).not.toBeSelected();
   });
 
+  it('não deixa os rótulos se sobreporem com a fonte ampliada', async () => {
+    await render(<TabBar {...props(0)} />);
+
+    for (const [, title] of routes) {
+      expect(screen.getByText(title).props).toMatchObject({ maxFontSizeMultiplier: 1.3, numberOfLines: 1 });
+    }
+  });
+
   it('navega para outra aba e não repete a navegação na aba atual', async () => {
     await render(<TabBar {...props(2)} />);
 

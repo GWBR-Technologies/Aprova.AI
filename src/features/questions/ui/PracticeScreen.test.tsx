@@ -1,73 +1,89 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { AnswerQuestionPayload } from '@contracts/commands/answer-question.command';
 import type { CommandEnvelope } from '@contracts/commands/command-envelope';
-import type { PracticeQuestion, PracticeQuestionsView } from '@contracts/queries/get-practice-questions.query';
+import type { PackQuestion } from '@contracts/content/content-pack';
 
-import { PracticeScreen } from './PracticeScreen';
+import { contentQueryKey, type ContentLibrary } from '@/core/content/library';
+import { contentPack, packQuestion, testLibrary } from '@/core/content/library.testing';
+
+import { PracticeScreen, type PracticeScreenProps } from './PracticeScreen';
 
 type Enqueued = { userId: string; route: string; command: CommandEnvelope<AnswerQuestionPayload> };
 
-const mockApiGet = jest.fn<Promise<unknown>, [string]>();
 const mockEnqueue = jest.fn<Promise<void>, [Enqueued]>();
+const mockCopies = new Map<string, unknown>();
+
+jest.mock('@/core/storage/view-copy', () => ({
+  readViewCopy: async (userId: string, name: string) => mockCopies.get(`${userId}/${name}`) ?? null,
+  saveViewCopy: (userId: string, name: string, view: unknown) => mockCopies.set(`${userId}/${name}`, view),
+}));
+jest.mock('@/core/api/http', () => ({ apiGet: jest.fn() }));
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn(), replace: jest.fn(), push: jest.fn(), canGoBack: () => true }),
 }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'command-1' }));
 jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedIn', userId: 'user-1' }) }));
-jest.mock('@/core/api/http', () => ({ apiGet: (path: string) => mockApiGet(path) }));
+let mockLibrary: ContentLibrary;
+jest.mock('@/core/content/instance', () => ({
+  get library() {
+    return mockLibrary;
+  },
+}));
 jest.mock('@/core/outbox/instance', () => ({ enqueueCommand: (input: Enqueued) => mockEnqueue(input) }));
-jest.mock('@/core/content/assets', () => ({ useContentAssets: () => ({}) }));
+jest.mock('@/core/content/assets', () => ({ useContentAssets: () => ({ a: 'file:///imagem' }) }));
 jest.mock('@/hooks/use-read-aloud', () => ({ useReadAloud: () => ({ speaking: false, toggle: jest.fn() }) }));
-jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
+let mockOnline = true;
+jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => mockOnline }));
 
-const question = (questionId: string, number: number, explanation: PracticeQuestion['explanation'] = null): PracticeQuestion => ({
-  questionId,
-  paperId: 'paper-1',
-  number,
-  foreignLanguage: null,
-  area: 'matematica',
-  subject: null,
-  topicId: null,
-  statement: [{ kind: 'text', text: `Conta inventada ${number}` }],
-  options: [
-    { id: 'A', content: [{ kind: 'text', text: 'Sete' }] },
-    { id: 'B', content: [{ kind: 'text', text: 'Nove' }] },
-  ],
-  sourceUrl: 'https://example.com/prova',
-  credit: 'Questão inventada para teste',
-  year: 2030,
-  stage: '2º dia',
-  correctOption: 'B',
-  answerKeyVersion: 3,
-  explanation,
-});
+function stock(...questions: PackQuestion[]) {
+  mockLibrary = testLibrary(contentPack({ questions }));
+}
 
-const view = (items: PracticeQuestion[], nextAfter: string | null = null): PracticeQuestionsView => ({
-  items,
-  nextAfter,
-  asOf: '2030-11-01T12:00:00Z',
-});
+const image = { kind: 'image' as const, assetId: 'a', description: 'Gráfico inventado' };
+const flagged = (questionId: string, number: number) =>
+  packQuestion(questionId, number, { statement: [image], requiresConnection: true });
 
 let client: QueryClient;
 
+let review: PracticeScreenProps['review'];
+
+const element = () => (
+  <QueryClientProvider client={client}>
+    <PracticeScreen exam="enem" area="matematica" review={review} onClose={jest.fn()} />
+  </QueryClientProvider>
+);
+
 async function renderScreen() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  await render(
-    <QueryClientProvider client={client}>
-      <PracticeScreen exam="enem" area="matematica" onClose={jest.fn()} />
-    </QueryClientProvider>,
-  );
+  await render(element());
+}
+
+/** A tela ouve a conexão: nos testes, um novo desenho faz esse papel. */
+async function connect(online: boolean) {
+  mockOnline = online;
+  await screen.rerender(element());
 }
 
 const option = (letter: string) => screen.getByRole('radio', { name: new RegExp(`^Alternativa ${letter}`) });
 
+async function answerAndGoOn() {
+  await fireEvent.press(option('B'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Confirmar resposta' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Próxima questão' }));
+}
+
+const notice = 'Algumas questões precisam de internet e estão escondidas.';
+
 describe('PracticeScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockOnline = true;
+    review = undefined;
     mockEnqueue.mockResolvedValue(undefined);
+    mockCopies.clear();
   });
 
   afterEach(async () => {
@@ -76,10 +92,9 @@ describe('PracticeScreen', () => {
   });
 
   it('corrige na hora, registra a resposta com a versão do gabarito e segue', async () => {
-    mockApiGet.mockResolvedValue(view([question('q1', 1), question('q2', 2, [{ kind: 'text', text: 'Porque sim.' }])]));
+    stock(packQuestion('q1', 1), packQuestion('q2', 2, { explanation: [{ kind: 'text', text: 'Porque sim.' }] }));
     await renderScreen();
     await screen.findByText('Conta inventada 1');
-    expect(mockApiGet).toHaveBeenCalledWith('/v1/questions?exam=enem&area=matematica');
 
     await fireEvent.press(option('A'));
     await fireEvent.press(screen.getByRole('button', { name: 'Confirmar resposta' }));
@@ -94,6 +109,7 @@ describe('PracticeScreen', () => {
     });
 
     await fireEvent.press(screen.getByRole('button', { name: 'Próxima questão' }));
+    expect(await screen.findByText('Conta inventada 2')).toBeOnTheScreen();
     await fireEvent.press(option('B'));
     await fireEvent.press(screen.getByRole('button', { name: 'Confirmar resposta' }));
 
@@ -105,23 +121,114 @@ describe('PracticeScreen', () => {
     expect(screen.getByText('Fim das questões')).toBeOnTheScreen();
   });
 
-  it('pede a página seguinte antes de a atual acabar', async () => {
-    mockApiGet.mockImplementation(async (path) =>
-      path.includes('after=') ? view([question('q2', 2)]) : view([question('q1', 1)], 'q1'),
-    );
+  it('sem conexão, pula as questões com imagem e esconde o link da prova', async () => {
+    mockOnline = false;
+    stock(flagged('q1', 1), packQuestion('q2', 2), flagged('q3', 3));
+    await renderScreen();
+
+    expect(await screen.findByText('Conta inventada 2')).toBeOnTheScreen();
+    expect(screen.getByText(notice)).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Abrir a prova oficial' })).not.toBeOnTheScreen();
+
+    await answerAndGoOn();
+    expect(screen.getByText('Fim das questões')).toBeOnTheScreen();
+    expect(screen.getByText(notice)).toBeOnTheScreen();
+  });
+
+  it('se a conexão cai, a questão aberta continua e as próximas com imagem são puladas', async () => {
+    stock(flagged('q1', 1), flagged('q2', 2), packQuestion('q3', 3));
+    await renderScreen();
+    await screen.findByRole('button', { name: 'Confirmar resposta' });
+
+    await connect(false);
+    expect(screen.getByLabelText('Gráfico inventado')).toBeOnTheScreen();
+    await answerAndGoOn();
+
+    expect(await screen.findByText('Conta inventada 3')).toBeOnTheScreen();
+  });
+
+  it('com todas as questões dependendo de internet, diz isso e começa quando a conexão volta', async () => {
+    mockOnline = false;
+    stock(flagged('q1', 1));
+    await renderScreen();
+
+    expect(await screen.findByText('Sem questões sem conexão')).toBeOnTheScreen();
+
+    await connect(true);
+    expect(await screen.findByLabelText('Gráfico inventado')).toBeOnTheScreen();
+  });
+
+  it('pula a questão retirada do acervo enquanto o aluno treinava', async () => {
+    stock(packQuestion('q1', 1), packQuestion('q2', 2), packQuestion('q3', 3));
     await renderScreen();
     await screen.findByText('Conta inventada 1');
 
-    await fireEvent.press(option('A'));
-    await fireEvent.press(screen.getByRole('button', { name: 'Confirmar resposta' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Próxima questão' }));
+    await mockLibrary.apply(
+      {
+        schemaVersion: 1,
+        reset: false,
+        revision: 2,
+        papers: [],
+        questions: [],
+        topics: [],
+        removedPaperIds: [],
+        removedQuestionIds: ['q2'],
+        nextAfter: null,
+        asOf: '',
+      },
+      true,
+    );
+    await act(() => client.invalidateQueries({ queryKey: contentQueryKey }));
+    await answerAndGoOn();
+
+    expect(await screen.findByText('Conta inventada 3')).toBeOnTheScreen();
+  });
+
+  it('pula o que o aluno já respondeu, e mostra de novo quando ele pede', async () => {
+    mockCopies.set('user-1/question-progress', [
+      { questionId: 'q1', selectedOption: 'B', answeredAt: '2030-11-01T10:00:00.000Z', review: null },
+    ]);
+    stock(packQuestion('q1', 1), packQuestion('q2', 2));
+    await renderScreen();
 
     expect(await screen.findByText('Conta inventada 2')).toBeOnTheScreen();
-    expect(mockApiGet).toHaveBeenLastCalledWith('/v1/questions?exam=enem&area=matematica&after=q1');
+    await answerAndGoOn();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Ver todas de novo' }));
+    expect(await screen.findByText('Conta inventada 1')).toBeOnTheScreen();
+  });
+
+  it('com tudo respondido, diz isso em vez de recomeçar', async () => {
+    mockCopies.set('user-1/local-answers', { q1: { selectedOption: 'B', answeredAt: '2030-11-01T10:00:00.000Z' } });
+    stock(packQuestion('q1', 1));
+    await renderScreen();
+
+    expect(await screen.findByText('Você já respondeu todas')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Ver todas de novo' })).toBeOnTheScreen();
+  });
+
+  it('na revisão, traz só as vencidas, começando pela escolhida, e registra a resposta', async () => {
+    const missed = (questionId: string) => ({
+      questionId,
+      selectedOption: 'A',
+      answeredAt: '2020-01-05T12:00:00.000Z',
+      review: { dueOn: '2020-01-06', streak: 0, timesWrong: 1, lastWrongAt: '2020-01-05T12:00:00.000Z' },
+    });
+    mockCopies.set('user-1/question-progress', [missed('q1'), missed('q3')]);
+    stock(packQuestion('q1', 1), packQuestion('q2', 2), packQuestion('q3', 3));
+    review = { startId: 'q3' };
+    await renderScreen();
+
+    expect(await screen.findByText('Conta inventada 3')).toBeOnTheScreen();
+    await answerAndGoOn();
+    expect(await screen.findByText('Conta inventada 1')).toBeOnTheScreen();
+    await answerAndGoOn();
+    expect(screen.getByText('Fim das questões')).toBeOnTheScreen();
+    expect(mockCopies.get('user-1/local-answers')).toMatchObject({ q3: { selectedOption: 'B' }, q1: { selectedOption: 'B' } });
   });
 
   it('sem questão publicada mostra o estado vazio', async () => {
-    mockApiGet.mockResolvedValue(view([]));
+    stock();
     await renderScreen();
 
     expect(await screen.findByText('Nenhuma questão publicada')).toBeOnTheScreen();

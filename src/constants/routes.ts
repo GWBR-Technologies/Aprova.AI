@@ -20,8 +20,11 @@ export const SIGNED_IN_ROUTES = [
   '(entrada)/onboarding',
   '(conta)/excluir-conta',
   '(conta)/uso-de-ia',
+  '(conta)/avisos',
   '(planejamento)/cronograma',
   '(planejamento)/objetivo-nota',
+  '(planejamento)/desempenho',
+  '(questoes)/fila-revisao',
 ] as const;
 
 /**
@@ -29,7 +32,6 @@ export const SIGNED_IN_ROUTES = [
  * desenvolvimento, para que nenhum número fictício chegue a um aluno.
  */
 export const DEV_ONLY_ROUTES = [
-  '(questoes)/fila-revisao',
   '(questoes)/revisao-conteudo',
   '(redacoes)/redacao-resultado',
   '(gamificacao)/conquistas',

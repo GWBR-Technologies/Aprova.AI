@@ -7,14 +7,3 @@ export const revisaoConteudo = {
   ],
   exemplo: 'Se f(x) = 3x - 12, a raiz é x = 12/3 = 4. Isso significa que f(4) = 0, e para x maior que 4 a função é positiva.',
 } as const;
-
-export type ItemFila = { id: string; titulo: string; materia: string; erradaEm: string; status: 'pendente' | 'errou-de-novo' };
-
-export const filaDeRevisao: readonly ItemFila[] = [
-  { id: 'f1', titulo: 'Funções · aumento e desconto', materia: 'Matemática', erradaEm: '8 jul', status: 'pendente' },
-  { id: 'f2', titulo: 'Estatística · média e mediana', materia: 'Matemática', erradaEm: '5 jul', status: 'errou-de-novo' },
-  { id: 'f3', titulo: 'Crase · casos obrigatórios', materia: 'Português', erradaEm: '3 jul', status: 'pendente' },
-  { id: 'f4', titulo: 'Estequiometria · reagente limitante', materia: 'Química', erradaEm: '30 jun', status: 'pendente' },
-];
-
-export const filaResumo = { pendentes: 9, jaRevisadas: 5 } as const;

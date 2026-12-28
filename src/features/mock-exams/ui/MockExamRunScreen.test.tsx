@@ -18,6 +18,7 @@ const mockSave = jest.fn<void, [string, MockAttemptProgress]>();
 const mockClearAttempt = jest.fn();
 const mockEnqueue = jest.fn<Promise<void>, [Enqueued]>();
 
+jest.mock('@/core/content/instance', () => ({}));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ replace: mockReplace, back: jest.fn(), push: jest.fn(), canGoBack: () => true }),
 }));

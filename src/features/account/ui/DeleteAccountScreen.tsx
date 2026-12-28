@@ -126,7 +126,7 @@ function Confirmation({ onClose }: { onClose: () => void }) {
         <>
           <AppText variant="subsection">Acesso pela Apple</AppText>
           <AppText>{APPLE_ACCESS}</AppText>
-          <Button label="Ver instruções da Apple" variant="outline" onPress={openAppleHelp} />
+          {online ? <Button label="Ver instruções da Apple" variant="outline" onPress={openAppleHelp} /> : null}
         </>
       ) : null}
 

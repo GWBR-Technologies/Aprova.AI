@@ -17,6 +17,7 @@ import { formatClock, useCountdown, useStopwatch } from '@/hooks/use-countdown';
 
 import { FocusStats } from './FocusStats';
 import { useFocusSession } from './use-focus-session';
+import { usePhaseAlert } from './use-phase-alert';
 
 type Fase = 'foco' | 'pausa';
 
@@ -37,6 +38,8 @@ function Flowtime({ userId, preview }: { userId: string; preview: boolean }) {
   const foco = useStopwatch();
   const pausa = useCountdown(pausaSeg, noop);
   const sugerida = Math.floor(foco.elapsed / 5);
+  // O foco não tem fim marcado: só a pausa sugerida avisa.
+  usePhaseAlert(userId, { running: fase === 'pausa' && pausa.running, remaining: pausa.remaining, phaseId: fase, next: 'focus' });
 
   useEffect(() => {
     if (foco.running) focusSession.run();

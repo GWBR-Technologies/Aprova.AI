@@ -10,15 +10,16 @@ import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
+import { ListRow } from '@/components/ListRow';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Calendar, Plus } from '@/components/icons';
-import { Vestibulares } from '@/constants/theme';
+import { Colors, Radius, Vestibulares } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
 import { useStudyProfile } from '@/core/study/profile';
+import { formatDuration } from '@/hooks/format-duration';
 
 import { saveStudySchedule } from '../commands/save-study-schedule.command';
-import { formatDuration } from '../queries/focus-summary';
 import { useStudySchedule } from '../queries/use-study-schedule.query';
 import { StudyBlockForm } from './StudyBlockForm';
 import { toggleWeekday, WeekdayPicker, WEEKDAYS } from './WeekdayPicker';
@@ -60,8 +61,6 @@ function Schedule({ userId }: { userId: string }) {
           <Banner tone="error" announce message="Não foi possível carregar seu cronograma. Verifique a conexão e tente de novo.">
             <Button label="Tentar de novo" variant="outline" onPress={() => void schedule.refetch()} />
           </Banner>
-        ) : schedule.fetchStatus === 'paused' ? (
-          <AppText tone="muted">Sem conexão. Seu cronograma aparece quando houver internet.</AppText>
         ) : (
           <ActivityIndicator accessibilityLabel="Carregando seu cronograma" />
         )}
@@ -160,6 +159,9 @@ function Schedule({ userId }: { userId: string }) {
           </Card>
         ))}
       </View>
+      <View style={styles.reminders}>
+        <ListRow label="Lembretes e avisos" onPress={() => router.push('/avisos')} last />
+      </View>
       {failed ? (
         <View style={styles.error}>
           <Banner tone="error" announce message="Não foi possível salvar o cronograma. Tente de novo." />
@@ -177,5 +179,6 @@ const styles = StyleSheet.create({
   list: { gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   marker: { width: 10, height: 10, borderRadius: 5 },
+  reminders: { marginTop: 24, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.border, overflow: 'hidden' },
   error: { marginTop: 16 },
 });

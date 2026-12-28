@@ -6,12 +6,14 @@ import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
+import { OfflineNotice } from '@/components/OfflineNotice';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Spacing } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
 import { essayConsentKey, revokeEssayConsent, useEssayConsent, type EssayConsent } from '@/core/consent/essay-ai';
 import { formatDayMonth } from '@/hooks/format-day-month';
+import { useIsOnline } from '@/hooks/use-is-online';
 
 export function AiConsentScreen({ onClose }: { onClose: () => void }) {
   const session = useSessionState();
@@ -24,9 +26,18 @@ type Outcome = 'received' | 'queued' | 'failed' | null;
 function Consent({ userId, onClose }: { userId: string; onClose: () => void }) {
   const consent = useEssayConsent(userId);
   const queryClient = useQueryClient();
+  const online = useIsOnline();
   const [revoking, setRevoking] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
   const header = <ScreenHeader title="Uso de IA na redação" onBack={onClose} />;
+
+  if (!online) {
+    return (
+      <Screen header={header}>
+        <OfflineNotice message="A autorização de uso de IA aparece com internet." />
+      </Screen>
+    );
+  }
 
   if (consent.isPending) {
     return (

@@ -38,7 +38,7 @@ export function ScreenHeader({ title, subtitle, icon, leading = 'back', right, o
             {subtitle}
           </AppText>
         ) : null}
-        <AppText variant="screenTitle" numberOfLines={2}>
+        <AppText variant="screenTitle" numberOfLines={2} maxFontSizeMultiplier={1.6}>
           {title}
         </AppText>
       </View>

@@ -17,12 +17,20 @@ const mockApiGet = jest.fn<Promise<unknown>, [string]>();
 const mockEnqueue = jest.fn<Promise<void>, [{ route: string; command: { payload: unknown } }]>(async () => undefined);
 const mockDeliver = jest.fn(async (..._args: unknown[]) => 'received' as const);
 const mockBack = jest.fn();
+const mockCancelAlert = jest.fn();
+const mockScheduleAlert = jest.fn((_seconds: number, _next: string) => mockCancelAlert);
+let mockAlertsOn = false;
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), navigate: jest.fn(), back: mockBack, replace: jest.fn(), canGoBack: () => true }),
 }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => '3f2b8c1e-5d4a-4b6f-9a7e-1c2d3e4f5a6b' }));
-jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
+let mockOnline = true;
+jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => mockOnline }));
+jest.mock('@/core/reminders/timer-alert', () => ({
+  scheduleTimerAlert: (seconds: number, next: string) => mockScheduleAlert(seconds, next),
+  readTimerAlertEnabled: async () => mockAlertsOn,
+}));
 jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedIn', userId: 'user-1' }) }));
 jest.mock('@/core/api/http', () => ({ apiGet: (path: string) => mockApiGet(path) }));
 jest.mock('@/core/outbox/instance', () => ({
@@ -80,6 +88,8 @@ async function wait(seconds: number) {
 beforeEach(() => {
   jest.useFakeTimers({ now: new Date('2026-10-31T15:00:00Z') });
   jest.clearAllMocks();
+  mockAlertsOn = false;
+  mockOnline = true;
   mockApiGet.mockImplementation(async (path) => (path === '/v1/me/study-profile' ? profile : summary));
 });
 
@@ -96,6 +106,15 @@ describe('totais de hoje', () => {
     expect(screen.getByLabelText('1h15 foco hoje')).toBeOnTheScreen();
     expect(screen.getByLabelText('50min maior sessão')).toBeOnTheScreen();
     expect(screen.queryByText(/XP|Estudando:/)).not.toBeOnTheScreen();
+  });
+
+  it('sem conexão, esconde os totais do servidor e segue gravando', async () => {
+    mockOnline = false;
+    await show(<PomodoroScreen />);
+
+    expect(screen.getByText('Os totais de hoje aparecem com internet.')).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/sessões hoje/)).not.toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Iniciar' })).toBeEnabled();
   });
 
   it('avisa quando o resumo não carrega', async () => {
@@ -161,6 +180,63 @@ describe('gravação das sessões', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Terminar e descansar' }));
 
     expect(sessions()).toEqual([expect.objectContaining({ method: 'flowtime', focusSeconds: 600, breakSeconds: 0, completed: true })]);
+  });
+});
+
+describe('aviso de fim de fase', () => {
+  it('sem o aluno ligar, nenhum aviso é agendado', async () => {
+    await show(<LongBlocksScreen />);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Iniciar' }));
+    await wait(60);
+
+    expect(mockScheduleAlert).not.toHaveBeenCalled();
+  });
+
+  it('agenda o fim da fase, desiste na pausa e refaz com o tempo que falta', async () => {
+    mockAlertsOn = true;
+    await show(<LongBlocksScreen />);
+    await wait(0);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Iniciar' }));
+    expect(mockScheduleAlert.mock.calls).toEqual([[52 * 60, 'break']]);
+
+    await wait(60);
+    await fireEvent.press(screen.getByRole('button', { name: 'Pausar' }));
+    expect(mockCancelAlert).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Iniciar' }));
+    expect(mockScheduleAlert).toHaveBeenLastCalledWith(51 * 60, 'break');
+  });
+
+  it('ao virar a fase, agenda o aviso da seguinte', async () => {
+    mockAlertsOn = true;
+    await show(<LongBlocksScreen />);
+    await wait(0);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Iniciar' }));
+    await wait(52 * 60);
+
+    expect(mockScheduleAlert.mock.calls).toEqual([
+      [52 * 60, 'break'],
+      [17 * 60, 'focus'],
+    ]);
+  });
+
+  it('no Flowtime, só a pausa sugerida avisa, e voltar ao foco desiste', async () => {
+    mockAlertsOn = true;
+    await show(<FlowtimeScreen />);
+    await wait(0);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Iniciar foco' }));
+    await wait(600);
+    expect(mockScheduleAlert).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Terminar e descansar' }));
+    expect(mockScheduleAlert.mock.calls).toEqual([[120, 'focus']]);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Voltar ao foco' }));
+    expect(mockCancelAlert).toHaveBeenCalled();
   });
 });
 

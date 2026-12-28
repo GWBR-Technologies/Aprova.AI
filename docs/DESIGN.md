@@ -70,6 +70,7 @@ Variantes de `Typography` (tamanho/peso): `title` 28/700 (entrelinha 36), `secti
 | `FilterPills`, `Segmented`, `Stepper`, `Toggle` | Escolhas e ajustes, com estado anunciado |
 | `ProgressBar`, `Ring`, `LineChart` | Gráficos próprios sobre `react-native-svg`; o valor também aparece em texto |
 | `Banner`, `OfflineBanner`, `Notice` | Avisos; o estado é dito em texto. `Notice` é a ressalva obrigatória de respostas de IA |
+| `OfflineNotice` | Aviso discreto no lugar do que o modo offline esconde |
 | `ListenButton` | Ouvir e parar, com a voz do aparelho em português (`useReadAloud` e `expo-speech`); uma leitura por vez, interrompida ao sair da tela |
 | `ContentBlocks` | Enunciado, alternativas, explicação e textos de apoio: texto corrido e imagens do servidor, com a descrição como nome acessível e no lugar da imagem que não puder ser baixada |
 | `QuestionOptions` | Alternativas de uma questão, como grupo de opções. Depois de confirmada, certo e errado aparecem com ícone e texto, além da cor |
@@ -83,12 +84,17 @@ Variantes de `Typography` (tamanho/peso): `title` 28/700 (entrelinha 36), `secti
 Expo Router, com rotas protegidas pela sessão. `src/constants/routes.ts` lista cada rota e o teste confere que todo arquivo de `src/app` está registrado uma vez.
 
 - Deslogado: `login`.
-- Logado: cinco abas, na ordem Estudo, Simulados, Início, Redação e Perfil; telas empilhadas de redação (`redacao/nova` para escolher o tema, `redacao/tema/[themeId]` com a proposta, `redacao/foto` e `redacao/[essayId]`), de questões e simulados (`treino`, `simulado/[paperId]`, `simulado/andamento` e `simulado/resultado/[mockExamId]`), de foco (métodos, Pomodoro, configuração, 52/17 e Flowtime) e de perfil de estudo (questionário, objetivo de nota e cronograma); e `uso-de-ia` e `excluir-conta`, abertas por Configurações.
-- Só em desenvolvimento (`__DEV__`): fila e revisão de conteúdo, resultado de redação, conquistas, compartilhar, planos e os dois assistentes. Essas telas não têm backend nem conteúdo aprovado; no aplicativo publicado a rota não existe.
+- Logado: cinco abas, na ordem Estudo, Simulados, Início, Redação e Perfil; telas empilhadas de redação (`redacao/nova` para escolher o tema, `redacao/tema/[themeId]` com a proposta, `redacao/foto` e `redacao/[essayId]`), de questões e simulados (`treino`, `simulado/[paperId]`, `simulado/andamento` e `simulado/resultado/[mockExamId]`), de foco (métodos, Pomodoro, configuração, 52/17 e Flowtime) e de perfil de estudo (questionário, objetivo de nota e cronograma); `desempenho`, aberta pelo Início; `fila-revisao`, aberta pelo Estudo e pelo desempenho; `avisos` (lembretes e avisos), aberta por Configurações e pelo cronograma; e `uso-de-ia` e `excluir-conta`, abertas por Configurações.
+- Só em desenvolvimento (`__DEV__`): revisão de conteúdo, resultado de redação, conquistas, compartilhar, planos e os dois assistentes. Essas telas não têm backend nem conteúdo aprovado; no aplicativo publicado a rota não existe.
 
 Onde a produção não tem dados (Início, ou um vestibular sem prova publicada em Estudo e Simulados), aparece o estado vazio ou a entrada é escondida. Os valores de exemplo ficam em `src/mocks/` e só são desenhados em rotas de desenvolvimento ou quando a tela recebe `preview={__DEV__}`.
 
 ## 7. Estados Assíncronos da Interface
+
+**Modo offline** (spec de questões no app, §4). A regra é uma: sem conexão, aparece o que está guardado no aparelho, e o que depende do servidor some, com um `OfflineNotice` no lugar. A faixa `OfflineBanner` continua avisando que o que for feito segue quando a internet voltar.
+
+- **Funciona:** treino e assuntos sem as questões com imagem; simulado em andamento e provas sem imagem; métodos de foco (sem os totais do dia); cronograma e perfil de estudo, pela cópia da última resposta; lembretes já agendados; botão Ouvir.
+- **Some:** login; plano, uso de IA e exclusão de conta; temas, envio novo, histórico e resultado de redação (o que está na fila aparece como pendente); resultados de simulados já enviados; links externos, como a prova oficial.
 
 Os estados de um comando (`queued-locally`, `sending`, `received`, `processing`, `completed`, `failed`) e a regra de `asOf` estão em `docs/ARQUITETURA.md` (§9) e `docs/IMPLEMENTACAO-FRONTEND.md` (§6.5 e §12.2). Cada estado tem texto próprio em `src/features/essay/ui/essay-messages.ts`; a confirmação de recebimento só aparece depois do `202`.
 
@@ -99,6 +105,8 @@ Os estados de um comando (`queued-locally`, `sending`, `received`, `processing`,
 - Nenhum estado depende só de cor, ícone, animação ou gesto: todo estado traz rótulo de texto.
 - Rótulos e papéis acessíveis, `accessibilityState` (`disabled`, `busy`) e anúncio das mudanças assíncronas com `AccessibilityInfo.announceForAccessibility`, sem repetir.
 - Foco visível na web e ordem de leitura coerente.
+- **Fonte ampliada:** o texto segue o tamanho do aparelho. Limitam o crescimento só os rótulos das abas (1,3), o título do cabeçalho (1,6) e os números grandes, `display` e `timer` (1,3). A partir de 1,3 (`useLargeText`), o que fica lado a lado passa a ficar um embaixo do outro.
+- **Movimento:** o app não tem animação própria; as transições de tela seguem o ajuste do aparelho.
 - Pendente: conferência com TalkBack e VoiceOver em aparelho real (guia Front-End, §11.4).
 
 ## 9. Divergências do canvas em relação à arquitetura
@@ -113,17 +121,21 @@ Os estados de um comando (`queued-locally`, `sending`, `received`, `processing`,
 | Planos | “Redações ilimitadas” e preço | O Premium tem 5 correções por mês (decisão de 27/12/2026); a cota usada vem do servidor | A tela informa “5 correções por mês”. A tela e o preço de exemplo só aparecem em desenvolvimento, com a assinatura desabilitada |
 | Revogar o uso de IA | Não desenha | A especificação de privacidade prevê a revogação | Configurações mostra a situação; a tela revoga com confirmação e diz que novas redações ficam bloqueadas até outro aceite e que as que aguardam correção são interrompidas |
 | Excluir a conta | Não desenha | As lojas exigem a exclusão dentro do app | Tela própria com o que se perde, a assinatura, o que fica por um tempo e, para quem usa a Apple, como retirar o acesso; o botão exige a confirmação e conexão |
-| Configurações | Nome, e-mail, notificações, lembrete, termos e ajuda | A API não guarda nome nem e-mail; o restante não tem destino | Omitidos. Aparecem plano, cota, perfil de estudo e sair da conta |
+| Configurações | Nome, e-mail, notificações, lembrete, termos e ajuda | A API não guarda nome nem e-mail; termos e ajuda não têm destino | Omitidos. Aparecem plano, cota, perfil de estudo, “Lembretes e avisos” e sair da conta |
 | Métodos de foco | “Seu progresso e XP contam do mesmo jeito” e “XP ganho hoje” | Sessões são salvas; XP não tem regra definida | Frase removida; os totais de hoje vêm do servidor, com a maior sessão no lugar do XP |
 | Questionário inicial | “Montar minha Home” e promessa de priorizar conteúdo | Não há regra de personalização | O botão é “Salvar respostas” e os textos de ajuda não prometem efeito. Abre por Configurações, não no primeiro acesso |
-| Cronograma | “Vamos te lembrar nesses horários” e “Adicionar” com bloco pronto | Lembretes não têm regra definida | Frase removida; “Adicionar” abre um formulário (nome, horário, duração, dias e vestibular), que o canvas não desenha |
+| Cronograma | “Vamos te lembrar nesses horários” e “Adicionar” com bloco pronto | O aviso é opcional e começa desligado | A frase virou a linha “Lembretes e avisos”, onde o aluno liga o aviso; “Adicionar” abre um formulário (nome, horário, duração, dias e vestibular), que o canvas não desenha |
+| Lembretes e avisos | Não desenha a tela | Só avisa quem pedir | Duas chaves, desligadas: blocos do cronograma e fim das fases do cronômetro. A permissão do aparelho só é pedida ao ligar; negada, a tela leva aos ajustes |
 | Objetivo de nota | Estimativa atual e distância até o objetivo | Não há contrato de estimativa | Só em desenvolvimento. Sem objetivo salvo, o contador mostra “—” até o primeiro toque |
-| Resultado do simulado | “712 de 1000 pontos estimados”, a variação e “Onde focar” | Sem os parâmetros oficiais não há nota (decisão de 27/12/2026); o resultado não traz tema nem a fila de erros tem contrato | Mostra acertos no total e por área, o tempo, as anuladas e as erradas ou em branco |
+| Resultado do simulado | “712 de 1000 pontos estimados”, a variação e “Onde focar” | Sem os parâmetros oficiais não há nota (decisão de 27/12/2026); o resultado não traz tema | Mostra acertos no total e por área, o tempo, as anuladas e as erradas ou em branco |
 | Simulado do Enem | Começa direto | As provas com inglês e espanhol exigem a escolha, e as imagens precisam estar no aparelho antes do cronômetro | Uma tela antes da prova pergunta a língua e mostra o progresso do download. Há um simulado em andamento por vez |
 | Simulado em andamento | Tempo restante no cartão | O andamento é só do aparelho | O cartão mostra quantas questões foram respondidas; o tempo aparece dentro da prova. Passado o limite, a tela avisa e não bloqueia |
-| Estudo | Matéria atual, acertos por tema e total respondido | Não há dado de desempenho | Filtros de vestibular e área e a lista de temas do servidor, sem números |
+| Estudo | Matéria atual, acertos por tema e total respondido | Os acertos ficam na tela de desempenho | Filtros de vestibular e área, a lista de temas e a entrada da revisão de erros, com as vencidas do dia |
+| Fila de revisão | Título com o assunto e filtro por matéria | A prova oficial nem sempre traz a matéria | Cada item tem a matéria, ou a área, e o número da questão; o filtro é por área. Revisão em 1, 3 e 7 dias |
+| Desempenho | Não desenha a tela | Só contagens e notas já dadas | Acertos por área e matéria, simulados, redações com a ressalva da IA e tempo de foco em barras, sem nota estimada |
 | Depois da questão | Comemoração com XP e sequência | XP e sequência não têm regra | Removida: aparecem certo ou errado, a alternativa certa e a explicação, quando houver |
 | Questão | Matéria e explicação sempre presentes | A prova oficial não as traz; são opcionais | A tela esconde o que a questão não tiver |
+| Modo offline | Não desenha | O texto das questões fica no app e as imagens vêm pela API | Questão ou prova com imagem não aparece sem conexão, e a tela diz que há itens escondidos |
 | Todas as telas com números | Notas, XP, sequência, desempenho | Sem contrato nem regra pedagógica | Só em desenvolvimento, com dados de `src/mocks/` |
 
 ## 10. Biblioteca de componentes

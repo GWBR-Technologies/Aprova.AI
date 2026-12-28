@@ -4,7 +4,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
-import { EmptyState } from '@/components/EmptyState';
 import { IconButton } from '@/components/IconButton';
 import { IconChip } from '@/components/IconChip';
 import { ProgressBar } from '@/components/ProgressBar';
@@ -60,7 +59,7 @@ function FocusCard() {
   );
 }
 
-// Sem contratos de desempenho e rotina, o Início só leva ao que já funciona.
+// O Início só leva ao que já funciona.
 function HomeWithoutData() {
   const router = useRouter();
   return (
@@ -84,7 +83,18 @@ function HomeWithoutData() {
           <ChevronRight size={16} color={Colors.inkMuted} />
         </View>
       </Card>
-      <EmptyState icon={ChartLine} title="Sem dados de estudo" message="Ainda não há desempenho nem atividades para mostrar." />
+      <Card onPress={() => router.push('/desempenho')} accessibilityLabel="Abrir desempenho" padding={13}>
+        <View style={styles.rowCenter}>
+          <IconChip icon={ChartLine} size={38} />
+          <View style={styles.flex}>
+            <AppText variant="bodyStrong">Desempenho</AppText>
+            <AppText variant="caption" tone="muted">
+              Acertos, simulados, redações e tempo de foco
+            </AppText>
+          </View>
+          <ChevronRight size={16} color={Colors.inkMuted} />
+        </View>
+      </Card>
     </Screen>
   );
 }

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
+import type { makeGetContentChangesHandler } from '../../../application/queries/get-content-changes.handler.ts';
 import type { makeGetContentAssetHandler } from '../../../application/queries/get-content-asset.handler.ts';
 import type { makeGetEssayThemeListHandler } from '../../../application/queries/get-essay-theme-list.handler.ts';
 import type { makeGetEssayThemeHandler } from '../../../application/queries/get-essay-theme.handler.ts';
@@ -10,6 +11,7 @@ import type { makeGetPracticeQuestionsHandler } from '../../../application/queri
 import type { makeGetTopicListHandler } from '../../../application/queries/get-topic-list.handler.ts';
 import { parseInput } from '../../errors.ts';
 
+import type { ContentChangesRequest } from '@contracts/queries/get-content-changes.query.ts';
 import type { PracticeQuestionsRequest } from '@contracts/queries/get-practice-questions.query.ts';
 import type { ExamId, StudyArea } from '@contracts/queries/get-study-profile.query.ts';
 
@@ -20,6 +22,7 @@ export type ContentQueryHandlers = {
   getExamPaperQuestions: ReturnType<typeof makeGetExamPaperQuestionsHandler>;
   getPracticeQuestions: ReturnType<typeof makeGetPracticeQuestionsHandler>;
   getTopicList: ReturnType<typeof makeGetTopicListHandler>;
+  getContentChanges: ReturnType<typeof makeGetContentChangesHandler>;
   getContentAsset: ReturnType<typeof makeGetContentAssetHandler>;
 };
 
@@ -37,6 +40,14 @@ const practiceQuery = examQuery.extend({
   limit: z.coerce.number().int().min(1).max(50).optional(),
 }) satisfies z.ZodType<PracticeQuestionsRequest>;
 
+// O app só pede com a versão do formato que conhece; outra versão é recusada.
+const changesQuery = z.object({
+  since: z.coerce.number().int().min(0),
+  schema: z.coerce.number().pipe(z.literal(1)),
+  after: z.string().regex(/^\d{15}-[0-3]-[0-9a-f-]{36}$/).optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+}) satisfies z.ZodType<ContentChangesRequest>;
+
 export function registerContentRoutes(app: FastifyInstance, handlers: ContentQueryHandlers) {
   app.get('/essay-themes', (request) => handlers.getEssayThemeList(parseInput(examQuery, request.query).exam));
   app.get('/essay-themes/:themeId', (request) => handlers.getEssayTheme(parseInput(themeParams, request.params).themeId));
@@ -44,6 +55,7 @@ export function registerContentRoutes(app: FastifyInstance, handlers: ContentQue
   app.get('/exam-papers/:paperId/questions', (request) => handlers.getExamPaperQuestions(parseInput(paperParams, request.params).paperId));
   app.get('/questions', (request) => handlers.getPracticeQuestions(parseInput(practiceQuery, request.query)));
   app.get('/topics', (request) => handlers.getTopicList(parseInput(topicsQuery, request.query)));
+  app.get('/content/changes', (request) => handlers.getContentChanges(parseInput(changesQuery, request.query)));
   app.get('/content-assets/:assetId', async (request, reply) => {
     const { assetId } = parseInput(assetParams, request.params);
     const etag = `"${assetId}"`;

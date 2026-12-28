@@ -1,39 +1,33 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
-import type { ExamPaperListView } from '@contracts/queries/get-exam-paper-list.query';
-import type { ExamPaperQuestionsView } from '@contracts/queries/get-exam-paper-questions.query';
 import type { MockExamHistoryView } from '@contracts/queries/get-mock-exam-history.query';
 import type { MockExamView } from '@contracts/queries/get-mock-exam-result.query';
 import type { ExamId } from '@contracts/queries/get-study-profile.query';
 
 import { ApiRequestError } from '@/core/api/errors';
 import { apiGet } from '@/core/api/http';
+import { library } from '@/core/content/instance';
+import { contentQueryKey } from '@/core/content/library';
 import { nextPollInterval } from '@/core/events/poll-interval';
 import { getOutboxRowByResource, listOutbox } from '@/core/outbox/instance';
 import type { OutboxState } from '@/core/outbox/outbox';
 import { loadAttempt } from '@/core/storage/mock-attempt';
 
-const STALE_TIME_MS = 5 * 60_000;
-
 export const attemptKey = (userId: string) => ['mock-attempt', userId] as const;
 export const historyKey = (userId: string) => ['mock-exams', userId] as const;
 export const localHistoryKey = (userId: string) => ['mock-exams-local', userId] as const;
 
+// As provas vêm do acervo guardado no aparelho: só mudam com uma sincronização.
+const local = { networkMode: 'always', staleTime: Infinity } as const;
+
 /** Provas que podem ser feitas como simulado, da mais recente para a mais antiga. */
 export function useExamPapers(exam: ExamId) {
-  return useQuery({
-    queryKey: ['exam-papers', exam],
-    queryFn: () => apiGet<ExamPaperListView>(`/v1/exam-papers?exam=${exam}`),
-    staleTime: STALE_TIME_MS,
-  });
+  return useQuery({ queryKey: [...contentQueryKey, 'papers', exam], queryFn: () => library.examPapers(exam), ...local });
 }
 
+/** A prova com as questões. `null`: não está mais no acervo. */
 export function useExamPaper(paperId: string) {
-  return useQuery({
-    queryKey: ['exam-paper', paperId],
-    queryFn: () => apiGet<ExamPaperQuestionsView>(`/v1/exam-papers/${paperId}/questions`),
-    staleTime: STALE_TIME_MS,
-  });
+  return useQuery({ queryKey: [...contentQueryKey, 'paper', paperId], queryFn: () => library.paper(paperId), ...local });
 }
 
 /** O simulado em andamento é do aparelho: a leitura não depende de conexão. */

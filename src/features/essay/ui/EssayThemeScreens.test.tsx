@@ -9,7 +9,8 @@ import { EssayThemeScreen } from './EssayThemeScreen';
 const mockApiGet = jest.fn();
 
 jest.mock('expo-speech', () => ({ speak: jest.fn(), stop: jest.fn() }));
-jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
+let mockOnline = true;
+jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => mockOnline }));
 jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedIn', userId: 'u1' }) }));
 jest.mock('@/core/api/http', () => ({ apiGet: (path: string) => mockApiGet(path) }));
 // Sem o arquivo da imagem, a tela mostra a descrição publicada.
@@ -40,6 +41,7 @@ let themes: unknown[] = [theme];
 let entitlements: unknown = premium;
 
 beforeEach(() => {
+  mockOnline = true;
   themes = [theme];
   entitlements = premium;
   mockApiGet.mockReset();
@@ -84,6 +86,25 @@ describe('EssayThemeListScreen', () => {
 
     expect(screen.getByText(/recurso Premium/)).toBeOnTheScreen();
     expect(mockApiGet).not.toHaveBeenCalledWith('/v1/essay-themes?exam=enem');
+  });
+});
+
+describe('sem conexão', () => {
+  it('não lista temas nem consulta o plano', async () => {
+    mockOnline = false;
+    await open(<EssayThemeListScreen onSelect={jest.fn()} />);
+
+    expect(screen.getByText('Os temas e o envio de uma redação nova precisam de internet.')).toBeOnTheScreen();
+    expect(screen.queryByText(/correções neste mês/)).not.toBeOnTheScreen();
+    expect(mockApiGet).not.toHaveBeenCalled();
+  });
+
+  it('não mostra a proposta nem o botão de fotografar', async () => {
+    mockOnline = false;
+    await open(<EssayThemeScreen themeId="t1" onPhotograph={jest.fn()} />);
+
+    expect(screen.getByText('A proposta de redação precisa de internet.')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Fotografar a redação' })).not.toBeOnTheScreen();
   });
 });
 

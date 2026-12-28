@@ -128,6 +128,7 @@ Um comando ou uma consulta só existe no código depois de entrar nestas tabelas
 | `AnswerQuestion` | `POST /v1/commands/answer-question` | Registra uma resposta. Os campos do payload seguem em aberto. | `QuestionAnswered` | Inicial |
 | `RecordRoutineProgress` | `POST /v1/commands/record-routine-progress` | Registra uma sessão de foco (`method`, `startedAt`, `focusSeconds`, `breakSeconds`, `completed`). | `RoutineProgressRecorded` | Inicial; payload aprovado em 27/12/2026 |
 | `SubmitEssay` | `POST /v1/commands/submit-essay` | Envia uma redação, com a regra de Premium e cota. Leva o tema e o número de fotos, sem texto (§14). | `EssaySubmitted` | Inicial; envio por foto aprovado em 27/12/2026 |
+| `RefreshEntitlements` | `POST /v1/commands/refresh-entitlements` | Pede a leitura da assinatura no provedor, depois de comprar ou restaurar ([`specs/assinatura-premium.md`](specs/assinatura-premium.md)). | `SubscriptionSyncRequested` | Proposta |
 | `CompleteMockExam` | `POST /v1/commands/complete-mock-exam` | Conclui um simulado. Além de `mockExamId`, os campos seguem em aberto. | `MockExamCompleted` | Inicial |
 | `UpdateStudyProfile` | `POST /v1/commands/update-study-profile` | Atualização parcial do perfil de estudo e das configurações do Pomodoro. | `StudyProfileUpdated` | Aprovado em 27/12/2026 |
 | `SaveStudySchedule` | `POST /v1/commands/save-study-schedule` | Substitui o cronograma inteiro. | `StudyScheduleSaved` | Aprovado em 27/12/2026 |
@@ -140,17 +141,20 @@ Um comando ou uma consulta só existe no código depois de entrar nestas tabelas
 | `GetEssay` | `GET /v1/essays/{essayId}` | Estado e, quando houver, resultado ou falha de uma redação. | Inicial |
 | `GetEssayList` | `GET /v1/me/essays` | Redações do aluno, paginadas, sem o resultado. | Aprovada em 27/12/2026 |
 | `GetEntitlements` | `GET /v1/me/entitlements` | Plano e cota de correção (exceção do §14). | Inicial |
-| `GetPerformanceSummary` | `GET /v1/me/performance` | Desempenho. Os indicadores seguem em aberto. | Inicial, sem projetor |
+| `GetPerformanceSummary` | `GET /v1/me/performance` | Questões e acertos, simulados, redações e foco, sem nota estimada ([`specs/desempenho-e-revisao.md`](specs/desempenho-e-revisao.md)). | Inicial, sem projetor; indicadores propostos |
+| `GetQuestionProgress` | `GET /v1/me/question-progress` | O que o aluno respondeu e a situação da revisão, só com identificadores ([`specs/desempenho-e-revisao.md`](specs/desempenho-e-revisao.md)). | Proposta |
+| `GetStudyStreak` | `GET /v1/me/study-streak` | Sequência de dias de estudo ([`specs/sequencia-xp-conquistas.md`](specs/sequencia-xp-conquistas.md)). | Proposta |
+| `GetContentChanges` | `GET /v1/content/changes` | O que mudou no acervo desde a revisão que o app tem ([`specs/questoes-no-app-e-offline.md`](specs/questoes-no-app-e-offline.md)). | Proposta |
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados. | Inicial |
 | `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | Estado e resultado de um simulado. | Inicial |
 | `GetConsents` | `GET /v1/me/consents` | Consentimentos do aluno (exceção do §14). | Aprovada em 27/12/2026 |
 | `GetStudyProfile` | `GET /v1/me/study-profile` | Perfil de estudo; campos nulos quando não informados. | Aprovada em 27/12/2026 |
 | `GetStudySchedule` | `GET /v1/me/study-schedule` | Cronograma; listas vazias quando não há um. | Aprovada em 27/12/2026 |
 | `GetFocusSummary` | `GET /v1/me/focus-summary` | Totais de foco do dia em `America/Sao_Paulo`. | Aprovada em 27/12/2026 |
-| `GetExamPaperList` | `GET /v1/exam-papers` | Provas publicadas de um vestibular. | Proposta |
-| `GetExamPaperQuestions` | `GET /v1/exam-papers/{paperId}/questions` | Questões do simulado, sem gabarito. | Proposta |
-| `GetTopicList` | `GET /v1/topics` | Temas de estudo. | Proposta |
-| `GetPracticeQuestions` | `GET /v1/questions` | Questões do treino, com gabarito. | Proposta |
+| `GetExamPaperList` | `GET /v1/exam-papers` | Provas publicadas de um vestibular. | Proposta; o app passa a ler do pacote |
+| `GetExamPaperQuestions` | `GET /v1/exam-papers/{paperId}/questions` | Questões do simulado, sem gabarito. | Proposta; o app passa a ler do pacote |
+| `GetTopicList` | `GET /v1/topics` | Temas de estudo. | Proposta; o app passa a ler do pacote |
+| `GetPracticeQuestions` | `GET /v1/questions` | Questões do treino, com gabarito. | Proposta; o app passa a ler do pacote |
 | `GetContentAsset` | `GET /v1/content-assets/{assetId}` | Imagem de uma questão ou tema publicado. | Aprovada em 27/12/2026 |
 | `GetEssayThemeList` | `GET /v1/essay-themes` | Temas de redação publicados. | Proposta |
 | `GetEssayTheme` | `GET /v1/essay-themes/{themeId}` | Um tema de redação. | Proposta |
@@ -197,6 +201,7 @@ O catálogo inicial deriva dos fluxos descritos no pedido de arquitetura. Um eve
 | `EssayCorrectionFailed` | Worker `essay-correction` | Projetor de redações e Worker `notifications` |
 | `MockExamCompleted` | Comando `CompleteMockExam` | Worker `mock-exam-processing` |
 | `MockExamRegradeRequested` (proposto) | Carga de conteúdo, quando o gabarito muda | Worker `mock-exam-processing` |
+| `SubscriptionSyncRequested` (proposto) | Comando `RefreshEntitlements`, webhook de cobrança e conciliação | Worker `billing` |
 | `MockExamProcessed` | Worker `mock-exam-processing` | Projetor de desempenho e Worker `notifications` |
 | `StudyProfileUpdated` | Comando `UpdateStudyProfile` | Projetor de perfil de estudo |
 | `StudyScheduleSaved` | Comando `SaveStudySchedule` | Projetor de cronograma |
@@ -336,6 +341,10 @@ A consulta vai direto à API de consultas e lê o read store. Não passa por com
 - Todo comando é gravado no outbox local antes do envio e só sai de lá quando a API responde `202`.
 - Sem conexão, o comando permanece pendente e é reenviado com o mesmo `commandId`.
 - O outbox usa `expo-sqlite` (§14).
+
+### Modo offline
+
+O texto das questões fica no app, num pacote que se atualiza por diferenças, e as imagens vêm pela API. O que depende de internet não aparece sem conexão; uma função única decide isso para todas as telas. Pedido do produto de 28/12/2026; o desenho e a tabela por tela estão em [`specs/questoes-no-app-e-offline.md`](specs/questoes-no-app-e-offline.md).
 
 ### Estados de um comando na interface
 
@@ -539,7 +548,7 @@ Cada item abaixo exige decisão antes de qualquer implementação que dependa de
 | Contrato exato do GPT 6.1 - Terra | `AiPort`, limites de taxa e prompts. | Parcial: identificador, preços, limites de contexto e de saída e suporte a saída estruturada confirmados (§7). Em aberto: limite de taxa da conta. O formato do resultado está em [`specs/correcao-redacao.md`](specs/correcao-redacao.md), §6. |
 | Rubrica de correção de redação e regras de simulado | Esquema do resultado da IA e dos eventos. | Rubrica do Enem aprovada em 27/12/2026 ([`specs/correcao-redacao.md`](specs/correcao-redacao.md)); em aberto a Fuvest e a validação da amostra. Do simulado, está decidido mostrar acertos; faltam as regras de questão anulada. |
 | Origem dos temas de redação e das questões | Modelo de conteúdo, carga e revisão. | Decidido em 27/12/2026: provas anteriores por vestibular, começando pelo Enem; só se publica o que tiver uso liberado; o simulado mostra acertos, sem nota estimada; carga e revisão por duas pessoas ([`specs/questoes-e-simulados.md`](specs/questoes-e-simulados.md), §7). Em aberto: parecer sobre o Enem, autorizações da Fuvest e da Comvest e os contratos propostos no §4. |
-| Fonte do plano Premium (assinatura, cobrança, preço, período de teste) | Implementação real de `EntitlementPort` e custos de loja. | Em aberto; custos estimados nos guias. |
+| Fonte do plano Premium (assinatura, cobrança, preço, período de teste) | Implementação real de `EntitlementPort` e custos de loja. | Em aberto; proposta em [`specs/assinatura-premium.md`](specs/assinatura-premium.md). |
 | Janela da cota de redação (mês corrido ou 30 dias móveis) | Regra de `SubmitEssay` e texto da interface. | Premissa: mês corrido em `America/Sao_Paulo`; confirmar com o produto. |
 | Exceção: `GetEntitlements` lê o write store pela `EntitlementPort` | O plano e a cota precisam ser exatos; a alternativa são os eventos `PlanChanged` e `UserRegistered` mais uma projeção. | Decidido: a exceção foi aprovada. |
 | Exceção: `GetConsents` lê o write store | O consentimento precisa ser exato. | Decidido em 27/12/2026. |

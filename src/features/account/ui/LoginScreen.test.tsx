@@ -7,7 +7,8 @@ import { LoginScreen } from './LoginScreen';
 const mockSignIn = jest.fn();
 let mockReason = 'none';
 
-jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
+let mockOnline = true;
+jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => mockOnline }));
 jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedOut', reason: mockReason }) }));
 jest.mock('@/core/api/http', () => ({ session: { signIn: (...args: unknown[]) => mockSignIn(...args) } }));
 jest.mock('@/core/api/provider-sign-in', () => ({
@@ -26,6 +27,16 @@ async function signInWithGoogle() {
 describe('LoginScreen', () => {
   beforeEach(() => {
     mockReason = 'none';
+    mockOnline = true;
+  });
+
+  it('sem conexão, diz que entrar precisa de internet e não deixa tentar', async () => {
+    mockOnline = false;
+    await render(<LoginScreen />);
+
+    expect(screen.getByText('Para entrar é preciso internet.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Continuar com Google' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Continuar com Apple' })).toBeDisabled();
   });
 
   it('entrega à sessão o identificador da Apple', async () => {

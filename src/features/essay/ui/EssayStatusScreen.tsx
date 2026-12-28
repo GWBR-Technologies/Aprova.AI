@@ -2,11 +2,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
 import { Button } from '@/components/Button';
+import { OfflineNotice } from '@/components/OfflineNotice';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useSessionState } from '@/core/api/use-session';
 import { discardCommand } from '@/core/outbox/instance';
 import { useOutboxOfResource } from '@/core/outbox/use-resource-row';
+import { useIsOnline } from '@/hooks/use-is-online';
 
 import { readEssayDraft } from '../commands/submit-essay.command';
 
@@ -38,6 +40,7 @@ function Status({ userId, essayId, onReview, onRetake, onNewEssay, onClose }: Es
   const outbox = useOutboxOfResource(userId, essayId);
   const access = useEssayAccess(userId);
   const queryClient = useQueryClient();
+  const online = useIsOnline();
   const theme = useEssayTheme(state.kind === 'completed' ? state.themeId : null);
 
   const quotaOrPlanRejection =
@@ -49,6 +52,15 @@ function Status({ userId, essayId, onReview, onRetake, onNewEssay, onClose }: Es
   }, [quotaOrPlanRejection, queryClient]);
 
   const quota = access.data?.kind === 'premium' ? access.data.quota : null;
+
+  // Sem conexão, só aparece o envio que ainda está no aparelho: andamento e resultado são do servidor.
+  if (!online && (!outbox || outbox.state === 'received')) {
+    return (
+      <Screen header={<ScreenHeader title="Sua redação" onBack={onClose} />}>
+        <OfflineNotice message="O andamento e o resultado desta redação aparecem com internet." />
+      </Screen>
+    );
+  }
 
   if (state.kind === 'completed' && state.result) {
     return (

@@ -16,12 +16,17 @@ import { routeForNotice } from '@/core/events/push-notice';
 import { subscribePushNotices } from '@/core/events/push-listeners';
 import { registerDevice } from '@/core/events/push-registration';
 import { startOutboxTriggers } from '@/core/outbox/triggers';
+import { contentQueryKey } from '@/core/content/library';
+import { startContentSync } from '@/core/content/sync';
+import { cancelLocalNotifications } from '@/core/reminders/notifications';
 import { handleEssayNotice } from '@/features/essay/events/essay-events';
+import { ReminderSync } from '@/features/routine/events/ReminderSync';
 import { FocusSettingsProvider } from '@/hooks/use-focus-settings';
 
 export default function RootLayout() {
   const state = useSessionState();
   const userId = state.status === 'signedIn' ? state.userId : null;
+  const signedOut = state.status === 'signedOut';
   const router = useRouter();
   const [fontsLoaded, fontError] = useFonts(FontAssets);
 
@@ -56,12 +61,24 @@ export default function RootLayout() {
     };
   }, [userId, router]);
 
+  // Correções e retiradas do acervo: ao entrar e a cada volta da conexão.
+  useEffect(() => {
+    if (!userId) return;
+    return startContentSync(() => void queryClient.invalidateQueries({ queryKey: contentQueryKey }));
+  }, [userId]);
+
+  // Só na saída confirmada: enquanto a sessão carrega, os lembretes agendados continuam valendo.
+  useEffect(() => {
+    if (signedOut) cancelLocalNotifications().catch(() => undefined);
+  }, [signedOut]);
+
   // A sessão é restaurada do SecureStore sem rede e as fontes vêm do próprio app; até lá não há o
   // que mostrar. Se uma fonte falhar, o app abre com a do sistema em vez de travar.
   if (state.status === 'loading' || (!fontsLoaded && !fontError)) return null;
 
   return (
     <QueryClientProvider client={queryClient}>
+      {userId ? <ReminderSync userId={userId} /> : null}
       {/* A chave por usuário descarta os ajustes em memória quando a conta muda. */}
       <FocusSettingsProvider key={userId ?? 'signed-out'}>
         <StatusBar style="dark" />

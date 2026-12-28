@@ -336,12 +336,29 @@ Conforme a página oficial consultada em 30/10/2026: Ampere A1 com **2 OCPUs e 1
 | API | 512 MB | |
 | Workers | 1 GB | `concurrency` pequena; o trabalho pesado é a chamada de rede à IA |
 | Relay | 256 MB | |
-| Caddy | 128 MB | |
+| Caddy | 384 MB | Cada conexão aberta custa memória; com 128 MB caía sob carga (§3.4) |
 | Agente, exportadores e Docker | 768 MB | |
 | Sistema operacional | 512 MB | |
-| **Total previsto** | **≈ 7,2 GB de 12 GB** | Margem para picos |
+| **Total previsto** | **≈ 7,4 GB de 12 GB** | Margem para picos |
 
 Crescimento de dados (estimativa): 1.000 assinantes Premium usando as 5 correções geram 5.000 redações por mês; com texto e resultado na ordem de 5 a 15 KB cada, são cerca de 25 a 75 MB por mês no banco (as fotos ficam fora dele). O disco não é o gargalo; o que importa é o backup e a retenção. Todos esses valores são premissas e serão medidos.
+
+### 3.4 Resultado do teste de carga
+
+Medido em 28/12/2026 com `./infra/e2e/rodar.sh carga`: a pilha do `compose.yml` presa a 2 CPUs, 5 mil alunos, 10 provas de 90 questões inventadas. A máquina de teste é x86-64, sem latência de internet, e os resultados variaram até 30% entre execuções: a coluna "Aguenta" traz o que passou em todas. **A VM é ARM64: repita o teste nela antes do lançamento** e trate os números como ordem de grandeza.
+
+| Cenário | Aguenta | Satura | O que limita |
+| --- | --- | --- | --- |
+| Abrir e navegar (conta, desempenho, progresso, histórico, mudanças do acervo, imagem) | 400 pedidos/s, p95 até 101 ms | entre 500 e 800/s | API, que é um processo Node (1 CPU), mais o proxy |
+| Enviar resposta do treino | 100/s, p95 116 ms | entre 150 e 200/s | CPU: PostgreSQL, API e Worker |
+| Baixar o acervo inteiro (páginas de 100 itens) | 50 páginas/s, p95 167 ms | 100/s (p95 16 s) | CPU da API |
+| Corrigir redações (4 fotos de 8 MiB, IA imitada com 15 s por chamada) | 3,8 por minuto | fica na fila | Os 2 Workers simultâneos esperando a IA |
+
+- Com um aluno ativo enviando uma resposta a cada 30 s, 100 respostas/s são cerca de 3.000 alunos estudando ao mesmo tempo. Essa proporção é uma suposição; troque pela medida no uso real.
+- Baixar o acervo inteiro são 9 páginas para 900 questões, ou seja, cerca de 5 aparelhos por segundo. Por isso o app deve sair com o pacote embutido (§12.5) e baixar só as mudanças.
+- O Worker chegou a 657 MiB de 1 GiB com 2 redações ao mesmo tempo. **Não aumente `ESSAY_WORKER_CONCURRENCY` sem aumentar a memória dele.**
+- Com a correção levando 30 s, 2 simultâneas dão até cerca de 5 mil redações por dia. O tempo real da IA não foi medido.
+- Com o Caddy limitado a 128 MB, o sistema o matava por falta de memória perto de 650 pedidos/s e derrubava todas as conexões. Com 384 MB e `GOMEMLIMIT` ele não voltou a ser derrubado; na pior sobrecarga chegou a 368 MB e devolveu erro 502 para parte dos pedidos.
 
 ## 4. Provisionamento na Oracle Cloud
 
@@ -844,6 +861,34 @@ As contas existem (D12). O identificador do app é `com.gwbrtechnologies.aprovaa
 ### 12.4 Atualizações OTA (opcional)
 
 EAS Update é gratuito até 1.000 usuários ativos por mês (Starter inclui 3.000; Production, 50.000). Sem EAS Update, toda mudança segue por versão de loja e não há custo. Se for adotado, a contagem de usuários ativos precisa ser acompanhada, e a equipe avisa antes de ultrapassar o limite.
+
+### 12.5 Pacote de questões no build
+
+O app importa `assets/content/pack.json` e lê `assets/content/revision.json` para saber se o pacote mudou. Os dois ficam **fora do Git**, porque o repositório é público e o que entra nele não sai do histórico. O `postinstall` (`infra/pacote/preparar.mjs`) os cria antes do typecheck, dos testes e do bundle:
+
+| Variável | Resultado |
+| --- | --- |
+| nenhuma | pacote vazio (revisão 0), ou o que já estiver na máquina |
+| `CONTENT_PACK_URL` | baixa o pacote por HTTPS |
+| `CONTENT_PACK_FILE` | copia um arquivo da máquina |
+
+Com uma origem configurada, qualquer falha derruba o build. Sem origem, o app é montado com o estado vazio. O log mostra `pacote de questões: revisão N, M questões`: **confira essa linha antes de enviar uma versão às lojas**. Quem instalou as dependências com `--ignore-scripts` roda `node infra/pacote/preparar.mjs`.
+
+O pacote não vai como arquivo de segredo do EAS porque uma variável secreta guarda até 32 KiB ([perguntas frequentes](https://docs.expo.dev/eas/environment-variables/faq/)). O que o EAS guarda é o endereço.
+
+**O que fazer quando houver provas publicadas** (exige o servidor e as contas da Oracle e do EAS):
+
+1. No servidor, em `infra/`, gere o pacote numa pasta em que o usuário 1000 grave (o comando chega com a mudança do backend que cria o pacote):
+   `docker compose run --rm -v "<pasta>:/saida" acervo node src/bootstrap/content.ts pack /saida/pack.json --database aprovaai`
+2. Envie `pack.json` ao bucket privado `aprovaai-provas`, no prefixo `pacote/`.
+3. Na Console da Oracle, crie um *pre-authenticated request* **só de leitura e só desse objeto**. A validade é obrigatória e você escolhe o prazo ([documentação](https://docs.oracle.com/iaas/Content/Object/Tasks/usingpreauthenticatedrequests.htm)). Copie o endereço na hora da criação.
+4. Guarde o endereço no EAS, uma vez por ambiente (`production` e, se quiser o acervo nos candidatos, `preview`):
+   `eas env:set --name CONTENT_PACK_URL --value "<endereço>" --environment production --visibility secret`
+5. A cada publicação de conteúdo, gere o pacote, substitua o objeto e faça um build novo. Quem já tem o app recebe as correções pela API, sem esperar o build.
+
+O endereço dá acesso ao pacote inteiro, com os gabaritos: trate como segredo. Se vazar, apague o *pre-authenticated request* e crie outro. Depois de vencido, o build falha na instalação até o endereço ser trocado. Num build local (`eas build --local` ou `npx expo run`), use `CONTENT_PACK_FILE`.
+
+**Trava contra publicar o conteúdo.** O CI roda `node infra/pacote/conferir.mjs`, que falha se os dois arquivos ou outro JSON com questões estiver rastreado. O CI só avisa depois do push; para barrar antes, ligue o hook uma vez em cada clone: `git config core.hooksPath infra/pacote/hooks`. Dados de teste com questões inventadas vão em `.ts`, não em `.json`.
 
 ## 13. Observabilidade e alertas
 

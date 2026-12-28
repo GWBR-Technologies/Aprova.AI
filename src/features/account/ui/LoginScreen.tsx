@@ -5,6 +5,7 @@ import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
 import { DeveloperCredit, Wordmark } from '@/components/Brand';
 import { Button } from '@/components/Button';
+import { OfflineNotice } from '@/components/OfflineNotice';
 import { Screen } from '@/components/Screen';
 import { Spacing } from '@/constants/theme';
 import { ApiRequestError } from '@/core/api/errors';
@@ -17,6 +18,7 @@ import {
   type ProviderCredential,
 } from '@/core/api/provider-sign-in';
 import { useSessionState } from '@/core/api/use-session';
+import { useIsOnline } from '@/hooks/use-is-online';
 import type { IdentityProvider } from '@contracts/auth/auth';
 
 /** O `409` do login é a conta ainda em exclusão, e a mensagem do servidor já vem pronta para o aluno. */
@@ -33,6 +35,7 @@ const getCredential: Record<IdentityProvider, () => Promise<ProviderCredential |
 
 export function LoginScreen() {
   const state = useSessionState();
+  const online = useIsOnline();
   const [pending, setPending] = useState<IdentityProvider | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [appleAvailable, setAppleAvailable] = useState(false);
@@ -82,11 +85,12 @@ export function LoginScreen() {
       {error ? <Banner tone="error" announce message={error} /> : null}
 
       <View style={styles.actions}>
+        {!online ? <OfflineNotice message="Para entrar é preciso internet." /> : null}
         <Button
           label="Continuar com Google"
           variant="accent"
           loading={pending === 'google'}
-          disabled={pending !== null && pending !== 'google'}
+          disabled={!online || (pending !== null && pending !== 'google')}
           onPress={() => void signIn('google')}
         />
         {appleAvailable ? (
@@ -94,7 +98,7 @@ export function LoginScreen() {
             label="Continuar com Apple"
             variant="outline"
             loading={pending === 'apple'}
-            disabled={pending !== null && pending !== 'apple'}
+            disabled={!online || (pending !== null && pending !== 'apple')}
             onPress={() => void signIn('apple')}
           />
         ) : null}

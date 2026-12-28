@@ -21,6 +21,7 @@ Inclui o que já está implementado e à espera de merge. E-mail e nome **não**
 | `write.essays`, `read.essay_view` | Texto da redação (com a foto, a transcrição), resultado, datas | Sim, e o texto pode conter qualquer coisa que o aluno escreveu | Indefinida |
 | `write.ai_usage` | Redação, modelo, tokens, custo | Ligado ao aluno pela redação | Indefinida |
 | `write.question_answers`, `write.mock_exams`, `read.mock_exam_view`, `read.performance_summary` | Respostas e resultados | Sim | Indefinida |
+| Progresso por questão (projeção proposta) | Última resposta, erros e datas de revisão | Sim | Até a exclusão da conta |
 | `write.study_profiles`, `read.study_profile_view` | Vestibular, prazo, rotina, área mais difícil, metas, preferências | Sim | Indefinida |
 | `write.study_schedules`, blocos e `read.study_schedule_view` | Dias, horários e **título livre** dos blocos | Sim | Indefinida |
 | `write.focus_sessions`, `write.routine_progress`, `read.focus_daily` | Horários e duração do estudo | Sim | Indefinida |
@@ -36,6 +37,7 @@ Inclui o que já está implementado e à espera de merge. E-mail e nome **não**
 | Token de renovação | Armazenamento seguro | Logout |
 | Comandos pendentes (e o texto, hoje) | SQLite | O corpo é apagado após o `202` |
 | Fotos da redação | Arquivos do app | Após o envio confirmado |
+| Respostas e cópias de progresso, cronograma e perfil (propostos) | SQLite | Exclusão de conta ([questões no app](questoes-no-app-e-offline.md) §5) |
 
 ### 1.3 Com terceiros
 
@@ -46,6 +48,7 @@ Inclui o que já está implementado e à espera de merge. E-mail e nome **não**
 | Expo (push) | Token do aparelho e o aviso, só com identificadores | Envio ainda não testado. |
 | Google e Apple | O próprio login | Os provedores entregam um token de identidade; o backend guarda só o identificador. |
 | Coletor de métricas e logs | Identificadores técnicos | Ver o guia de DevOps. |
+| Intermediário de assinaturas (proposto) | Identificador da conta e histórico de compras | Ver [`assinatura-premium.md`](assinatura-premium.md) §8. |
 
 Vários desses serviços ficam fora do Brasil. A transferência internacional tem regras próprias ([LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm), art. 33). `[PRECISA ESCLARECER: mecanismo de transferência, com o jurídico]`
 

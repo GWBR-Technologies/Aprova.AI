@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState, type ReactElement } from 'react';
 import { ActivityIndicator, Alert, StyleSheet } from 'react-native';
 
-import type { ExamPaperQuestionsView, ForeignLanguage } from '@contracts/queries/get-exam-paper-questions.query';
+import type { ForeignLanguage } from '@contracts/queries/get-exam-paper-questions.query';
 
 import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
@@ -14,9 +14,11 @@ import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Spacing } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
+import type { LibraryPaper } from '@/core/content/library';
+import { useIsOnline } from '@/hooks/use-is-online';
 
 import { discardMockExam, startMockExam } from '../commands/start-mock-exam.command';
-import { formatDuration, LanguageLabels, languagesOf, paperTitle } from '../queries/attempt.mapper';
+import { formatDuration, LanguageLabels, languagesOf, paperTitle, withoutAnswerKey } from '../queries/attempt.mapper';
 import { attemptKey, useAttempt, useExamPaper } from '../queries/use-mock-exams.query';
 
 export function MockExamStartScreen({ paperId }: { paperId: string }) {
@@ -64,11 +66,11 @@ function Start({ userId, paperId }: { userId: string; paperId: string }) {
   return (
     <Screen header={header}>
       {paper.isError ? (
-        <Banner tone="error" announce message="Não foi possível carregar a prova. Verifique a conexão e tente de novo.">
+        <Banner tone="error" announce message="Não foi possível ler a prova guardada no aparelho.">
           <Button label="Tentar de novo" variant="outline" onPress={() => void paper.refetch()} />
         </Banner>
-      ) : paper.isPaused ? (
-        <Banner tone="warning" message="Sem conexão. Para começar, a prova precisa ser baixada com internet." />
+      ) : paper.data === null ? (
+        <Banner tone="info" message="Esta prova não está mais disponível." />
       ) : (
         <ActivityIndicator accessibilityLabel="Carregando a prova" />
       )}
@@ -76,13 +78,15 @@ function Start({ userId, paperId }: { userId: string; paperId: string }) {
   );
 }
 
-function Ready({ userId, view, header }: { userId: string; view: ExamPaperQuestionsView; header: ReactElement }) {
+function Ready({ userId, view, header }: { userId: string; view: LibraryPaper; header: ReactElement }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [language, setLanguage] = useState<ForeignLanguage | null>(null);
   const [download, setDownload] = useState<{ done: number; total: number } | null>(null);
   const [starting, setStarting] = useState(false);
   const [failed, setFailed] = useState(false);
+  const online = useIsOnline();
+  const needsConnection = !online && view.paper.requiresConnection;
   const languages = languagesOf(view.questions);
   const chosen = language ?? (languages.length === 1 ? languages[0] : null);
 
@@ -93,7 +97,7 @@ function Ready({ userId, view, header }: { userId: string; view: ExamPaperQuesti
       await startMockExam({
         userId,
         paper: view.paper,
-        questions: view.questions,
+        questions: view.questions.map(withoutAnswerKey),
         foreignLanguage: chosen,
         onProgress: (done, total) => setDownload({ done, total }),
       });
@@ -115,8 +119,8 @@ function Ready({ userId, view, header }: { userId: string; view: ExamPaperQuesti
           label="Começar o simulado"
           variant="accent"
           loading={starting}
-          disabled={languages.length > 0 && !chosen}
-          disabledReason="Escolha a língua estrangeira."
+          disabled={needsConnection || (languages.length > 0 && !chosen)}
+          disabledReason={needsConnection ? 'Esta prova tem imagens e só começa com internet.' : 'Escolha a língua estrangeira.'}
           onPress={() => void start()}
         />
       }

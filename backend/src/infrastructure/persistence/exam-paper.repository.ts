@@ -1,4 +1,4 @@
-import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 
 import type { ExamPaperCatalog } from '../../application/ports/exam-paper.port.ts';
 import type { Executor } from './database.ts';
@@ -53,13 +53,28 @@ export function examPaperCatalog(db: Executor): ExamPaperCatalog {
         .orderBy(questions.id, desc(answerKeys.version));
     },
 
+    async lockAnswered(questionIds) {
+      if (questionIds.length === 0) return [];
+      // Um parâmetro só: a reconstrução passa de uma vez todas as questões do aluno.
+      const answered = sql`${questions.id} = ANY(${sql.param(questionIds)}::uuid[])`;
+      const paperIds = db.select({ id: questions.paperId }).from(questions).where(answered);
+      await db.select({ id: examPapers.id }).from(examPapers).where(inArray(examPapers.id, paperIds)).orderBy(asc(examPapers.id)).for('share');
+      // Comando à parte: só enxerga um gabarito confirmado enquanto o bloqueio era esperado quem lê depois dele.
+      return db
+        .selectDistinctOn([questions.id], { id: questions.id, exam: examPapers.exam, area: questions.area, subject: questions.subject, ...currentKey })
+        .from(questions)
+        .innerJoin(examPapers, eq(examPapers.id, questions.paperId))
+        .innerJoin(answerKeys, eq(answerKeys.questionId, questions.id))
+        .where(answered)
+        .orderBy(questions.id, desc(answerKeys.version));
+    },
+
     async answerableOptions(questionId, answerKeyVersion) {
       const [row] = await db
         .select({ options: sql<OptionId[]>`jsonb_path_query_array(${questions.options}, '$[*].id')` })
         .from(questions)
-        .innerJoin(examPapers, eq(examPapers.id, questions.paperId))
         .innerJoin(answerKeys, and(eq(answerKeys.questionId, questions.id), eq(answerKeys.version, answerKeyVersion)))
-        .where(and(eq(questions.id, questionId), eq(questions.published, true), eq(examPapers.status, 'published')));
+        .where(eq(questions.id, questionId));
       return row?.options ?? null;
     },
   };

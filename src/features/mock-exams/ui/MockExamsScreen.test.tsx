@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import type { ExamPaperListView } from '@contracts/queries/get-exam-paper-list.query';
+import type { PackPaper } from '@contracts/content/content-pack';
 import type { MockExamHistoryView } from '@contracts/queries/get-mock-exam-history.query';
 
+import type { ContentLibrary } from '@/core/content/library';
+import { contentPack, testLibrary } from '@/core/content/library.testing';
 import type { MockAttempt } from '@/core/storage/mock-attempt';
 
 import { MockExamsScreen } from './MockExamsScreen';
@@ -21,10 +23,18 @@ jest.mock('expo-router', () => {
 });
 jest.mock('@/core/api/use-session', () => ({ useSessionState: () => ({ status: 'signedIn', userId: 'user-1' }) }));
 jest.mock('@/core/api/http', () => ({ apiGet: (path: string) => mockApiGet(path) }));
-jest.mock('@/core/outbox/instance', () => ({ listOutbox: async () => [] }));
+const mockListOutbox = jest.fn<Promise<unknown[]>, []>();
+jest.mock('@/core/outbox/instance', () => ({ listOutbox: () => mockListOutbox() }));
+let mockLibrary: ContentLibrary;
+jest.mock('@/core/content/instance', () => ({
+  get library() {
+    return mockLibrary;
+  },
+}));
 jest.mock('@/core/study/profile', () => ({ useStudyProfile: () => ({ data: { targetExam: 'fuvest' } }) }));
 jest.mock('@/core/storage/mock-attempt', () => ({ loadAttempt: (userId: string) => mockLoadAttempt(userId) }));
-jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
+let mockOnline = true;
+jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => mockOnline }));
 
 const paper = {
   paperId: 'paper-1',
@@ -36,13 +46,11 @@ const paper = {
   questionCount: 80,
   version: 1,
 };
+const packed: PackPaper = { ...paper, mockExam: true, requiresConnection: false };
 
-function answer(papers: ExamPaperListView['items'], history: MockExamHistoryView['items'] = []) {
-  mockApiGet.mockImplementation(async (path) =>
-    path.startsWith('/v1/exam-papers')
-      ? { items: papers, asOf: '2030-11-01T12:00:00Z' }
-      : { items: history, nextBefore: null, asOf: '2030-11-01T12:00:00Z' },
-  );
+function answer(papers: PackPaper[], history: MockExamHistoryView['items'] = []) {
+  mockLibrary = testLibrary(contentPack({ papers }));
+  mockApiGet.mockResolvedValue({ items: history, nextBefore: null, asOf: '2030-11-01T12:00:00Z' });
 }
 
 let client: QueryClient;
@@ -59,11 +67,25 @@ async function renderScreen() {
 describe('MockExamsScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockOnline = true;
+    mockListOutbox.mockResolvedValue([]);
     mockLoadAttempt.mockResolvedValue(null);
     answer([]);
   });
 
   afterEach(() => client.clear());
+
+  it('sem conexão, mostra só os simulados que ainda estão na fila', async () => {
+    mockOnline = false;
+    const row = (resourceId: string, state: string) => ({ route: 'complete-mock-exam', resourceId, state, createdAt: Date.UTC(2030, 10, 1) });
+    mockListOutbox.mockResolvedValue([row('mock-1', 'queued-locally'), row('mock-2', 'received')]);
+    await renderScreen();
+
+    expect(await screen.findByRole('button', { name: /Aguardando envio/ })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /Corrigindo/ })).not.toBeOnTheScreen();
+    expect(screen.getByText('Os resultados já corrigidos aparecem com internet.')).toBeOnTheScreen();
+    expect(screen.queryByText('Os simulados que você concluir aparecem aqui.')).not.toBeOnTheScreen();
+  });
 
   it('sem prova publicada diz isso, sem provas nem resultados de exemplo', async () => {
     await renderScreen();
@@ -71,11 +93,20 @@ describe('MockExamsScreen', () => {
     expect(await screen.findByText('Ainda não há provas publicadas neste vestibular.')).toBeOnTheScreen();
     expect(await screen.findByText('Os simulados que você concluir aparecem aqui.')).toBeOnTheScreen();
     expect(screen.queryByText('EM ANDAMENTO')).not.toBeOnTheScreen();
-    expect(mockApiGet).toHaveBeenCalledWith('/v1/exam-papers?exam=fuvest');
+  });
+
+  it('sem conexão, mostra só a prova sem imagem e avisa que há outras', async () => {
+    mockOnline = false;
+    answer([packed, { ...packed, paperId: 'paper-2', year: 2029, requiresConnection: true }]);
+    await renderScreen();
+
+    expect(await screen.findByRole('button', { name: 'Fazer o simulado Fuvest 2030 · 1ª fase' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /Fuvest 2029/ })).not.toBeOnTheScreen();
+    expect(screen.getByText('Algumas provas precisam de internet e estão escondidas.')).toBeOnTheScreen();
   });
 
   it('lista as provas do vestibular do perfil e abre a escolhida', async () => {
-    answer([paper]);
+    answer([packed]);
     await renderScreen();
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Fazer o simulado Fuvest 2030 · 1ª fase' }));
