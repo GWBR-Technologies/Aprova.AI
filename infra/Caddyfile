@@ -25,6 +25,26 @@
 		respond 404
 	}
 
+	# Página web de exclusão de conta (exigência do Google Play), no mesmo endereço da API: por isso a API não
+	# precisa liberar outra origem no navegador. Nada de terceiro é carregado nela.
+	redir /excluir-conta /excluir-conta/ permanent
+
+	handle_path /excluir-conta/* {
+		root * /srv/excluir-conta
+		header {
+			Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+			Referrer-Policy "no-referrer"
+			X-Content-Type-Options "nosniff"
+			Cache-Control "no-cache"
+		}
+		# Os identificadores vêm de caddy.env. Sem eles, a página avisa que a exclusão pela web não está disponível.
+		@config path /config.json
+		templates @config {
+			mime application/json
+		}
+		file_server
+	}
+
 	handle {
 		reverse_proxy api:3000 {
 			health_uri /healthz
