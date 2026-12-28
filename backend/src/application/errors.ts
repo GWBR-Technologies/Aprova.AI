@@ -1,4 +1,5 @@
 import type { EssayPagesMissingDetails, EssayQuotaExceededDetails, EssaySubmissionLimitDetails } from '@contracts/api-error.ts';
+import type { FeedbackLimitDetails } from '@contracts/commands/submit-feedback.command.ts';
 
 // Erros de regra que a camada api traduz para o ApiError do §1.7. Lançá-los dentro de
 // UnitOfWork.run desfaz a transação inteira, inclusive a reivindicação do commandId.
@@ -34,6 +35,21 @@ export class EssaySubmissionLimitReached extends Error {
   }
 }
 
+export class FeedbackLimitReached extends Error {
+  readonly details: FeedbackLimitDetails;
+
+  constructor(details: FeedbackLimitDetails) {
+    super('Limite diário de relatos atingido');
+    this.details = details;
+  }
+}
+
+export class RefreshLimitReached extends Error {
+  constructor() {
+    super('Limite de pedidos de atualização da assinatura atingido');
+  }
+}
+
 export class EssayPagesMissing extends Error {
   readonly details: EssayPagesMissingDetails;
 
@@ -65,6 +81,13 @@ export class Unauthenticated extends Error {
 export class AccountDeleting extends Error {
   constructor() {
     super('Conta em exclusão');
+  }
+}
+
+/** Login que pediu para não criar conta, com uma identidade que não tem uma. */
+export class AccountNotFound extends Error {
+  constructor() {
+    super('Conta não encontrada');
   }
 }
 

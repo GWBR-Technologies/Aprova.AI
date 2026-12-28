@@ -46,6 +46,12 @@ function contentLibrary(db: Executor): ContentLibrary {
     and(eq(examPapers.exam, p.exam), eq(examPapers.year, p.year), eq(examPapers.application, p.application), eq(examPapers.stage, p.stage));
 
   return {
+    async addTopics(list) {
+      if (list.length === 0) return 0;
+      const added = await db.insert(topics).values(list).onConflictDoNothing().returning({ id: topics.id });
+      return added.length;
+    },
+
     async topicId(subject, name) {
       const [row] = await db.select({ id: topics.id }).from(topics).where(and(eq(topics.subject, subject), eq(topics.name, name)));
       return row?.id ?? null;

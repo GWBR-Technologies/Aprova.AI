@@ -65,6 +65,16 @@ describe.skipIf(!url)('integração com PostgreSQL', () => {
     expect(result.rows).toHaveLength(2);
   });
 
+  it('procura a conta pela identidade sem criar', async () => {
+    const uow = drizzleUnitOfWork(db);
+    const subject = randomUUID();
+
+    expect(await uow.run((tx) => tx.users.find('apple', subject))).toBeNull();
+    const created = await uow.run((tx) => tx.users.findOrCreate('apple', subject));
+    expect(await uow.run((tx) => tx.users.find('apple', subject))).toBe(created);
+    expect(await uow.run((tx) => tx.users.find('google', subject))).toBeNull();
+  });
+
   it('duas submissões simultâneas com 4 usos: só uma passa', async () => {
     await premium();
     await db.insert(essayQuota).values({ userId, period: '2026-10', used: 4 });

@@ -30,3 +30,13 @@ function parsePositive(name: string, raw: string, check: (n: number) => boolean)
   if (!check(value) || value <= 0) throw new Error(`Variável de ambiente inválida: ${name}`);
   return value;
 }
+
+/** Origem de um site, como `https://exemplo.com`, sem barra no fim. HTTP só vale na própria máquina. */
+export function originEnv(name: string): string | undefined {
+  const raw = optionalEnv(name);
+  if (raw === undefined) return undefined;
+  const url = URL.canParse(raw) ? new URL(raw) : null;
+  const secure = url?.protocol === 'https:' || (url?.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname));
+  if (!secure || url?.origin !== raw) throw new Error(`Variável de ambiente inválida: ${name}`);
+  return raw;
+}

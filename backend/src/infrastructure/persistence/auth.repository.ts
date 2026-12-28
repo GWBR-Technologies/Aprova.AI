@@ -8,7 +8,17 @@ import type { Executor } from './database.ts';
 import { refreshTokens, users } from './schema.ts';
 
 export function userRepository(db: Executor): UserRepository {
+  const find: UserRepository['find'] = async (provider, subject) => {
+    const [user] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.provider, provider), eq(users.providerSub, subject)));
+    return user?.id ?? null;
+  };
+
   return {
+    find,
+
     async findOrCreate(provider, subject) {
       const inserted = await db
         .insert(users)
@@ -17,12 +27,9 @@ export function userRepository(db: Executor): UserRepository {
         .returning({ id: users.id });
       if (inserted[0]) return inserted[0].id;
 
-      const [existing] = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(and(eq(users.provider, provider), eq(users.providerSub, subject)));
+      const existing = await find(provider, subject);
       if (!existing) throw new Error('Usuário não encontrado depois do conflito de inserção');
-      return existing.id;
+      return existing;
     },
   };
 }

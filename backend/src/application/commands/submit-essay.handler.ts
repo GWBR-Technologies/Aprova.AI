@@ -64,6 +64,8 @@ export function makeSubmitEssayHandler(deps: Deps) {
           themeVersion: theme.version,
           pageCount,
           quotaPeriod,
+          // O envio pode ter esperado a conexão voltar: vale o dia em que o aluno mandou.
+          submittedAt: new Date(Math.min(Date.parse(cmd.issuedAt), now.getTime())),
         });
         if (!created) throw new InvalidCommand('essayId já usado por outro comando');
 

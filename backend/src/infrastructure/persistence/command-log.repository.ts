@@ -1,4 +1,4 @@
-import { and, eq, lt, sql } from 'drizzle-orm';
+import { and, count, eq, gte, lt, sql } from 'drizzle-orm';
 
 import { CommandIdConflict } from '../../application/errors.ts';
 import type { CommandLogRepository } from '../../application/ports/command-log.port.ts';
@@ -46,6 +46,14 @@ export function commandLogRepository(db: Executor): CommandLogRepository {
         .update(commandLog)
         .set({ response })
         .where(and(eq(commandLog.userId, userId), eq(commandLog.commandId, commandId)));
+    },
+
+    async countSince(userId, type, since) {
+      const [row] = await db
+        .select({ total: count() })
+        .from(commandLog)
+        .where(and(eq(commandLog.userId, userId), eq(commandLog.commandType, type), gte(commandLog.receivedAt, since)));
+      return row?.total ?? 0;
     },
 
     async deleteReceivedBefore(before) {
