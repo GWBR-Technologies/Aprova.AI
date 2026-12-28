@@ -140,7 +140,8 @@ Um comando ou uma consulta só existe no código depois de entrar nestas tabelas
 | `GetEssay` | `GET /v1/essays/{essayId}` | Estado e, quando houver, resultado ou falha de uma redação. | Inicial |
 | `GetEssayList` | `GET /v1/me/essays` | Redações do aluno, paginadas, sem o resultado. | Aprovada em 27/12/2026 |
 | `GetEntitlements` | `GET /v1/me/entitlements` | Plano e cota de correção (exceção do §14). | Inicial |
-| `GetPerformanceSummary` | `GET /v1/me/performance` | Desempenho. Os indicadores seguem em aberto. | Inicial, sem projetor |
+| `GetPerformanceSummary` | `GET /v1/me/performance` | Questões e acertos, simulados, redações e foco, sem nota estimada ([`specs/desempenho-e-revisao.md`](specs/desempenho-e-revisao.md)). | Inicial, sem projetor; indicadores propostos |
+| `GetReviewQueue` | `GET /v1/me/review-queue` | Questões erradas que venceram para revisão. | Proposta |
 | `GetMockExamHistory` | `GET /v1/me/mock-exams` | Histórico de simulados. | Inicial |
 | `GetMockExamResult` | `GET /v1/mock-exams/{mockExamId}` | Estado e resultado de um simulado. | Inicial |
 | `GetConsents` | `GET /v1/me/consents` | Consentimentos do aluno (exceção do §14). | Aprovada em 27/12/2026 |

@@ -9,6 +9,7 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | [Redação por foto](redacao-por-foto.md) | Envio, limites, cota, transcrição e retenção | Contrato, bibliotecas e retenção da foto aprovados; limites e provedor em aberto |
 | [Correção de redação](correcao-redacao.md) | Rubrica, resultado, validação e custo | Aprovada para o Enem; Fuvest e validação da amostra em aberto |
 | [Questões e simulados](questoes-e-simulados.md) | Acervo, licença, carga, gabarito e nota | Acervo, decisões e imagens das provas aprovados; demais contratos propostos |
+| [Desempenho e revisão de erros](desempenho-e-revisao.md) | Indicadores, fila de revisão e treino sem recomeçar | Proposta |
 | [Privacidade e exclusão de conta](privacidade-e-exclusao-de-conta.md) | Inventário, consentimento, exclusão e retenção | Consentimento e exclusão aprovados; o resto depende do produto e de parecer jurídico |
 
 ## O que já está decidido
@@ -37,7 +38,8 @@ As especificações desta pasta detalham temas que ainda não têm contrato. Ela
 | Parecer sobre o Enem e autorizações da Fuvest e da Comvest | Jurídico e bancas | [Questões](questoes-e-simulados.md) §3 | Primeira carga de conteúdo |
 | Idade mínima, anúncios, página de exclusão na web, demais prazos e transferência internacional | Produto e jurídico | [Privacidade](privacidade-e-exclusao-de-conta.md) §8 | Publicação nas lojas |
 | Assinatura, preço e ativação do Premium | Produto | Fora destas especificações | Venda do Premium |
-| Fila de revisão, indicadores de desempenho, sequência e XP | Produto | Fora destas especificações | As telas correspondentes |
+| Regras de desempenho e de revisão | Produto | [Desempenho](desempenho-e-revisao.md) §7 | Aprovação das telas |
+| Sequência, XP e conquistas | Produto | Fora destas especificações | As telas correspondentes |
 
 ## Ordem sugerida
 

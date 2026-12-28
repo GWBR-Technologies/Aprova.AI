@@ -21,6 +21,7 @@ Inclui o que já está implementado e à espera de merge. E-mail e nome **não**
 | `write.essays`, `read.essay_view` | Texto da redação (com a foto, a transcrição), resultado, datas | Sim, e o texto pode conter qualquer coisa que o aluno escreveu | Indefinida |
 | `write.ai_usage` | Redação, modelo, tokens, custo | Ligado ao aluno pela redação | Indefinida |
 | `write.question_answers`, `write.mock_exams`, `read.mock_exam_view`, `read.performance_summary` | Respostas e resultados | Sim | Indefinida |
+| Progresso por questão (projeção proposta) | Última resposta, erros e datas de revisão | Sim | Até a exclusão da conta |
 | `write.study_profiles`, `read.study_profile_view` | Vestibular, prazo, rotina, área mais difícil, metas, preferências | Sim | Indefinida |
 | `write.study_schedules`, blocos e `read.study_schedule_view` | Dias, horários e **título livre** dos blocos | Sim | Indefinida |
 | `write.focus_sessions`, `write.routine_progress`, `read.focus_daily` | Horários e duração do estudo | Sim | Indefinida |
