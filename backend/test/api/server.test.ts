@@ -846,3 +846,46 @@ describe('relatos de problemas', () => {
     });
   });
 });
+
+describe('página web de exclusão de conta', () => {
+  const origin = 'https://exclusao.exemplo.com';
+  const preflight = (app: FastifyInstance, url: string, from = origin) =>
+    app.inject({ method: 'OPTIONS', url, headers: { origin: from, 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization,content-type' } });
+
+  it('sem configuração, nenhuma resposta libera o navegador', async () => {
+    const app = await buildServer(deps());
+    const login = await app.inject({ method: 'POST', url: '/v1/auth/login', headers: { origin }, payload: { provider: 'google', idToken: 'x' } });
+    expect(login.statusCode).toBe(200);
+    expect(login.headers['access-control-allow-origin']).toBeUndefined();
+    expect((await preflight(app, '/v1/auth/login')).statusCode).toBe(404);
+  });
+
+  it('libera só o login e o pedido de exclusão, e só para a origem dela', async () => {
+    const app = await buildServer(deps({ webOrigin: origin }));
+    for (const url of ['/v1/auth/login', '/v1/commands/request-account-deletion']) {
+      const allowed = await preflight(app, url);
+      expect(allowed.statusCode).toBe(204);
+      expect(allowed.headers).toMatchObject({
+        vary: 'Origin',
+        'access-control-allow-origin': origin,
+        'access-control-allow-methods': 'POST',
+        'access-control-allow-headers': 'authorization, content-type',
+      });
+      const other = await preflight(app, url, 'https://outro.exemplo.com');
+      expect(other.headers['access-control-allow-origin']).toBeUndefined();
+      expect(other.headers['access-control-allow-headers']).toBeUndefined();
+    }
+    const essays = await app.inject({ url: '/v1/me/essays', headers: { ...auth, origin } });
+    expect(essays.statusCode).toBe(200);
+    expect(essays.headers['access-control-allow-origin']).toBeUndefined();
+    expect((await preflight(app, '/v1/commands/submit-essay')).statusCode).toBe(404);
+  });
+
+  it('a página consegue ler também a recusa', async () => {
+    const app = await buildServer(deps({ webOrigin: origin }));
+    const res = await app.inject({ method: 'POST', url: '/v1/commands/request-account-deletion', headers: { origin }, payload: {} });
+    expect(res.statusCode).toBe(401);
+    expect(res.headers['access-control-allow-origin']).toBe(origin);
+    expect(res.json<ApiError>().code).toBe('UNAUTHENTICATED');
+  });
+});

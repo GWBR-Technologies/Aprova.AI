@@ -57,7 +57,7 @@ import { subscriptionRepository } from '../infrastructure/persistence/subscripti
 import { studyReadStore } from '../infrastructure/persistence/study-read-models.repository.ts';
 import { drizzleUnitOfWork } from '../infrastructure/persistence/unit-of-work.ts';
 import { createProducerConnection } from '../infrastructure/queue/connections.ts';
-import { intEnv, optionalEnv, requireEnv } from './env.ts';
+import { intEnv, optionalEnv, originEnv, requireEnv } from './env.ts';
 import { onShutdown } from './shutdown.ts';
 import { cachedContentImagesFromEnv, essayImagesFromEnv, storageClientFromEnv } from './storage.ts';
 import { teamKeysFromEnv } from './team-keys.ts';
@@ -98,7 +98,8 @@ const accessTokens = jwtAccessTokens({
 });
 const identity = oidcIdentityProvider({
   googleClientIds: requireEnv('GOOGLE_CLIENT_IDS').split(',').map((id) => id.trim()).filter(Boolean),
-  appleClientId: requireEnv('APPLE_CLIENT_ID'),
+  // O login web da Apple usa outro identificador, o Services ID da página de exclusão de conta.
+  appleClientIds: [requireEnv('APPLE_CLIENT_ID'), optionalEnv('APPLE_WEB_CLIENT_ID')].filter((id) => id !== undefined),
 });
 
 const commandDeps = { uow, now, newId: randomUUID };
@@ -123,6 +124,7 @@ const app = await buildServer({
     refresh: makeRefreshHandler(authDeps),
     logout: makeLogoutHandler({ uow, now }),
   },
+  webOrigin: originEnv('ACCOUNT_DELETION_WEB_ORIGIN'),
   team: verifyTeamKey ? { verifyKey: verifyTeamKey, getFeedback: makeGetTeamFeedbackHandler({ feedback: feedbackReader(db), now }) } : undefined,
   createEssayUpload: makeCreateEssayUploadHandler({ uow, images, now, rules: essayRules, ttlMs: ESSAY_UPLOAD_TTL_MS }),
   commands: {

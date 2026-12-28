@@ -35,6 +35,7 @@ import { registerMockExamRoutes } from './routes/queries/mock-exams.routes.ts';
 import { type PerformanceQueryHandlers, registerPerformanceRoutes } from './routes/queries/performance.routes.ts';
 import { registerStudyRoutes, type StudyQueryHandlers } from './routes/queries/study.routes.ts';
 import { registerTeamFeedbackRoutes, type TeamAccess } from './routes/queries/team-feedback.routes.ts';
+import { registerWebAccess } from './web-access.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -72,6 +73,8 @@ export type ApiDeps = {
     getMockExamHistory: ReturnType<typeof makeGetMockExamHistoryHandler>;
     getMockExamResult: ReturnType<typeof makeGetMockExamResultHandler>;
   };
+  /** Origem da página web de exclusão de conta. Sem ela, nenhum navegador alcança a API. */
+  webOrigin?: string;
   /** Consultas da equipe. Sem chave configurada, a rota não existe. */
   team?: TeamAccess;
 };
@@ -101,7 +104,8 @@ export async function buildServer(deps: ApiDeps): Promise<FastifyInstance> {
   }
   registerErrorHandler(app);
 
-  // CORS fica desligado: o app nativo não precisa dele (§12.4 do guia).
+  // O app nativo não precisa de CORS: só a página de exclusão de conta, se configurada (§12.4 do guia).
+  if (deps.webOrigin) registerWebAccess(app, deps.webOrigin);
   await app.register(helmet);
   // Memória local em vez do Redis: a API continua aceitando comandos com o Redis fora do ar.
   await app.register(rateLimit, {
