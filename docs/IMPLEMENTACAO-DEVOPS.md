@@ -25,6 +25,7 @@ Guia para a equipe de infraestrutura, integração e entrega contínuas e opera�
 19. [Ordem de implementação e critérios de aceite](#19-ordem-de-implementação-e-critérios-de-aceite)
 20. [Checklist de go-live e pendências](#20-checklist-de-go-live-e-pendências)
 21. [Estado da implementação e desvios](#21-estado-da-implementação-e-desvios)
+22. [Contas e acessos: o passo a passo de quem responde pelo projeto](#22-contas-e-acessos-o-passo-a-passo-de-quem-responde-pelo-projeto)
 
 ## 1. Base comum a todas as equipes
 
@@ -76,7 +77,7 @@ Duas observações que importam para todos. Primeiro, as regras do projeto citam
 | D6 | A IA só é chamada por Workers, atrás de `AiPort`. |
 | D7 | Repositório único: app Expo na raiz, `backend/` e `contracts/`, sem workspaces nesta fase. |
 | D8 | O lado de leitura é eventualmente consistente; a interface mostra estados explícitos. |
-| D9 | Correção de redação por IA é exclusiva do plano `PREMIUM`, com 4 correções por mês (§1.6). |
+| D9 | Correção de redação por IA é exclusiva do plano `PREMIUM`, com 5 correções por mês (§1.6). |
 | D10 | Todo recurso precisa de opção gratuita; custo só com aprovação explícita, exceto a IA (§1.8). |
 | D11 | Hospedagem inicial na Oracle Cloud Always Free com Docker Compose; migração planejada para o Render (pago). |
 | D12 | Lançamento em Android e iOS; as contas de desenvolvedor da Apple e do Google já existem e as licenças ficam fora do orçamento. |
@@ -105,7 +106,7 @@ A coluna de custo vale enquanto o uso ficar dentro dos limites gratuitos do §1.
 
 Esta é uma regra de produto que atravessa as três equipes.
 
-**Regra.** Apenas usuários com plano `PREMIUM` ativo podem enviar redação para correção por IA, e cada um tem direito a 4 correções por mês. A regra é aplicada pelo servidor no comando `SubmitEssay`; o app apenas reflete o resultado.
+**Regra.** Apenas usuários com plano `PREMIUM` ativo podem enviar redação para correção por IA, e cada um tem direito a 5 correções por mês (decisão de 27/12/2026). A regra é aplicada pelo servidor no comando `SubmitEssay`; o app apenas reflete o resultado. Na mesma data ficou decidido que a redação é enviada **somente por foto**; o contrato desse envio ainda será definido, e o que este guia diz sobre o texto da redação vale até lá.
 
 **Premissas a confirmar com o produto** (nenhuma foi definida na conversa de arquitetura):
 
@@ -114,7 +115,7 @@ Esta é uma regra de produto que atravessa as três equipes.
 - Uma correção já aceita é concluída mesmo que o usuário perca o Premium durante o processamento; novos envios passam a ser rejeitados.
 - A cota consumida pertence ao mês em que a redação foi aceita, mesmo que o Worker termine no mês seguinte.
 
-**Como a cota é consumida.** A reserva e a gravação da redação ocorrem na mesma transação do comando. O servidor mantém um contador por usuário e por mês e o incrementa com um `UPDATE` condicional que só tem efeito se o valor atual for menor que 4. Se nenhuma linha for afetada, a cota acabou. Isso é atômico mesmo com envios simultâneos em dois aparelhos.
+**Como a cota é consumida.** A reserva e a gravação da redação ocorrem na mesma transação do comando. O servidor mantém um contador por usuário e por mês e o incrementa com um `UPDATE` condicional que só tem efeito se o valor atual for menor que 5. Se nenhuma linha for afetada, a cota acabou. Isso é atômico mesmo com envios simultâneos em dois aparelhos.
 
 | Situação | Resultado | Cota |
 | --- | --- | --- |
@@ -128,7 +129,7 @@ Esta é uma regra de produto que atravessa as três equipes.
 
 **O que a interface precisa mostrar.** Para o usuário Premium, quantas correções restam no mês e quando renovam (`used`, `limit` e `resetsAt` vêm da consulta de direitos, §1.7). Para quem não é Premium, a oferta do Premium no ponto de envio da redação; o texto e o preço dependem do produto e não são inventados aqui. Em ambos os casos a informação vem do servidor, nunca de contagem local.
 
-**Testes exigidos para esta regra** (back-end, com apoio do front-end nas telas): usuário sem Premium; Premium com 0, 3 e 4 usos; duas submissões simultâneas com 3 usos (apenas uma passa); reenvio do mesmo `commandId`; falha permanente devolvendo a cota; virada de mês em `America/Sao_Paulo` (por exemplo 31/10 às 23h59 e 01/11 às 00h00 no horário de Brasília); e perda do Premium durante o processamento.
+**Testes exigidos para esta regra** (back-end, com apoio do front-end nas telas): usuário sem Premium; Premium com 0, 4 e 5 usos; duas submissões simultâneas com 4 usos (apenas uma passa); reenvio do mesmo `commandId`; falha permanente devolvendo a cota; virada de mês em `America/Sao_Paulo` (por exemplo 31/10 às 23h59 e 01/11 às 00h00 no horário de Brasília); e perda do Premium durante o processamento.
 
 **Em aberto (§1.8 e §14 do documento de arquitetura).** Como o usuário se torna Premium (assinatura, cobrança, preço, período de teste) ainda não foi decidido. A arquitetura isola isso atrás da `EntitlementPort`: o backend só pergunta “qual é o plano deste usuário agora?”. Enquanto a fonte real não existir, nenhuma equipe deve criar um mecanismo de concessão de Premium por conta própria.
 
@@ -230,15 +231,17 @@ Regra do projeto: toda decisão deve ter opção gratuita, exceto a IA. A tabela
 
 **Custo da IA (GPT 6.1 - Terra), único custo que cresce por usuário.** Preços por 1 milhão de tokens na página oficial de preços da OpenAI (modelo `gpt-6.1-terra`, camada padrão): entrada US$ 1,00; entrada em cache US$ 0,05; saída US$ 5,00; gravação em cache de 30 minutos US$ 1,25; de 12 horas US$ 2,50. A mesma página mostra uma segunda linha para o modelo com metade desses valores, que parece ser a camada flex ou batch (o rótulo não está explícito, por isso não é usada nas contas).
 
-As quantidades de tokens abaixo são **estimativas de arquitetura, não medições**: cerca de 3.500 tokens de entrada por correção (texto da redação mais prompt e critérios, dos quais cerca de 1.500 formam um prefixo estável) e 1.000 de saída. A tabela de custo por 1.000 assinantes Premium assume o teto de uso (todos usam as 4 correções do mês, ou seja, 4.000 correções):
+As quantidades de tokens abaixo são **estimativas de arquitetura, não medições**: cerca de 3.500 tokens de entrada por correção (texto da redação mais prompt e critérios, dos quais cerca de 1.500 formam um prefixo estável) e 1.000 de saída. A tabela de custo por 1.000 assinantes Premium assume o teto de uso (todos usam as 5 correções do mês, ou seja, 5.000 correções):
 
 | Cenário | Custo por correção | Custo por mês a cada 1.000 assinantes Premium |
 | --- | --- | --- |
-| Sem cache (3.500 de entrada e 1.000 de saída) | US$ 0,0085 | **US$ 34,00** |
-| Prefixo de 1.500 tokens servido do cache em todas as chamadas | US$ 0,0071 | US$ 28,30 |
-| Saída de 2.000 tokens, sem cache | US$ 0,0135 | US$ 54,00 |
+| Sem cache (3.500 de entrada e 1.000 de saída) | US$ 0,0085 | **US$ 42,50** |
+| Prefixo de 1.500 tokens servido do cache em todas as chamadas | US$ 0,0071 | US$ 35,50 |
+| Saída de 2.000 tokens, sem cache | US$ 0,0135 | US$ 67,50 |
 
-O custo por assinante fica em no máximo US$ 0,034 por mês no cenário base. Para estimar o custo por mil usuários totais, multiplique pela fração de assinantes: com 10% de Premium, US$ 3,40 a cada 1.000 usuários; com 25%, US$ 8,50. O cache só compensa se o prefixo for reaproveitado: escrever custa 25% a mais que a entrada comum e cada leitura economiza cerca de 95%, então basta uma leitura a cada quatro escritas para valer a pena. Todos os números serão substituídos pelo consumo real registrado pelo Worker (tabela `ai_usage`, guia do Back-End) logo nas primeiras semanas.
+O custo por assinante fica em no máximo US$ 0,0425 por mês no cenário base. Para estimar o custo por mil usuários totais, multiplique pela fração de assinantes: com 10% de Premium, US$ 4,25 a cada 1.000 usuários; com 25%, US$ 10,63. O cache só compensa se o prefixo for reaproveitado: escrever custa 25% a mais que a entrada comum e cada leitura economiza cerca de 95%, então basta uma leitura a cada quatro escritas para valer a pena. Todos os números serão substituídos pelo consumo real registrado pelo Worker (tabela `ai_usage`, guia do Back-End) logo nas primeiras semanas.
+
+**Com o envio por foto, esta estimativa precisa ser refeita.** Ela supõe a redação em texto; uma foto entra como imagem, cujo consumo de tokens depende do modelo e da resolução e não foi medido.
 
 **Custos que dependem do Premium e ainda não foram decididos.** Se o Premium for vendido pelas lojas, as comissões consultadas hoje são: Apple 15% no Small Business Program (receita de até US$ 1 milhão no ano anterior); Google Play 15% sobre assinaturas nos mercados que não estão entre os de estrutura nova (a página lista Austrália, Espaço Econômico Europeu, Japão, Reino Unido e EUA com 10% mais 5% de cobrança). Se for usado o RevenueCat para gerir assinaturas, a página informa que não há cobrança até US$ 2.500 de receita mensal rastreada e 1% acima disso (a página não esclarece se o 1% incide só sobre o excedente). Se o Premium precisa ou não usar a cobrança das lojas depende das diretrizes de cada loja e deve ser confirmado antes de implementar. Nada disso está aprovado: o item segue em aberto (§14 do documento de arquitetura).
 
@@ -258,7 +261,7 @@ O custo por assinante fica em no máximo US$ 0,034 por mês no cenário base. Pa
 | `asOf` | Instante da última projeção aplicada; indica o possível atraso do dado. |
 | Dead-letter | Fila de mensagens que esgotaram as tentativas ou falharam de forma permanente. |
 | AOF | Persistência do Redis por log de comandos, exigida pelo BullMQ em produção. |
-| Premium | Plano com direito à correção de redação por IA (4 por mês). |
+| Premium | Plano com direito à correção de redação por IA (5 por mês). |
 | MAU | Usuários ativos por mês (base de cobrança do EAS Update). |
 
 ### 1.10 Fontes consultadas em 30/10/2026
@@ -338,7 +341,7 @@ Conforme a página oficial consultada em 30/10/2026: Ampere A1 com **2 OCPUs e 1
 | Sistema operacional | 512 MB | |
 | **Total previsto** | **≈ 7,2 GB de 12 GB** | Margem para picos |
 
-Crescimento de dados (estimativa): 1.000 assinantes Premium usando as 4 correções geram 4.000 redações por mês; com texto e resultado na ordem de 5 a 15 KB cada, são cerca de 20 a 60 MB por mês. O disco não é o gargalo; o que importa é o backup e a retenção. Todos esses valores são premissas e serão medidos.
+Crescimento de dados (estimativa): 1.000 assinantes Premium usando as 5 correções geram 5.000 redações por mês; com texto e resultado na ordem de 5 a 15 KB cada, são cerca de 25 a 75 MB por mês no banco (as fotos ficam fora dele). O disco não é o gargalo; o que importa é o backup e a retenção. Todos esses valores são premissas e serão medidos.
 
 ## 4. Provisionamento na Oracle Cloud
 
@@ -375,7 +378,7 @@ Todo o procedimento vira o script `infra/scripts/bootstrap-host.sh` (idempotente
 - **Hora.** Sincronização de relógio ativa (os tokens e a cota dependem de hora correta).
 - **Memória virtual.** 2 GB de swap como rede de segurança.
 - **Ajustes para o Redis.** `vm.overcommit_memory = 1` e página enorme transparente desabilitada, que são as duas recomendações que o próprio Redis emite no log de inicialização.
-- **Docker.** Instalado do repositório oficial; `daemon.json` com rotação de logs (`json-file`, `max-size` de 10 MB, `max-file` de 5) e `live-restore`.
+- **Docker.** Instalado do repositório oficial; `daemon.json` com rotação de logs (`json-file`, `max-size` de 10 MB, `max-file` de 5) e `live-restore`. Os serviços do Compose usam o driver `journald`, com o journal do host persistente e limitado a 500 MB: é dele que o Alloy lê os logs (§13.2), e `docker compose logs` continua funcionando.
 - **Diretórios.** `/opt/aprova` (com o clone do repositório em `/opt/aprova/repo`; o Compose roda de `infra/`), `/opt/aprova/secrets` (modo 700), `/opt/aprova/backups`.
 
 ## 6. Docker Compose de produção
@@ -389,7 +392,7 @@ infra/
 ├── Caddyfile
 ├── env/                     # modelos dos arquivos de /opt/aprova/secrets (*.env.example)
 ├── observability/           # config.alloy, alerts.yml e dashboard-operacao.json
-├── scripts/                 # bootstrap-host.sh, deploy.sh, backup.sh, restore-drill.sh, create-db-logins.sh, create-monitor-role.sh
+├── scripts/                 # bootstrap-host.sh, deploy.sh, backup.sh, restore-drill.sh, restore-roles.sql, create-db-logins.sh, create-monitor-role.sh
 ├── systemd/                 # aprova-deploy.{service,timer}, aprova-backup.{service,timer}
 └── README.md
 ```
@@ -541,7 +544,7 @@ Pontos que a equipe precisa entender, linha a linha:
 - `x-app` evita repetir a imagem e a rotação de logs. Cada serviço lê `common.env` mais o seu próprio arquivo de ambiente, o que dá a cada processo só os segredos de que precisa: `OPENAI_API_KEY` existe apenas em `worker.env`, e cada serviço usa um papel de banco diferente (`api.env`, `worker.env` e `relay.env` com papéis restritos; `migrate.env` com o papel que cria o esquema e os papéis, guia do Back-End §16). A etiqueta `production` é a que o servidor persegue (§11); `IMAGE_TAG` fixa um commit específico no rollback.
 - `migrate` roda antes de API, Workers e relay (`service_completed_successfully`), com o mesmo código. Migrações precisam ser compatíveis com a versão anterior (primeiro expandir, depois contrair), porque as migrações **não são revertidas automaticamente**.
 - `postgres` e `redis` só estão na rede `data` (`internal: true`), sem saída para a internet e sem portas publicadas.
-- `worker` tem `stop_grace_period` de 150 s, maior que o tempo limite de um job da IA, para o `worker.close()` terminar o job em andamento (§9.3 do guia do Back-End). O valor deve acompanhar `AI_TIMEOUT_MS`.
+- `worker` tem `stop_grace_period` de 150 s para o `worker.close()` terminar o job em andamento (§9.3 do guia do Back-End). `AI_TIMEOUT_MS` vale para cada chamada à IA, e a redação por foto faz duas (transcrição e correção): o dobro dele precisa ficar abaixo desse prazo, ou um job interrompido é repetido e a chamada é cobrada de novo. Por isso o modelo usa 60000. Se as chamadas reais passarem disso, aumente os dois valores juntos.
 - `redis` lê a senha de um arquivo de segredo (sem aparecer em `docker inspect`) e aplica os requisitos do BullMQ: `appendonly yes` com `appendfsync everysec` e `maxmemory-policy noeviction`.
 - Os limites de memória (`deploy.resources.limits`) refletem o orçamento do §3.3 e são pontos de partida. O `postgres` fixa `shared_buffers` e afins; revise depois do teste de carga.
 - A imagem do PostgreSQL 18 mudou o layout do diretório de dados; o volume é montado em `/var/lib/postgresql` †. Confira a documentação da imagem antes do primeiro uso.
@@ -616,9 +619,9 @@ api.<seu-domínio> {
 
 | Segredo | Onde fica | Quem usa |
 | --- | --- | --- |
-| Senhas do PostgreSQL e do Redis | `/opt/aprova/secrets/postgres_password` e `redis_password` (modo 600) | Compose (secrets) |
+| Senhas do PostgreSQL, do Redis e do papel de monitoramento | `/opt/aprova/secrets/postgres_password`, `redis_password` e `postgres_monitor_password` (modo 644, dentro do diretório modo 700: os contêineres leem com usuário não root) | Compose (secrets) |
 | `common.env` (`REDIS_URL`, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `SENTRY_DSN`, limites e demais variáveis não sensíveis) | `/opt/aprova/secrets/common.env` (modo 600) | Todos os serviços |
-| `api.env`, `worker.env`, `relay.env`, `migrate.env` (cada um com a sua `DATABASE_URL` de papel restrito; `OPENAI_API_KEY` só em `worker.env`) | `/opt/aprova/secrets/` (modo 600) | O serviço correspondente |
+| `api.env`, `worker.env`, `relay.env`, `migrate.env` (cada um com a sua `DATABASE_URL` de papel restrito; `OPENAI_API_KEY` e o opcional `EXPO_ACCESS_TOKEN` só em `worker.env`) | `/opt/aprova/secrets/` (modo 600) | O serviço correspondente |
 | Chave privada de backup (`age`) | Fora da VM, com a equipe | Restauração |
 | Token do EAS (`EXPO_TOKEN`), se o CI móvel for usado | Segredos do GitHub | Fluxo de build |
 | Credenciais de loja (chave da App Store Connect, conta de serviço do Google Play) | Gerenciadas pelo EAS | `eas submit` |
@@ -836,7 +839,7 @@ O fluxo `.github/workflows/mobile-build.yml` enfileira builds manualmente ou ao 
 
 ### 12.3 Lojas
 
-As contas existem (D12). Pontos que dependem do produto e bloqueiam a publicação: `bundleIdentifier` e `package` (permanentes), política de privacidade em URL pública (pode ficar no domínio, em `https://<seu-domínio>/privacidade`, fora desta documentação), formulário de segurança de dados e rótulos de privacidade (incluindo envio do texto da redação ao provedor de IA), conta de teste para a revisão e os requisitos de teste fechado do Google Play para contas novas †. Use TestFlight e teste interno do Google Play antes da produção.
+As contas existem (D12). O identificador do app é `com.gwbrtechnologies.aprovaai` (`bundleIdentifier` e `package`, permanentes depois da publicação). Pontos que dependem do produto e bloqueiam a publicação: política de privacidade em URL pública (pode ficar no domínio, em `https://<seu-domínio>/privacidade`, fora desta documentação), formulário de segurança de dados e rótulos de privacidade (incluindo envio do texto da redação ao provedor de IA), conta de teste para a revisão e os requisitos de teste fechado do Google Play para contas novas †. Use TestFlight e teste interno do Google Play antes da produção.
 
 ### 12.4 Atualizações OTA (opcional)
 
@@ -883,7 +886,7 @@ Limites que exigem disciplina: **nunca use `userId`, `commandId` ou `essayId` co
 
 ### 13.2 Coleta
 
-Um contêiner do **Grafana Alloy** na VM raspa as métricas internas da API e dos Workers (porta `METRICS_PORT`, só na rede do Compose), lê os logs dos contêineres e os envia ao Grafana Cloud. Os exportadores de host, Redis e PostgreSQL entram no mesmo Compose, na rede interna. A configuração do agente é gerada pelo assistente de integração do próprio Grafana Cloud e versionada em `infra/` **sem tokens** (o token fica em `/opt/aprova/secrets`).
+Um contêiner do **Grafana Alloy** na VM raspa as métricas internas da API, do Worker e do relay (porta `METRICS_PORT`, só na rede do Compose), lê os logs dos contêineres no journal do host e os envia ao Grafana Cloud. Os exportadores de host, Redis e PostgreSQL entram no mesmo Compose, na rede interna. A configuração do agente é versionada em `infra/observability/config.alloy` **sem tokens** (o token fica em `/opt/aprova/secrets`).
 
 ### 13.3 Painéis mínimos
 
@@ -899,7 +902,11 @@ API (taxa, erros por rota e latência), filas (profundidade, idade do job mais a
 | Latência dos comandos | `p95` acima de 1 s por 10 minutos | Média |
 | Outbox parado | Linha pendente mais antiga com mais de 2 minutos | Alta |
 | Correção de redação atrasada | Job mais antigo da fila `essay-correction` com mais de 10 minutos | Média |
+| Exclusão de conta atrasada | Job mais antigo da fila `account-deletion` com mais de 1 hora | Média |
+| Exclusões de conta sem cópia | Registro das exclusões sem exportação há mais de 26 horas | Alta |
 | Projeção atrasada | Job mais antigo da fila `projections` com mais de 2 minutos | Média |
+| Avisos por push atrasados | Job mais antigo da fila `notifications` com mais de 10 minutos | Média |
+| Avisos por push falhando | Mais de 20% de avisos com falha ou recusa em 15 minutos, com mais de 10 avisos | Média |
 | Falha da IA | Mais de 20% de falhas em 10 minutos | Alta |
 | Custo da IA | 80% do orçamento mensal (`AI_MONTHLY_BUDGET_USD`) ou gasto diário acima do esperado | Média |
 | Redis cheio | Memória acima de 70% de `maxmemory` | Alta (com `noeviction`, escritas passam a falhar) |
@@ -918,6 +925,7 @@ Notificações por e-mail no plano gratuito. Todo alerta aponta para o runbook c
 - **Diário**, às 03:30 no horário de Brasília, por temporizador do systemd: `pg_dump` em formato personalizado (`-Fc`) de todo o banco, comprimido, **criptografado com `age`** (a chave pública fica na VM, a privada fica fora dela, com a equipe).
 - **Retenção:** 7 diários, 4 semanais e 3 mensais.
 - **Destino:** disco local (`/opt/aprova/backups`) mais uma cópia **fora da VM**. O destino gratuito de cópia externa a confirmar: o armazenamento de objetos da Oracle (verificar no console se há cota Always Free e qual) ou outro armazenamento que a empresa já pague. Uma cópia só na VM não é backup (a VM pode ser recuperada pelo provedor, §4.3).
+- **Exclusões de conta:** o dump não tem as exclusões feitas depois dele, e restaurá-lo traria de volta contas já excluídas. Quando a imagem tem `account-deletions.ts`, o `backup.sh` exporta o registro mínimo (código derivado e datas), cifra com a mesma chave, guarda 100 dias em `/opt/aprova/backups/deletions/` e copia para fora da VM. O que foi excluído depois da última exportação está no log do Worker (“Conta excluída”, campo `accountHash`), também no Grafana por 14 dias.
 - **Meta proposta:** perda máxima de 24 horas (RPO) e retorno em até 2 horas (RTO). Para RPO menor, arquivar o WAL (por exemplo com `pgBackRest` ou `WAL-G`, ambos de código aberto) é uma evolução futura.
 
 ### 14.2 Redis
@@ -926,7 +934,7 @@ O Redis não é fonte de verdade. Perder o Redis significa perder jobs em fila, 
 
 ### 14.3 Simulado de restauração
 
-Todo mês, `infra/scripts/restore-drill.sh` restaura o último backup num contêiner descartável, verifica contagens mínimas e o resultado de uma consulta de sanidade e **registra a duração**. Backup sem restauração testada não conta.
+Todo mês, `infra/scripts/restore-drill.sh` restaura o último backup num contêiner descartável e sem rede, com os mesmos passos do runbook R3 (cria os papéis de grupo, restaura sem ignorar erro), confere esquemas, permissões e contagens, roda a consulta de sanidade se `DRILL_SANITY_SQL` for informada e **registra a duração**. Roda na máquina de quem tem a chave privada, só com Docker, `age` e este repositório: `./infra/scripts/restore-drill.sh --key <chave-age> --file <arquivo>.dump.age` (o registro fica em `drill.log`, ao lado do arquivo). Backup sem restauração testada não conta.
 
 ## 15. Ambientes: desenvolvimento local e staging
 
@@ -976,10 +984,10 @@ Total confirmado: **US$ 23 por mês** (≈ US$ 0,023 por usuário/mês a cada 1.
 | Grafana Cloud | US$ 0 | 10 mil séries e 50 GB de logs; Pro a partir de US$ 19 |
 | HTTPS, DNS e domínio | US$ 0 | Domínio existente; Let's Encrypt † |
 | Contas Apple e Google Play | Fora do escopo | Já existem (D12) |
-| **IA (GPT 6.1 - Terra)** | **US$ 34 por mês a cada 1.000 assinantes Premium** (teto, cenário base, §1.8) | Único custo que cresce por usuário; US$ 28,30 com prefixo em cache e US$ 54 com saída de 2.000 tokens |
+| **IA (GPT 6.1 - Terra)** | **US$ 42,50 por mês a cada 1.000 assinantes Premium** (teto, cenário base, §1.8) | Único custo que cresce por usuário; US$ 35,50 com prefixo em cache e US$ 67,50 com saída de 2.000 tokens. Refazer com o envio por foto |
 | Render (se migrar) | US$ 23 a cerca de US$ 37 por mês | §16.2 |
 
-O custo de infraestrutura é praticamente **fixo** nesta escala: o que cresce com usuários é a IA, que depende da fração de assinantes Premium (com 10% de Premium, ≈ US$ 3,40 por mês a cada 1.000 usuários). Pontos de atenção que podem gerar cobrança e exigem aviso antes: passar de 1.000 usuários ativos com EAS Update, esgotar 15 builds, estourar 5 mil erros no Sentry, 10 mil séries ou 50 GB de logs no Grafana, e qualquer migração para o Render. A cobrança do Premium (comissões de loja e eventual RevenueCat) está em aberto e descrita no §1.8.
+O custo de infraestrutura é praticamente **fixo** nesta escala: o que cresce com usuários é a IA, que depende da fração de assinantes Premium (com 10% de Premium, ≈ US$ 4,25 por mês a cada 1.000 usuários). Pontos de atenção que podem gerar cobrança e exigem aviso antes: passar de 1.000 usuários ativos com EAS Update, esgotar 15 builds, estourar 5 mil erros no Sentry, 10 mil séries ou 50 GB de logs no Grafana, e qualquer migração para o Render. A cobrança do Premium (comissões de loja e eventual RevenueCat) está em aberto e descrita no §1.8.
 
 ## 18. Runbooks
 
@@ -989,13 +997,48 @@ Cada runbook começa por confirmar o alerta e termina por registrar a causa e a 
 
 **R2. Rollback.** Rodar a promoção com o `<sha>` anterior; em emergência, `IMAGE_TAG=<sha> docker compose up -d` na VM. Dados: ver R3.
 
-**R3. Restaurar o PostgreSQL.** Parar API, Workers e relay; descriptografar o backup com a chave privada da equipe; restaurar com `pg_restore` num banco novo; validar contagens; trocar o banco; subir os serviços; o reconciliador republica o que estava em processamento. Registrar a duração (compara com o RTO de 2 horas).
+**R3. Restaurar o PostgreSQL.** A chave privada do `age` fica na máquina de quem opera e nunca vai para a VM. Na VM, os comandos `docker compose` rodam como `deploy`, em `/opt/aprova/repo/infra`.
+
+1. Como o usuário de operação, parar os temporizadores para o deploy não religar os serviços no meio: `sudo systemctl stop aprova-deploy.timer aprova-backup.timer`.
+2. Parar quem usa o banco: `docker compose stop api worker relay postgres-exporter` e `docker compose up -d --wait postgres`.
+3. Criar os papéis de grupo e um banco vazio. **Sem os papéis antes do `pg_restore`, as permissões do backup se perdem e a migração, já registrada no banco, não as refaz.**
+
+   ```bash
+   docker compose exec -T postgres psql -U aprova_admin -d postgres -v ON_ERROR_STOP=1 < scripts/restore-roles.sql
+   docker compose exec -T postgres createdb -U aprova_admin aprovaai_restore
+   ```
+
+4. Da máquina de quem opera, descriptografar e enviar direto para o banco vazio:
+
+   ```bash
+   age -d -i <chave-age> <arquivo>.dump.age \
+     | ssh <operador>@<ip> "sudo -u deploy sh -c 'cd /opt/aprova/repo/infra && docker compose exec -T postgres pg_restore -U aprova_admin -d aprovaai_restore --exit-on-error'"
+   ```
+
+5. Validar as contagens em `aprovaai_restore` (por exemplo, `SELECT count(*) FROM write.users`).
+6. Trocar os bancos, guardando o anterior:
+
+   ```bash
+   docker compose exec -T postgres psql -U aprova_admin -d postgres -v ON_ERROR_STOP=1 \
+     -c 'ALTER DATABASE aprovaai RENAME TO aprovaai_antes' -c 'ALTER DATABASE aprovaai_restore RENAME TO aprovaai'
+   ```
+
+7. `./scripts/create-db-logins.sh`, `./scripts/create-monitor-role.sh` e `docker compose up -d relay worker`, ainda sem a API.
+8. **Reaplicar as exclusões de conta antes de abrir a API** (pule se a imagem não tiver a exclusão de conta). Use o arquivo `exclusoes-*.json.age` mais recente **anterior ao incidente**: um gerado depois da restauração não tem o que se quer recuperar. Na dúvida, aplique mais de um; repetir é seguro.
+
+   ```bash
+   age -d -i <chave-age> exclusoes-<data>.json.age \
+     | ssh <operador>@<ip> "sudo -u deploy sh -c 'cd /opt/aprova/repo/infra && docker compose run --rm --no-deps -T relay node src/bootstrap/account-deletions.ts reapply /dev/stdin --database aprovaai'"
+   ```
+
+9. `docker compose up -d` e conferir `/readyz`. O reconciliador do relay republica o que estava em processamento, e o Worker conclui as exclusões.
+10. Religar os temporizadores (`sudo systemctl start aprova-deploy.timer aprova-backup.timer`). Apagar `aprovaai_antes` só depois de conferir os dados. Registrar a duração (compara com o RTO de 2 horas).
 
 **R4. Reprocessar `dead-letter`.** Investigar a causa (log por `correlationId`); corrigir; usar o script administrativo do Back-End para republicar as mensagens no outbox com `jobId` novo; acompanhar a drenagem. Nunca por rota pública.
 
 **R5. Redis cheio ou com AOF corrompido.** Memória acima de 70%: verificar a retenção de jobs concluídos e falhos (§9.2 do Back-End) e a profundidade das filas. AOF corrompido: `redis-check-aof --fix` num backup do arquivo; se falhar, subir um Redis vazio e deixar o reconciliador republicar.
 
-**R6. VM recuperada, perdida ou corrompida.** Criar nova VM A1 (§4); rodar `bootstrap-host.sh`; clonar `infra/`; restaurar os segredos do cofre da equipe; restaurar o último backup (R3); atualizar o registro `A` de `api` se o IP mudou (TTL curto ajuda); validar HTTPS e `/readyz`. Meta: cerca de 2 horas.
+**R6. VM recuperada, perdida ou corrompida.** Criar nova VM A1 (§4); rodar `bootstrap-host.sh` (ele clona o repositório); restaurar os segredos do cofre da equipe; baixar da **cópia externa** o último dump e o último arquivo de exclusões e restaurá-los pelo R3, do passo 2 em diante (a imagem `production` precisa estar no GHCR); atualizar o registro `A` de `api` se o IP mudou (TTL curto ajuda); validar HTTPS e `/readyz`; religar os temporizadores com o `bootstrap-host.sh`. Meta: cerca de 2 horas.
 
 **R7. HTTPS ou certificado com falha.** Ver o log do Caddy; confirmar o DNS e as portas 80 e 443; se houve emissões repetidas com erro, aguardar o limite de taxa e usar o ambiente de testes da Let's Encrypt para depurar.
 
@@ -1005,7 +1048,11 @@ Cada runbook começa por confirmar o alerta e termina por registrar a causa e a 
 
 **R10. Segredo vazado.** Revogar e trocar imediatamente (chave da IA, `JWT_SECRET`, senhas, token do EAS); reiniciar os serviços; revisar logs de acesso; se dados de alunos foram expostos, acionar o responsável pela LGPD (decisão em aberto no §14 da arquitetura). Se o segredo entrou no repositório público, trocá-lo mesmo que o commit seja apagado: o histórico é copiável.
 
-**R11. Fila de redação parada.** Ver o Worker (`docker compose logs worker`), a conexão com o Redis e o limite de taxa da IA; reiniciar o Worker (o `worker.close()` evita jobs travados); conferir o outbox.
+**R11. Fila de redação parada.** Se `AI_PROMPT_VERSION` estiver vazia no `worker.env`, o Worker não consome essa fila de propósito (a correção ainda não foi liberada), e o alerta é esperado quando há redação aceita. Caso contrário, ver o Worker (`docker compose logs worker`), a conexão com o Redis e o limite de taxa da IA; reiniciar o Worker (o `worker.close()` evita jobs travados); conferir o outbox.
+
+**R12. Avisos por push falhando ou atrasados.** Ver o log do Worker e a página de status do Expo; conferir a saída da VM para `exp.host:443` e, se a segurança reforçada de push estiver ligada, o `EXPO_ACCESS_TOKEN`. Depois de cerca de 2 minutos e meio de tentativas, o aviso vai para a `dead-letter` (R4). Nada se perde para o aluno: o resultado continua disponível pela consulta do app. `invalid_token` é normal (aparelho sem o app) e o Worker apaga o registro sozinho.
+
+**R13. Exclusão de conta parada, ou sem cópia dos registros.** É obrigação com o aluno: não descarte a mensagem. Para a fila `account-deletion` atrasada, ver o log do Worker e reiniciá-lo (a exclusão é retomada de onde parou); se foi para a `dead-letter`, seguir o R4. Para a cópia atrasada, ver `journalctl -u aprova-backup` e rodar o backup de novo (`sudo systemctl start aprova-backup.service`).
 
 ## 19. Ordem de implementação e critérios de aceite
 
@@ -1045,25 +1092,25 @@ Os marcos `F#` e `B#` referem-se aos guias do Front-End e do Back-End.
 | Destino externo gratuito dos backups | Equipe de DevOps | D6 |
 | Confirmação da isenção de ociosidade em conta Pay As You Go | Equipe, com o suporte da Oracle | Avaliação de risco (§4.3) |
 | Preço de Workers e Key Value configurável no Render | Equipe, na consulta ao provedor | Migração (§16) |
-| `bundleIdentifier`, `package`, política de privacidade e conta de teste das lojas | Produto | D7 |
+| Política de privacidade e conta de teste das lojas | Produto | D7 |
 | Fonte, preço e comissões do Premium; LGPD | Produto e jurídico | Go-live |
 
 ## 21. Estado da implementação e desvios
 
-Atualizado em 02/11/2026. A camada de DevOps foi implementada no repositório; este capítulo registra o que existe, como foi verificado, onde a implementação difere do texto acima (os arquivos versionados prevalecem sobre os trechos deste guia) e o que depende de outras equipes. Os arquivos estão em `infra/` (ver `infra/README.md`), `.github/`, `backend/Dockerfile` e `eas.json`.
+Atualizado em 27/12/2026. A camada de DevOps foi implementada no repositório; este capítulo registra o que existe, como foi verificado, onde a implementação difere do texto acima (os arquivos versionados prevalecem sobre os trechos deste guia) e o que depende de outras equipes. Os arquivos estão em `infra/` (ver `infra/README.md`), `.github/`, `backend/Dockerfile` e `eas.json`.
 
 ### 21.1 Marcos
 
 | Marco | Entregue no repositório | Verificado | Falta (fora do repositório ou de outras equipes) |
 | --- | --- | --- | --- |
 | D0 | `.gitignore` cobre `.env`, `*.env`, `*.age`, `google-services.json` e `GoogleService-Info.plist`; `.gitattributes` mantém LF nos arquivos de Linux | `git check-ignore` confirma `.env`, `.env.*` e `*.env` ignorados e os `*.example` versionados | Proteção de ramos e política de segredos nas configurações do GitHub; conta e região da Oracle |
-| D1 | `ci.yml` e `dependabot.yml` | `actionlint` sem erros | Proteção de ramos com `app` e `backend` obrigatórios; erro proposital de lint para o critério de aceite |
+| D1 | `ci.yml` e `dependabot.yml` | `actionlint` e `shellcheck` sem avisos; em 27/12/2026 os jobs `app` e `backend` foram reproduzidos na `development` com Node 24, PostgreSQL 18 e Redis 8.2 (147 e 79 testes) | Proteção de ramos com `app` e `backend` obrigatórios; erro proposital de lint para o critério de aceite |
 | D2 | `infra/scripts/bootstrap-host.sh` e unidades do systemd | `bash -n` e `shellcheck` sem avisos; **não executado em uma VM** | Provisionar a VM; critério de aceite (SSH, portas, repetição sem erro) |
-| D3 | `infra/compose.yml`, `Caddyfile`, `compose.dev.yml` e `infra/env/*.example` | `docker compose config` válido; Caddyfile **não validado** (sem binário do Caddy) | Domínio e DNS; `backend/package.json`, migrações, `bootstrap/*.ts`, `/healthz` e `/readyz` (B0 a B2) |
+| D3 | `infra/compose.yml`, `Caddyfile`, `compose.dev.yml` e `infra/env/*.example` | Em 27/12/2026: `docker compose config` e `caddy validate` (2.11.9) sem erros; a pilha subiu num computador amd64 com segredos descartáveis e certificado local (migração, API, Worker e relay; `/healthz` e `/readyz` 200; `/metrics` 404; só o Caddy publica portas; AOF e `noeviction` ativos) | Domínio e DNS; VM ARM64 (a imagem não foi construída para arm64); certificado real |
 | D4 | `backend-image.yml`, `promote-production.yml` e `deploy.sh` | `actionlint` sem erros; decisão do `deploy.sh` testada com stubs de `docker` (primeira subida, nada a fazer, imagem nova, API que não fica saudável) | Ambiente `production` com revisores, variável `API_BASE_URL`, visibilidade do pacote no GHCR; medição de deploy e rollback |
-| D5 | `infra/observability/` (Alloy, `alerts.yml`, painel) e exportadores no Compose | YAML e JSON válidos; **não testado no Grafana Cloud** | Conta e token do Grafana Cloud; verificações do Synthetic Monitoring; carregar `alerts.yml` e importar o painel |
-| D6 | `backup.sh`, `restore-drill.sh` e temporizador | `backup.sh` testado com stubs (retenção de 7, métricas, falha da cópia externa); `restore-drill.sh` só com `shellcheck` | Decidir o destino externo dos backups; gerar o par de chaves do `age` |
-| D7 | `eas.json` e `mobile-build.yml` | `actionlint` e JSON válidos | `bundleIdentifier`, `package` e `projectId` em `app.json` (produto e F8); `EXPO_TOKEN`; variável `EXPO_PUBLIC_API_URL` no EAS; credenciais de loja e Firebase |
+| D5 | `infra/observability/` (Alloy, `alerts.yml`, painel) e exportadores no Compose | Em 27/12/2026: `alloy validate` (1.21.3) e `promtool check rules` sem erros; métricas e logs chegaram a um Prometheus e a um Loki locais; **não testado no Grafana Cloud** | Conta e token do Grafana Cloud; verificações do Synthetic Monitoring; carregar `alerts.yml` e importar o painel; definir `AI_MONTHLY_BUDGET_USD` (sem ele o alerta de custo não dispara) |
+| D6 | `backup.sh`, `restore-drill.sh`, `restore-roles.sql` e temporizador | Em 27/12/2026, contra a pilha local e com chave `age` descartável: backup cifrado; restauração com conteúdo idêntico (15 tabelas, contagem e `md5`); simulado em 3 s (base de teste, arquivo de 36 KB); chave errada falha; cópia externa por `rclone` para um destino local, com sucesso e com falha; R3 ensaiado na própria pilha e num segundo projeto com banco vazio (o trecho por SSH não foi testado) | Escolher e testar o destino externo; gerar o par de chaves real; medir a duração com volume real; temporizador numa VM |
+| D7 | `eas.json` e `mobile-build.yml` | `actionlint` e JSON válidos | `com.gwbrtechnologies.aprovaai` como `bundleIdentifier` e `package`, e o `projectId`, em `app.json` (F8); `EXPO_TOKEN`; variável `EXPO_PUBLIC_API_URL` no EAS; credenciais de loja e Firebase |
 
 ### 21.2 Desvios do guia
 
@@ -1072,13 +1119,13 @@ Atualizado em 02/11/2026. A camada de DevOps foi implementada no repositório; e
 3. **SSH e firewall (§5).** O arquivo do SSH se chama `00-aprova-hardening.conf` porque o `sshd` usa o primeiro valor lido e o `50-cloud-init.conf` costuma reativar a senha. As regras de 80, 443 e UDP 443 são gravadas direto em `/etc/iptables/rules.v4`: `netfilter-persistent save` persistiria também as cadeias do Docker. O script se recusa a endurecer o SSH sem uma chave autorizada para o usuário de operação.
 4. **Imagens fixadas por versão menor (§6.2, §6.3).** `node:24.22-bookworm-slim`, `postgres:18.6`, `redis:8.2`, `caddy:2.11`, `grafana/alloy:v1.21.3`, `prom/node-exporter:v1.12.1`, `redis_exporter:v1.96.0` e `postgres-exporter:v0.20.1`, todas com `arm64` confirmado no Docker Hub em 02/11/2026. O Dependabot propõe as atualizações.
 5. **Compose (§6.3).** `init: true` nos serviços do app (o Node como PID 1 não repassa SIGTERM sozinho); o Redis roda como `user: redis` (com `sh -c` o entrypoint da imagem não troca de usuário e o servidor ficaria como root); o `relay` também está na rede `egress`, porque precisa reportar erros ao Sentry (§3.1 já previa saída para ele); o Caddy lê `API_DOMAIN`, `ACME_EMAIL` e `ACME_CA` de `caddy.env`, e o `Caddyfile` responde 404 em `/metrics` por precaução, além de não rotear a porta de métricas.
-6. **Segredos (§9).** Senhas embutidas em URL (`DATABASE_URL`, `REDIS_URL`) devem ser geradas com `openssl rand -hex 32`, pois o base64 traz `/` e `+`, que quebram a URL; `JWT_SECRET` continua em base64. Os arquivos `postgres_password` e `redis_password` precisam ser legíveis pelo usuário `postgres` dentro do contêiner, o que um arquivo de modo 600 do usuário `deploy` não permite: use modo 644 dentro de `/opt/aprova/secrets` (modo 700). **A confirmar na primeira subida.** Arquivos novos: `caddy.env`, `alloy.env`, `backup.env` (opcional), `postgres_monitor_password` e `age_recipient.txt` (chave pública do `age`).
+6. **Segredos (§9).** Senhas embutidas em URL (`DATABASE_URL`, `REDIS_URL`) devem ser geradas com `openssl rand -hex 32`, pois o base64 traz `/` e `+`, que quebram a URL; `JWT_SECRET` continua em base64. `postgres_password`, `redis_password` e `postgres_monitor_password` usam modo 644 dentro de `/opt/aprova/secrets` (modo 700). Confirmado em 27/12/2026: com modo 600, o Redis subia **sem senha** e o exportador do PostgreSQL entrava em laço de reinício; agora o Redis e o exportador dele recusam subir se o arquivo estiver vazio ou ilegível. Arquivos novos: `caddy.env`, `alloy.env`, `backup.env` (opcional), `postgres_monitor_password` e `age_recipient.txt` (chave pública do `age`).
 7. **`deploy.sh` (§11.3).** Busca só as imagens do app (Caddy, PostgreSQL e Redis ficam fixados e são atualizados na janela mensal); só roda `docker compose up` quando a imagem muda ou um serviço não está de pé (o `migrate` terminaria e rodaria de novo a cada 2 minutos); impede execuções simultâneas com `flock`; espera a API ficar saudável e registra `deploy.log`. O rollback de emergência fixa a etiqueta em `infra/.env` (`IMAGE_TAG=<sha>`): uma variável de ambiente passada na linha de comando seria desfeita pelo temporizador em até 2 minutos.
 8. **Promoção (§11.2).** `promote-production.yml` só roda a partir de `master`, exige os checks `app`, `backend`, `image` e `scan` verdes no commit, registra o SHA anterior, quem aprovou e o resultado de `/readyz` no resumo da execução. O `/readyz` devolve `{ status, version }` com o `GIT_SHA` gravado na imagem (build-arg do fluxo `backend-image`); o fluxo espera e só termina verde com `200` e `version` igual ao SHA promovido. O `/readyz` responde 503 se o PostgreSQL ou o Redis caem, mesmo com a API ainda aceitando comandos (o Caddy usa `/healthz`, que não é afetado). A varredura Trivy roda em job próprio, sem permissão de escrita.
 9. **EAS (§12.1).** O domínio da API ainda não existe e o repositório é público, então `eas.json` usa `"environment"` por perfil e `EXPO_PUBLIC_API_URL` é criada nas variáveis do EAS (`eas env:create`), em vez de a URL ficar no arquivo. O perfil `development` exige `expo-dev-client`, que ainda não é dependência do app (decisão do Front-End). `mobile-build.yml` é manual ou por etiqueta `v*` (perfil `preview`) e enfileira com `--no-wait`; o `eas-cli` está fixado em 24.14.0, versão com mais de duas semanas de lançamento em 02/11/2026. O job usa o ambiente `mobile` do GitHub: guarde o `EXPO_TOKEN` como segredo desse ambiente, restrito a `master` e às etiquetas `v*`, para que um ramo alterado por quem tem escrita não leia o token. O envio às lojas (`eas submit`) continua manual.
-10. **Observabilidade (§13).** O Alloy lê os arquivos de log do Docker (`/var/lib/docker/containers`, somente leitura) e **não** monta o socket do Docker: com o socket e saída para a internet, um comprometimento do Alloy leria o ambiente, e portanto os segredos, de todos os contêineres (um proxy de socket não impede isso, pois a inspeção continua permitida). O nome do serviço vem do rótulo `com.docker.compose.service`, gravado em cada linha pelo driver `json-file` (configurado no Compose e no `daemon.json`; contêineres criados antes do ajuste só passam a ter o rótulo quando recriados). A configuração do Alloy **não foi validada** com o binário. O `node-exporter` roda na rede do Compose, sem rede do host, e por isso não mede a rede da VM (o alerta de ociosidade usa CPU e memória). O papel `aprova_monitor` (`pg_monitor`) é criado por `infra/scripts/create-monitor-role.sh`; ele não consta entre os papéis do Back-End.
-11. **Backups (§14).** A cópia externa usa `rclone` e não fixa o destino (decisão em aberto da equipe de DevOps, §20.2): configure `BACKUP_RCLONE_REMOTE` em `backup.env`. A retenção do destino externo é do próprio armazenamento. O simulado de restauração é manual porque a chave privada do `age` fica fora da VM (`--key`).
-12. **Back-End (resposta de 02/11/2026, PR #1).** O Back-End criou os grupos `aprova_api` (API e relay) e `aprova_worker` na migração `0001`; os logins ficam com o DevOps: `infra/scripts/create-db-logins.sh` cria `aprova_api_login`, `aprova_relay_login` e `aprova_worker_login` a partir da `DATABASE_URL` de cada `.env` (senha hexadecimal) e os coloca nos grupos. As migrações rodam sempre com `aprova_admin` (`migrate.env`). Variáveis: `ESSAY_RATE_LIMIT_PER_MIN` é do Worker, `AI_PROMPT_VERSION` vai em `worker.env` (sem ela o Worker não consome a fila de correção), `AI_TIMEOUT_MS=120000` e `JWT_ISSUER=aprovaai-api`, `JWT_AUDIENCE=aprovaai-app`. Os testes de integração do CI usam `TEST_DATABASE_URL` e `TEST_REDIS_URL` (instâncias descartáveis; sem elas são pulados). O relay entra no scrape do Alloy e os alertas usam `queue_jobs`, `queue_oldest_waiting_age_seconds`, `ai_cost_month_to_date_usd` e `ai_monthly_budget_usd`; `outcome="rejected"` não conta como falha da IA.
+10. **Observabilidade (§13).** Os serviços gravam os logs no journal do host (driver `journald`, com o rótulo `com.docker.compose.service`), e o Alloy monta só `/var/log/journal` e `/etc/machine-id`, somente leitura. Ele **não** monta o socket do Docker nem `/var/lib/docker/containers`: essa pasta guarda o `config.v2.json` de cada contêiner, com as variáveis de ambiente e portanto os segredos, e o Alloy tem saída para a internet. Resta que ele pode ler o journal inteiro do host; as linhas que não são de contêineres do Compose são descartadas. O `node-exporter` roda na rede do Compose, sem rede do host, e por isso não mede a rede da VM (o alerta de ociosidade usa CPU e memória). O papel `aprova_monitor` (`pg_monitor`) é criado por `infra/scripts/create-monitor-role.sh`; ele não consta entre os papéis do Back-End.
+11. **Backups (§14).** A cópia externa usa `rclone` e não fixa o destino (decisão em aberto da equipe de DevOps, §20.2): configure `BACKUP_RCLONE_REMOTE` em `backup.env`. A retenção do destino externo é do próprio armazenamento. O simulado de restauração é manual porque a chave privada do `age` fica fora da VM (`--key`); ele lê a imagem do PostgreSQL direto do `compose.yml`, porque `docker compose config` exigiria os arquivos de segredo da VM. A restauração cria antes os papéis de grupo (`restore-roles.sql`), que o `pg_dump` não carrega; uma migração que crie papel novo precisa incluí-lo nesse arquivo.
+12. **Back-End (resposta de 02/11/2026, PR #1).** O Back-End criou os grupos `aprova_api` (API e relay) e `aprova_worker` na migração `0001`; os logins ficam com o DevOps: `infra/scripts/create-db-logins.sh` cria `aprova_api_login`, `aprova_relay_login` e `aprova_worker_login` a partir da `DATABASE_URL` de cada `.env` (senha hexadecimal) e os coloca nos grupos. As migrações rodam sempre com `aprova_admin` (`migrate.env`). Variáveis: `ESSAY_RATE_LIMIT_PER_MIN` é do Worker, `AI_PROMPT_VERSION` vai em `worker.env` (sem ela o Worker não consome a fila de correção), `AI_TIMEOUT_MS=120000` (o modelo passou a 60000 com o envio por foto, §6) e `JWT_ISSUER=aprovaai-api`, `JWT_AUDIENCE=aprovaai-app`. Os testes de integração do CI usam `TEST_DATABASE_URL` e `TEST_REDIS_URL` (instâncias descartáveis; sem elas são pulados). O relay entra no scrape do Alloy e os alertas usam `queue_jobs`, `queue_oldest_waiting_age_seconds`, `ai_cost_month_to_date_usd` e `ai_monthly_budget_usd`; `outcome="rejected"` não conta como falha da IA.
 13. **PDFs.** Os PDFs de `docs/` não foram regenerados nesta alteração (a ferramenta usada para gerá-los não está disponível no ambiente); regenerar `docs/IMPLEMENTACAO-DEVOPS.pdf` e `docs/ARQUITETURA.pdf` com a ferramenta de origem.
 
 ### 21.3 Dependências de outras equipes
@@ -1086,3 +1133,181 @@ Atualizado em 02/11/2026. A camada de DevOps foi implementada no repositório; e
 - **Back-End:** entregue no PR #1 (`feat/backend-eda-cqrs`): `package.json`, `migrations/`, `bootstrap/*.ts`, `/healthz`, `/readyz` e `/metrics` (porta 9464), métricas e papéis de grupo. Pendente do lado deles: a decisão sobre o freio orçamentário da IA, que hoje só expõe o valor. A pasta `contracts/` existe também na branch do Front-End e pode conflitar no merge.
 - **Front-End:** scripts `lint`, `typecheck` e `test` e `expo-dev-client` já estão na `development` (PR #2); o app lê `EXPO_PUBLIC_API_URL` (exige HTTPS) e `EXPO_PUBLIC_GOOGLE_CLIENT_ID`, que devem ser criadas nas variáveis do EAS por ambiente. Seguem pendentes `bundleIdentifier`, `package` e `projectId` em `app.json` (decisão do produto e `eas init`), que também destravam os plugins nativos de login Google e Apple. Login nativo, push e câmera não funcionam no Expo Go, só no build de desenvolvimento. A pasta `contracts/` existe nessa branch e na do Back-End, e pode haver conflito de merge entre elas.
 - **Produto e responsáveis:** domínio da API e e-mail do certificado, conta e região da Oracle, aprovação de P9 e P10 (esta implementação assume a aprovação, pois o pedido foi implementar este guia por completo; nenhuma dependência de pacote foi instalada), política de privacidade e contas de teste das lojas.
+
+## 22. Contas e acessos: o passo a passo de quem responde pelo projeto
+
+Este capítulo reúne o que **só o responsável pelo projeto** consegue fazer, na ordem, e o que cada passo libera. Os limites gratuitos e as telas foram consultados nas páginas oficiais em **27/12/2026**; nomes de menus podem mudar.
+
+**Regra dos segredos.** Nenhum segredo vai por mensagem, e-mail, issue ou repositório (o repositório é público). Cada um é criado direto no lugar onde será usado e guardado também no cofre de senhas da equipe. Quando um passo disser “avise a equipe”, envie só os valores públicos da lista do §22.11.
+
+### 22.1 Ordem
+
+| # | Passo | O que libera | Depende de |
+| --- | --- | --- | --- |
+| 1 | Escolher `bundleIdentifier` e `package` (**feito**) | Login, push e builds | — |
+| 2 | GitHub: levar `development` para `master`, proteger os ramos e criar os ambientes | CI obrigatório, imagem do backend, promoção | — |
+| 3 | Identificadores de login no Google e na Apple | A API sobe e o login funciona | 1 |
+| 4 | Oracle: conta, rede e VM | Servidor | — |
+| 5 | Hostinger: registro `api` | HTTPS da API | 4 |
+| 6 | Grafana Cloud | Painéis e alertas | — |
+| 7 | Segredos na VM e primeira subida | API no ar | 2, 3, 4, 5, 6 |
+| 8 | Destino externo e chave dos backups | Recuperação de desastre | 4 |
+| 9 | Expo (EAS) | App instalado em aparelho real | 1, 3, 5 |
+| 10 | Firebase e APNs | Notificações no aparelho | 1, 9 |
+
+### 22.2 Identificadores do app (passo 1)
+
+**Escolhido em 27/12/2026:** `com.gwbrtechnologies.aprovaai`, o mesmo valor para `bundleIdentifier` (iOS) e `package` (Android). Depois de publicado nas lojas ele não muda. Quem cuida do app grava o valor no `app.json`, junto com `ios.usesAppleSignIn`. O plugin de login do Google só entra depois que o cliente iOS do passo 3 existir, porque precisa do identificador invertido dele: confira se os três estão lá antes do primeiro build.
+
+### 22.3 GitHub (passo 2)
+
+Precisa de permissão de administrador no repositório.
+
+1. **Levar `development` para `master`.** O ramo padrão é o `master`, que hoje tem só o commit inicial: sem esse merge não existem nele os fluxos do GitHub Actions, o `infra/` que o `bootstrap-host.sh` clona, nem o Dependabot. Abra um pull request de `development` para `master` e faça o merge. Se ele alterar `backend/`, o fluxo `backend-image` publica a imagem e roda a varredura Trivy; reprovando a varredura, a promoção fica bloqueada.
+2. **Proteger `master` e `development`** (*Settings → Rules → Rulesets*): exigir pull request, exigir as verificações `app` e `backend`, bloquear push forçado e exclusão. Se você for a única pessoa que faz merge, deixe o número de aprovações exigidas em **zero**, porque ninguém aprova o próprio pull request.
+3. **Ambiente `production`** (*Settings → Environments*): você como revisor obrigatório e só o ramo `master`. Deixe **Prevent self-review** desligado se for a única pessoa revisora.
+4. **Ambiente `mobile`**: ramo `master` e etiquetas `v*`. O segredo `EXPO_TOKEN` entra aqui no passo 9.
+5. **Variável do repositório** `API_BASE_URL` = `https://api.<seu-domínio>` (*Settings → Secrets and variables → Actions → Variables*). Não é segredo.
+6. **Depois da primeira imagem publicada**, deixe o pacote `aprovaai-backend` público (*Package settings → Change visibility*), para a VM baixá-lo sem credencial. **Não há volta: um pacote público não pode voltar a ser privado.** A imagem leva só o código que já é público. Se a opção não aparecer, libere pacotes públicos em *Organization settings → Packages*.
+
+Ambientes com revisores e restrição de ramo, proteção de ramos e Actions são gratuitos em repositório público.
+
+### 22.4 Identificadores de login (passo 3)
+
+A API **não sobe** sem `GOOGLE_CLIENT_IDS` e `APPLE_CLIENT_ID`. O segundo já vem preenchido em `common.env`.
+
+**Google** (Google Cloud Console → *Google Auth Platform*):
+
+1. Criar um projeto; preencher a marca (nome, e-mail de suporte) e o público **externo**.
+2. Publicar como **In production**. Em *Testing* só entram até 100 pessoas cadastradas. Peça apenas os escopos básicos (`openid`, e-mail, perfil); nome e logotipo na tela de consentimento podem exigir verificação.
+3. Criar o cliente **Web**. O identificador dele vai em `GOOGLE_CLIENT_IDS` (servidor) e em `EXPO_PUBLIC_GOOGLE_CLIENT_ID` (app). O *client secret* desse cliente não é usado: não copie para lugar nenhum.
+4. Criar o cliente **Android** com o `package` `com.gwbrtechnologies.aprovaai` e a impressão **SHA-1** da chave que assina o build (a do EAS aparece em `eas credentials`, depois do passo 9). Após o primeiro envio ao Google Play, crie **outro** cliente Android com a SHA-1 da assinatura do Play (*Versão → Configuração → Integridade do app*).
+5. Criar o cliente **iOS** com o `bundleIdentifier` `com.gwbrtechnologies.aprovaai`. O identificador invertido (`com.googleusercontent.apps.<id>`) vai no plugin de login do `app.json` (`iosUrlScheme`). Se o primeiro login no iPhone for recusado por audiência, acrescente o identificador iOS em `GOOGLE_CLIENT_IDS`, separado por vírgula.
+
+**Apple** (developer.apple.com → *Certificates, Identifiers & Profiles → Identifiers*): criar o App ID `com.gwbrtechnologies.aprovaai` e ligar **Sign in with Apple** e **Push Notifications**. `APPLE_CLIENT_ID` é o próprio `bundleIdentifier`. O app usa só o login nativo do iOS, então não precisa de *Services ID*. Para **excluir a conta**, a Apple pede que o servidor revogue o acesso, o que exige uma chave `.p8` de *Sign in with Apple* (**segredo**). O backend ainda não a usa: até lá a conta é excluída e o aluno revoga o acesso nos ajustes da conta Apple.
+
+Esses identificadores são públicos.
+
+### 22.5 Oracle Cloud (passo 4)
+
+**Gratuito (Always Free):** VM Ampere A1 com até **2 OCPU e 12 GB** no total (1.500 horas de OCPU e 9.000 GB-hora por mês), 200 GB de disco, 10 TB de saída por mês e, na conta sem upgrade, 20 GB de armazenamento de objetos com 50 mil requisições por mês.
+
+1. Criar a conta. Exige cartão de crédito de verdade (virtual, pré-pago e débito com senha são recusados) e é uma conta por pessoa. Escolha a região de origem **São Paulo** ou **Vinhedo**: ela **não muda** depois.
+2. Ligar a verificação em duas etapas. Guarde os códigos de recuperação no cofre.
+3. Criar a rede pelo assistente de VCN com acesso à internet e liberar: TCP 80 e 443 e **UDP 443** para qualquer origem; TCP 22 **só** para o seu IP.
+4. No seu computador, `ssh-keygen -t ed25519`. A chave privada nunca sai dele.
+5. Criar a instância `VM.Standard.A1.Flex` com Ubuntu 24.04 para Arm, informando a chave **pública**. Anote o IP público.
+
+**Armazenamento de arquivos (só quando a equipe avisar que o backend passou a usá-lo).** São dois buckets privados, com regras diferentes: `aprovaai-fotos`, das fotos das redações (dado pessoal, apagadas depois da correção), e `aprovaai-provas`, das imagens das questões (permanentes, sem dado pessoal, gravadas só por quem carrega o acervo). O app não lê nenhum dos dois: envia a foto direto ao bucket, por uma autorização assinada pela API, e pede a imagem da questão à própria API.
+
+1. Em *Storage → Buckets*, criar os dois, camada *Standard*, **privados** e com o versionamento desligado (é o padrão; ligado, apagar uma foto deixaria a versão antiga). Anote o *namespace* e a região.
+2. Criar a regra que apaga as fotos que sobrarem. Primeiro, no compartimento raiz, a política que autoriza o serviço a apagar (troque a região se for outra):
+
+   ```text
+   Allow service objectstorage-sa-saopaulo-1 to manage object-family in tenancy where any {request.permission='BUCKET_INSPECT', request.permission='BUCKET_READ', request.permission='OBJECT_INSPECT', request.permission='OBJECT_DELETE'}
+   ```
+
+   Depois, só no `aprovaai-fotos`, em *Lifecycle Policy Rules*: ação **Delete**, **30** dias, filtro de nome com o prefixo `essays/`. A primeira execução pode levar até 24 horas. Se o console recusar a regra por falta de permissão, acrescente à política `OBJECT_UPDATE_TIER` e `OBJECT_VERSION_DELETE`, como no exemplo da Oracle.
+3. Criar três usuários, cada um no seu grupo, para cada processo ter só o que usa:
+
+   | Grupo | Usado por | Fotos | Imagens das provas |
+   | --- | --- | --- | --- |
+   | `aprovaai-api` | API | envia e consulta; não lê nem apaga | lê |
+   | `aprovaai-worker` | Worker | lista, lê e apaga | nada |
+   | `aprovaai-acervo` | quem publica o acervo | nada | grava; não apaga |
+
+   ```text
+   Allow group aprovaai-api to read buckets in tenancy where any {target.bucket.name='aprovaai-fotos', target.bucket.name='aprovaai-provas'}
+   Allow group aprovaai-api to manage objects in tenancy where all {target.bucket.name='aprovaai-fotos', any {request.permission='OBJECT_INSPECT', request.permission='OBJECT_CREATE', request.permission='OBJECT_OVERWRITE'}}
+   Allow group aprovaai-api to read objects in tenancy where target.bucket.name='aprovaai-provas'
+   Allow group aprovaai-worker to read buckets in tenancy where target.bucket.name='aprovaai-fotos'
+   Allow group aprovaai-worker to manage objects in tenancy where all {target.bucket.name='aprovaai-fotos', any {request.permission='OBJECT_INSPECT', request.permission='OBJECT_READ', request.permission='OBJECT_DELETE'}}
+   Allow group aprovaai-acervo to read buckets in tenancy where target.bucket.name='aprovaai-provas'
+   Allow group aprovaai-acervo to manage objects in tenancy where all {target.bucket.name='aprovaai-provas', any {request.permission='OBJECT_INSPECT', request.permission='OBJECT_READ', request.permission='OBJECT_CREATE', request.permission='OBJECT_OVERWRITE'}}
+   ```
+
+4. Em cada usuário, gerar uma *Customer Secret Key* (**segredo**; são no máximo duas por usuário, o que permite trocar sem parar) e copiá-la na hora para o cofre. A da API vai para `api.env`, a do Worker para `worker.env` e a de quem publica para `acervo.env`, todos em `/opt/aprova/secrets`.
+5. Preencher `STORAGE_ENDPOINT` (`https://<namespace>.compat.objectstorage.<região>.oraclecloud.com`), `STORAGE_REGION` e os nomes dos buckets: `PHOTO_BUCKET_NAME` em `api.env` e `worker.env`, sempre juntos, e `CONTENT_BUCKET_NAME` em `api.env` e `acervo.env`. Depois, como `deploy`: `cd /opt/aprova/repo/infra && docker compose up -d`.
+6. Antes de liberar o envio de fotos e a primeira publicação com imagem, a equipe repete os testes de armazenamento contra a Oracle (`essay-images` e `content-images`) com um usuário só de teste; cada suíte cria um bucket, que precisa ser apagado depois. **Nada disto foi testado numa conta real.**
+
+**Cuidado:** depois que o app começar a enviar fotos, nunca esvazie `PHOTO_BUCKET_NAME` em `worker.env`. Sem ele, a exclusão de conta termina sem apagar as fotos (só a regra de 30 dias as remove), e o único aviso é uma linha no log da partida.
+
+**Publicar o acervo.** Copie a pasta para a VM e, em `infra/`, rode `docker compose run --rm -v "<pasta>:/acervo:ro" acervo node src/bootstrap/content.ts <comando> /acervo --database aprovaai`, com `import` e `--by <nome>`, depois `review` com o `--by` de **outra** pessoa e por fim `publish`. As imagens dos itens liberados sobem antes da publicação. Guarde as pastas: o bucket das provas não entra no backup.
+
+O espaço e as requisições entram nos mesmos limites gratuitos acima; os rascunhos do Enem de 2022 a 2026 têm cerca de 65 MB de imagens. Nada é publicado antes da confirmação dos direitos de uso.
+
+**Não faça upgrade para Pay As You Go sem decidir:** o que passar do gratuito é cobrado. A Oracle pode recolher VM ociosa (7 dias com CPU, rede e memória abaixo de 20%) e suspender conta parada por 30 dias ou mais. Sem usuários, o risco é real: com a pilha parada, os contêineres somaram menos de 500 MB num teste local. A proteção é o backup externo e o runbook R6.
+
+### 22.6 Hostinger (passo 5)
+
+No hPanel, abra o **editor de zona DNS** do domínio e adicione um registro **A**: nome `api`, *Aponta para* o IP da VM, TTL 300 (suba para 3600 depois de estável). O site e o e-mail do domínio não mudam. Confirme com `dig +short api.<seu-domínio>`; a propagação pode levar até 24 horas.
+
+### 22.7 Grafana Cloud (passo 6)
+
+**Gratuito, sem cartão:** 10 mil séries de métricas, 50 GB de logs por mês, 14 dias de retenção, 3 usuários e 100 mil execuções de testes de API por mês.
+
+1. Criar a conta e a *stack*.
+2. Em **Details** do Prometheus e do Loki, copiar a URL de envio e o número de usuário.
+3. Criar uma *access policy* só com `metrics:write` e `logs:write` e gerar o token. Ele é **segredo** e vai direto para `/opt/aprova/secrets/alloy.env` na VM.
+4. Depois do passo 7: carregar `infra/observability/alerts.yml`, importar o painel e criar uma verificação externa de `https://api.<seu-domínio>/readyz`.
+
+### 22.8 Segredos na VM e primeira subida (passo 7)
+
+Na VM, como o usuário `ubuntu`:
+
+```bash
+git clone https://github.com/GWBR-Technologies/Aprova.AI.git
+sudo OPS_USER=ubuntu ./Aprova.AI/infra/scripts/bootstrap-host.sh
+sudo -u deploy bash
+cd /opt/aprova/secrets
+for f in common api worker relay migrate caddy alloy backup acervo; do install -m 600 /opt/aprova/repo/infra/env/$f.env.example $f.env; done
+for f in postgres_password redis_password postgres_monitor_password; do openssl rand -hex 32 | tr -d '\n' > $f; chmod 644 $f; done
+```
+
+Depois, edite cada `.env`:
+
+- `common.env`: senha do Redis em `REDIS_URL`; `JWT_SECRET` com `openssl rand -base64 48`; os identificadores do passo 3; a cota de 5 correções (`ESSAY_MONTHLY_LIMIT`) e um limite temporário do texto digitado (`ESSAY_MAX_CHARS`) já vêm no modelo.
+- `migrate.env`: a senha do PostgreSQL. `api.env`, `relay.env` e `worker.env`: uma senha nova em cada um (`openssl rand -hex 32`).
+- `worker.env`: a chave da IA (**segredo**, gerada no painel do provedor) e `AI_MODEL`. Defina `AI_MONTHLY_BUDGET_USD`: sem ele o alerta de custo nunca dispara. Deixe `AI_PROMPT_VERSION` vazia até as notas da IA serem comparadas com as de um corretor; enquanto isso, as redações não são corrigidas.
+- `caddy.env`: `API_DOMAIN` e o e-mail do certificado. `alloy.env`: os dados do passo 6.
+- `STORAGE_*` e os nomes dos buckets ficam vazios até o armazenamento existir (§22.5); `acervo.env` só é usado para publicar o acervo.
+
+Por fim: rodar o `bootstrap-host.sh` de novo, promover a primeira imagem (*Actions → promote-production*, no ramo `master`, com o SHA completo de um commit em que o fluxo `backend-image` rodou, porque a promoção exige as verificações `image` e `scan` dele) e seguir o passo 5 do `infra/README.md`. Na primeira promoção o fluxo termina vermelho na espera do `/readyz`, porque a VM ainda não subiu; a etiqueta `production` já terá sido movida.
+
+### 22.9 Backups (passo 8)
+
+1. No **seu computador**, `age-keygen -o chave-backup.txt`. Só a linha da chave pública vai para `/opt/aprova/secrets/age_recipient.txt`. **A chave privada fica com você e no cofre; sem ela nenhum backup abre.**
+2. Escolher o destino fora da VM e configurá-lo com `rclone config` como `deploy` (a credencial fica em `/home/deploy/.config/rclone/rclone.conf`); depois, `BACKUP_RCLONE_REMOTE` em `backup.env`. O armazenamento de objetos da Oracle é gratuito até 20 GB, mas fica na mesma conta da VM: se a conta for suspensa, some junto. Baixe uma cópia no seu computador no simulado mensal (§14.3).
+
+### 22.10 Expo, Firebase e APNs (passos 9 e 10)
+
+**Gratuito:** 15 builds Android e 15 iOS por mês (fila de baixa prioridade, até 45 minutos cada) e EAS Update até 1.000 usuários ativos por mês.
+
+1. Criar a conta (ou organização) no Expo e rodar `eas init`; o `projectId` gerado é público e entra no `app.json`.
+2. Criar um *access token* e gravá-lo como `EXPO_TOKEN` no ambiente `mobile` do GitHub. É **segredo**.
+3. Criar as variáveis do EAS, por ambiente (`eas env:create`): `EXPO_PUBLIC_API_URL` e `EXPO_PUBLIC_GOOGLE_CLIENT_ID`. São públicas: tudo que começa com `EXPO_PUBLIC_` vai dentro do app.
+4. **Android (push):** criar o projeto no Firebase, adicionar o app com o `package` `com.gwbrtechnologies.aprovaai` e baixar o `google-services.json`. O `.gitignore` do projeto o ignora; quem cuida do app decide como entregá-lo ao build. Gerar a chave da conta de serviço (**segredo**) e carregá-la só no EAS (`eas credentials`, chave FCM V1).
+5. **iOS (push):** no primeiro build, deixe o EAS criar e guardar a chave do APNs. Exige a conta paga da Apple, que já existe.
+6. **Lojas:** política de privacidade em URL pública, conta de teste para a revisão e, no Google Play, uma página na web para pedir a exclusão da conta (ainda não existe). Se a conta do Google Play for **pessoal** e criada depois de 13/11/2023, a produção só é liberada após teste fechado com pelo menos 12 pessoas por 14 dias seguidos.
+
+### 22.11 Onde fica cada segredo e o que pode ser enviado
+
+| Segredo | Onde fica (e também no cofre da equipe) |
+| --- | --- |
+| Senhas do PostgreSQL e do Redis, `JWT_SECRET`, chave da IA, token do Grafana | `/opt/aprova/secrets` na VM |
+| Chave privada do `age` | Só no seu computador e no cofre |
+| Credencial do destino de backup | `rclone.conf` do usuário `deploy` |
+| `EXPO_TOKEN` | Ambiente `mobile` do GitHub |
+| Conta de serviço do FCM, chave do APNs, credenciais de loja | EAS |
+| Chave privada de SSH | Só no computador de quem a gerou |
+| *Customer Secret Keys* do armazenamento de arquivos | `api.env`, `worker.env` e `acervo.env` na VM, uma diferente em cada |
+
+**Pode enviar à equipe:** `bundleIdentifier`/`package`, identificadores de cliente do Google, `projectId` do EAS, domínio e IP da API, região e *namespace* da Oracle, nomes dos buckets e o nome do destino de backup.
+
+### 22.12 Decisões que ainda são suas
+
+- Orçamento mensal da IA (`AI_MONTHLY_BUDGET_USD`).
+- Destino externo dos backups.
+- Sentry: aguarda aprovação; `SENTRY_DSN` pode ficar vazio.
+
+Fontes: [recursos Always Free da Oracle](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm), [perguntas sobre o Free Tier da Oracle](https://www.oracle.com/cloud/free/faq/), [preços do Grafana](https://grafana.com/pricing/), [preços do Expo](https://expo.dev/pricing), [ambientes do GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments), [visibilidade de pacotes](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility), [registros A na Hostinger](https://www.hostinger.com/br/support/4468886/), [público do app no Google](https://support.google.com/cloud/answer/15549945), [login do Google no Expo](https://react-native-google-signin.github.io/docs/setting-up/expo), [credenciais do FCM](https://docs.expo.dev/push-notifications/fcm-credentials), [teste fechado do Google Play](https://support.google.com/googleplay/android-developer/answer/14151465).
