@@ -5,7 +5,7 @@ import type { PushPort } from '../application/ports/push.port.ts';
 import type { QueueName } from '../application/ports/queue.port.ts';
 import { openAiAdapter } from '../infrastructure/ai/openai.ai.adapter.ts';
 import { essayCorrectionPrompts } from '../infrastructure/ai/prompts/essay-correction.prompt.ts';
-import { CURRENT_TRANSCRIPTION_PROMPT, essayTranscriptionPrompts } from '../infrastructure/ai/prompts/essay-transcription.prompt.ts';
+import { essayTranscriptionPrompts } from '../infrastructure/ai/prompts/essay-transcription.prompt.ts';
 import { unconfiguredAccessRevocation } from '../infrastructure/auth/unconfigured.access-revocation.adapter.ts';
 import { createLogger } from '../infrastructure/observability/logger.ts';
 import { createMetrics, type Metrics, startMetricsServer } from '../infrastructure/observability/metrics.ts';
@@ -20,7 +20,7 @@ import { type AiPrices, aiCostUsd, makeEssayCorrectionProcessor } from '../worke
 import { makeMockExamProcessor } from '../workers/mock-exam-processing/mock-exam-processing.worker.ts';
 import { makeNotificationsProcessor } from '../workers/notifications/notifications.worker.ts';
 import { makeProjectionsProcessor } from '../workers/projections/projections.worker.ts';
-import { aiConnectionFromEnv } from './ai.ts';
+import { aiConnectionFromEnv, aiPricesFromEnv, correctionRules } from './ai.ts';
 import { intEnv, numberEnv, optionalEnv, requireEnv, requirePositiveInt } from './env.ts';
 import { onShutdown } from './shutdown.ts';
 import { essayImagesFromEnv, storageClientFromEnv } from './storage.ts';
@@ -33,9 +33,6 @@ const ACCOUNT_DELETIONS_CONCURRENCY = 1;
 const NOTIFICATIONS_CONCURRENCY = 5;
 const NOTIFICATIONS_PER_MINUTE = 6_000;
 const PUSH_TIMEOUT_MS = 10_000;
-const MAX_INVALID_OUTPUT_ATTEMPTS = 2;
-// Proposta a calibrar com folhas reais: acima disso, a folha é tratada como ilegível.
-const MAX_ILLEGIBLE_RATIO = 0.1;
 const ALL_QUEUES: QueueName[] = ['essay-correction', 'mock-exam-processing', 'projections', 'notifications', 'account-deletion', 'dead-letter'];
 
 const logger = createLogger('worker', optionalEnv('LOG_LEVEL'));
@@ -116,11 +113,7 @@ function metered(ai: AiPort, prices: AiPrices, m: Metrics): AiPort {
 const promptVersion = optionalEnv('AI_PROMPT_VERSION');
 const prompt = promptVersion ? essayCorrectionPrompts[promptVersion] : undefined;
 if (prompt) {
-  const prices: AiPrices = {
-    inputPerM: numberEnv('AI_PRICE_INPUT_PER_M') ?? fail('AI_PRICE_INPUT_PER_M'),
-    cachedInputPerM: numberEnv('AI_PRICE_CACHED_INPUT_PER_M') ?? fail('AI_PRICE_CACHED_INPUT_PER_M'),
-    outputPerM: numberEnv('AI_PRICE_OUTPUT_PER_M') ?? fail('AI_PRICE_OUTPUT_PER_M'),
-  };
+  const prices = aiPricesFromEnv();
   const timeoutMs = requirePositiveInt('AI_TIMEOUT_MS');
   const { baseURL, apiKey, simulated } = aiConnectionFromEnv();
   if (simulated) logger.warn({}, 'IA simulada: as transcrições e as notas são inventadas');
@@ -134,20 +127,9 @@ if (prompt) {
       logger,
       now,
       newId: randomUUID,
-      correction: {
-        exam: prompt.exam,
-        promptVersion: prompt.version,
-        parse: (raw) => prompt.gradingSchema.safeParse(raw).data ?? null,
-      },
-      transcription: {
-        promptVersion: CURRENT_TRANSCRIPTION_PROMPT.version,
-        parse: (raw) => CURRENT_TRANSCRIPTION_PROMPT.resultSchema.safeParse(raw).data ?? null,
-        maxChars: intEnv('ESSAY_TRANSCRIPT_MAX_CHARS', 10_000),
-        maxIllegibleRatio: MAX_ILLEGIBLE_RATIO,
-      },
+      ...correctionRules(prompt),
       prices,
       timeoutMs,
-      maxInvalidOutputAttempts: MAX_INVALID_OUTPUT_ATTEMPTS,
     }),
     { concurrency: intEnv('ESSAY_WORKER_CONCURRENCY', 2), ratePerMinute: numberEnv('ESSAY_RATE_LIMIT_PER_MIN') },
   );
@@ -168,7 +150,3 @@ onShutdown(logger, async () => {
   metricsServer.close();
   await Promise.all([db.$client.end(), producer.quit()]);
 });
-
-function fail(name: string): never {
-  throw new Error(`Variável de ambiente obrigatória ausente: ${name}`);
-}
