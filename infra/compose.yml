@@ -2,17 +2,24 @@ name: aprovaai
 
 # IMAGE_TAG fixa um commit específico no rollback (docs/IMPLEMENTACAO-DEVOPS.md, §11.4);
 # sem ele, o servidor persegue a etiqueta "production".
+# Os logs vão para o journald do host, que o Alloy lê. Com o driver json-file o Alloy precisaria montar
+# /var/lib/docker/containers, onde o config.v2.json de cada contêiner guarda o ambiente, com os segredos.
+# O rótulo do serviço entra em cada linha e `docker compose logs` continua funcionando.
+x-logging: &logging
+  driver: journald
+  options: { labels: com.docker.compose.service }
+
 x-app: &app
   image: ghcr.io/gwbr-technologies/aprovaai-backend:${IMAGE_TAG:-production}
   restart: unless-stopped
   # Encaminha SIGTERM ao Node como PID 1, para o encerramento ordenado dos Workers.
   init: true
-  # O rótulo do serviço entra em cada linha de log (attrs), que o Alloy usa para identificar o contêiner.
-  logging: { driver: json-file, options: { max-size: 10m, max-file: "5", labels: com.docker.compose.service } }
+  logging: *logging
 
 services:
   caddy:
     image: caddy:2.11
+    logging: *logging
     restart: unless-stopped
     ports: ["80:80", "443:443", "443:443/udp"]
     env_file: [/opt/aprova/secrets/caddy.env]
@@ -20,7 +27,10 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    deploy: { resources: { limits: { memory: 128M } } }
+    # Cada conexão aberta custa memória: com 128 MB o proxy era derrubado no teste de carga. O GOMEMLIMIT faz o
+    # coletor de lixo trabalhar antes de o limite do contêiner matar o processo.
+    environment: { GOMEMLIMIT: 320MiB }
+    deploy: { resources: { limits: { memory: 384M } } }
     depends_on: { api: { condition: service_healthy } }
     networks: [web]
 
@@ -28,6 +38,9 @@ services:
     <<: *app
     command: ["node", "src/bootstrap/api.ts"]
     env_file: [/opt/aprova/secrets/common.env, /opt/aprova/secrets/api.env]
+    # Cache em disco das imagens das provas, para não buscá-las no armazenamento a cada pedido. Pode ser apagado.
+    environment: { CONTENT_CACHE_DIR: /var/cache/aprova/content }
+    volumes: [content_cache:/var/cache/aprova/content]
     deploy: { resources: { limits: { memory: 512M } } }
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -45,7 +58,7 @@ services:
     <<: *app
     command: ["node", "src/bootstrap/worker.ts"]
     env_file: [/opt/aprova/secrets/common.env, /opt/aprova/secrets/worker.env]
-    # Maior que o tempo limite de um job da IA (AI_TIMEOUT_MS), para o worker.close() terminar o job em andamento.
+    # Maior que duas vezes AI_TIMEOUT_MS (uma redação faz até duas chamadas à IA), para o worker.close() terminar o job.
     stop_grace_period: 150s
     deploy: { resources: { limits: { memory: 1G } } }
     depends_on:
@@ -72,8 +85,24 @@ services:
     depends_on: { postgres: { condition: service_healthy } }
     networks: [data]
 
+  # Comandos do acervo (check, import, review, publish e withdraw), que precisam alcançar o banco. Não sobe com a
+  # pilha. Na pasta infra/:
+  #   docker compose run --rm -v "<pasta>:/acervo:ro" acervo node src/bootstrap/content.ts publish /acervo --database aprovaai
+  acervo:
+    <<: *app
+    profiles: [ferramentas]
+    restart: "no"
+    command: ["node", "src/bootstrap/content.ts"]
+    # api.env dá o banco (papel da API). acervo.env vem depois e troca a chave do armazenamento pela de quem publica.
+    env_file:
+      - /opt/aprova/secrets/api.env
+      - { path: /opt/aprova/secrets/acervo.env, required: false }
+    depends_on: { postgres: { condition: service_healthy } }
+    networks: [data, egress]
+
   postgres:
     image: postgres:18.6
+    logging: *logging
     restart: unless-stopped
     environment:
       POSTGRES_DB: aprovaai
@@ -97,11 +126,14 @@ services:
   # BullMQ exige AOF e noeviction (docs/IMPLEMENTACAO-DEVOPS.md, §7.1). A senha vem de arquivo de segredo.
   redis:
     image: redis:8.2
+    logging: *logging
     restart: unless-stopped
     secrets: [redis_password]
     # Com `sh -c` o entrypoint da imagem não troca de usuário; sem isto o servidor rodaria como root.
     user: redis
-    command: ["sh", "-c", "exec redis-server --appendonly yes --appendfsync everysec --maxmemory 512mb --maxmemory-policy noeviction --requirepass \"$$(cat /run/secrets/redis_password)\""]
+    # Sem senha legível o contêiner não sobe. Sem esta checagem o requirepass ficaria vazio e o Redis aceitaria
+    # conexões sem senha, ainda aparecendo como saudável (o arquivo precisa ser legível pelo usuário redis: 644).
+    command: ["sh", "-c", "p=\"$$(cat /run/secrets/redis_password)\" && [ -n \"$$p\" ] || { echo 'redis: senha ausente ou ilegivel em /run/secrets/redis_password' >&2; exit 1; }; exec redis-server --appendonly yes --appendfsync everysec --maxmemory 512mb --maxmemory-policy noeviction --requirepass \"$$p\""]
     volumes: [redis_data:/data]
     deploy: { resources: { limits: { memory: 1G } } }
     healthcheck:
@@ -120,16 +152,18 @@ services:
     env_file: [/opt/aprova/secrets/alloy.env]
     volumes:
       - ./observability/config.alloy:/etc/alloy/config.alloy:ro
-      # Logs lidos dos arquivos do Docker, somente leitura. O socket do Docker não é montado: com ele o Alloy
-      # (que tem saída para a internet) leria o ambiente, e portanto os segredos, de todos os contêineres.
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      # Somente o journal. Nem o socket nem a pasta de contêineres do Docker são montados: por qualquer um dos
+      # dois o Alloy (que tem saída para a internet) leria os segredos de todos os contêineres.
+      - /var/log/journal:/var/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
       - alloy_data:/var/lib/alloy/data
     deploy: { resources: { limits: { memory: 384M } } }
-    logging: { driver: json-file, options: { max-size: 10m, max-file: "3", labels: com.docker.compose.service } }
+    logging: *logging
     networks: [data, egress]
 
   node-exporter:
     image: prom/node-exporter:v1.12.1
+    logging: *logging
     restart: unless-stopped
     pid: host
     command:
@@ -145,17 +179,19 @@ services:
 
   redis-exporter:
     image: oliver006/redis_exporter:v1.96.0-alpine
+    logging: *logging
     restart: unless-stopped
     secrets: [redis_password]
     environment:
       REDIS_ADDR: redis://redis:6379
-    entrypoint: ["sh", "-c", "REDIS_PASSWORD=\"$$(cat /run/secrets/redis_password)\" exec /redis_exporter"]
+    entrypoint: ["sh", "-c", "p=\"$$(cat /run/secrets/redis_password)\" && [ -n \"$$p\" ] || exit 1; REDIS_PASSWORD=\"$$p\" exec /redis_exporter"]
     deploy: { resources: { limits: { memory: 64M } } }
     depends_on: { redis: { condition: service_healthy } }
     networks: [data]
 
   postgres-exporter:
     image: prometheuscommunity/postgres-exporter:v0.20.1
+    logging: *logging
     restart: unless-stopped
     secrets: [postgres_monitor_password]
     environment:
@@ -178,6 +214,7 @@ volumes:
   pg_data: {}
   redis_data: {}
   alloy_data: {}
+  content_cache: {}
 
 secrets:
   postgres_password: { file: /opt/aprova/secrets/postgres_password }
