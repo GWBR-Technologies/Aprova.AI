@@ -44,6 +44,24 @@ execução), endereçamento por caminho, POST com política assinada e nenhuma p
 No fim, o `rodar.sh` confere que o identificador do aluno excluído não sobrou em nenhuma tabela nem no bucket das
 fotos. A exceção são os dois eventos da exclusão no outbox, que o relay apaga em 7 dias.
 
+## Teste de carga
+
+```bash
+./infra/e2e/rodar.sh carga
+```
+
+Sobe a mesma pilha presa a 2 CPUs (os processos do servidor) e usa outras 2 para gerar carga e imitar o que fica
+fora da VM: precisa de uma máquina com 4 CPUs. Publica 10 provas de 90 questões inventadas, cria 5 mil alunos e roda
+os cenários de `carga/carga.mjs`: `leitura`, `acervo`, `resposta` e `redacao`. Cada degrau sai numa linha JSON com os
+pedidos atendidos e a demora (p50, p95, p99 em ms); no fim, o consumo máximo de cada contêiner.
+
+| Variável | Uso |
+| --- | --- |
+| `E2E_CENARIOS` | Só alguns cenários, por exemplo `"leitura resposta"` |
+| `E2E_REDACOES` | Quantas redações no lote (padrão 12) |
+
+Os resultados de referência e o que eles não dizem estão em `docs/IMPLEMENTACAO-DEVOPS.md`, §3.4.
+
 ## O que o teste não prova
 
 - Telas e módulos nativos: câmera, SecureStore, SQLite, arquivos e login são imitados em `app/mocks/`.

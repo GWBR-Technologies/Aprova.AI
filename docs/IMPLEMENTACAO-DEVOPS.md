@@ -336,12 +336,29 @@ Conforme a página oficial consultada em 30/10/2026: Ampere A1 com **2 OCPUs e 1
 | API | 512 MB | |
 | Workers | 1 GB | `concurrency` pequena; o trabalho pesado é a chamada de rede à IA |
 | Relay | 256 MB | |
-| Caddy | 384 MB | Cada conexão aberta custa memória; com 128 MB caía sob carga |
+| Caddy | 384 MB | Cada conexão aberta custa memória; com 128 MB caía sob carga (§3.4) |
 | Agente, exportadores e Docker | 768 MB | |
 | Sistema operacional | 512 MB | |
 | **Total previsto** | **≈ 7,4 GB de 12 GB** | Margem para picos |
 
 Crescimento de dados (estimativa): 1.000 assinantes Premium usando as 5 correções geram 5.000 redações por mês; com texto e resultado na ordem de 5 a 15 KB cada, são cerca de 25 a 75 MB por mês no banco (as fotos ficam fora dele). O disco não é o gargalo; o que importa é o backup e a retenção. Todos esses valores são premissas e serão medidos.
+
+### 3.4 Resultado do teste de carga
+
+Medido em 28/12/2026 com `./infra/e2e/rodar.sh carga`: a pilha do `compose.yml` presa a 2 CPUs, 5 mil alunos, 10 provas de 90 questões inventadas. A máquina de teste é x86-64, sem latência de internet, e os resultados variaram até 30% entre execuções: a coluna "Aguenta" traz o que passou em todas. **A VM é ARM64: repita o teste nela antes do lançamento** e trate os números como ordem de grandeza.
+
+| Cenário | Aguenta | Satura | O que limita |
+| --- | --- | --- | --- |
+| Abrir e navegar (conta, desempenho, progresso, histórico, mudanças do acervo, imagem) | 400 pedidos/s, p95 até 101 ms | entre 500 e 800/s | API, que é um processo Node (1 CPU), mais o proxy |
+| Enviar resposta do treino | 100/s, p95 116 ms | entre 150 e 200/s | CPU: PostgreSQL, API e Worker |
+| Baixar o acervo inteiro (páginas de 100 itens) | 50 páginas/s, p95 167 ms | 100/s (p95 16 s) | CPU da API |
+| Corrigir redações (4 fotos de 8 MiB, IA imitada com 15 s por chamada) | 3,8 por minuto | fica na fila | Os 2 Workers simultâneos esperando a IA |
+
+- Com um aluno ativo enviando uma resposta a cada 30 s, 100 respostas/s são cerca de 3.000 alunos estudando ao mesmo tempo. Essa proporção é uma suposição; troque pela medida no uso real.
+- Baixar o acervo inteiro são 9 páginas para 900 questões, ou seja, cerca de 5 aparelhos por segundo. Por isso o app deve sair com o pacote embutido (§12.5) e baixar só as mudanças.
+- O Worker chegou a 657 MiB de 1 GiB com 2 redações ao mesmo tempo. **Não aumente `ESSAY_WORKER_CONCURRENCY` sem aumentar a memória dele.**
+- Com a correção levando 30 s, 2 simultâneas dão até cerca de 5 mil redações por dia. O tempo real da IA não foi medido.
+- Com o Caddy limitado a 128 MB, o sistema o matava por falta de memória perto de 650 pedidos/s e derrubava todas as conexões. Com 384 MB e `GOMEMLIMIT` ele não voltou a ser derrubado; na pior sobrecarga chegou a 368 MB e devolveu erro 502 para parte dos pedidos.
 
 ## 4. Provisionamento na Oracle Cloud
 
