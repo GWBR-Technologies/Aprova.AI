@@ -70,8 +70,9 @@ export async function confirmWithApple(): Promise<{ authorizationCode?: string }
 
 /** Tira do aparelho a conta Google lembrada pelo SDK. */
 export async function forgetGoogleAccount(): Promise<void> {
-  if (!googleWebClientId) return;
-  configureGoogle(googleWebClientId);
+  const webClientId = googleClient();
+  if (!webClientId) return;
+  configureGoogle(webClientId);
   await GoogleSignin.signOut();
 }
 
