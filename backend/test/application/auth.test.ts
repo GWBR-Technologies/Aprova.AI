@@ -91,4 +91,18 @@ describe('logout', () => {
     await expect(refresh({ refreshToken })).rejects.toBeInstanceOf(Unauthenticated);
     await expect(logout({ refreshToken: 'desconhecido' })).resolves.toBeUndefined();
   });
+
+  it('tira só o aparelho informado da lista de avisos da própria conta', async () => {
+    const { login, logout, store } = setup();
+    const { refreshToken, accessToken } = await login({ provider: 'google', idToken: 'valid-google-token' });
+    const userId = accessToken.replace('access-for-', '');
+    store.state.pushTokens.set('este-aparelho', userId).set('outro-aparelho', userId).set('aparelho-alheio', 'user-2');
+
+    await logout({ refreshToken: 'desconhecido', pushToken: 'este-aparelho' });
+    expect(store.state.pushTokens.size).toBe(3);
+
+    await logout({ refreshToken, pushToken: 'aparelho-alheio' });
+    await logout({ refreshToken, pushToken: 'este-aparelho' });
+    expect([...store.state.pushTokens.keys()]).toEqual(['outro-aparelho', 'aparelho-alheio']);
+  });
 });

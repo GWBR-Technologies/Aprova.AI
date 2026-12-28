@@ -1,7 +1,17 @@
+import type { OutboxMessage } from '../../application/messages.ts';
 import type { Logger } from '../../application/ports/logger.port.ts';
 import type { QueuePort } from '../../application/ports/queue.port.ts';
 import type { UnitOfWork } from '../../application/ports/unit-of-work.port.ts';
+import { purgeExpired } from './retention.ts';
 import { ROUTES } from './routes.ts';
+
+/**
+ * jobId determinístico, para o BullMQ ignorar uma publicação repetida. Na dead-letter ele usa o
+ * eventId: a mesma redação pode falhar na correção e depois no aviso, e a segunda cópia seria
+ * descartada como repetida.
+ */
+const jobIdOf = (message: OutboxMessage) =>
+  `${message.type}_${message.aggregateId}_${message.type === 'MessageDeadLettered' ? message.eventId : message.correlationId}`;
 
 type RelayDeps = { uow: UnitOfWork; queue: QueuePort; now: () => Date };
 
@@ -20,7 +30,7 @@ export async function relayOnce(deps: RelayDeps): Promise<number> {
       claimedIds = rows.map((r) => r.id);
       for (const { message } of rows) {
         for (const queue of ROUTES[message.type]) {
-          await deps.queue.publish(queue, message, { jobId: `${message.type}_${message.aggregateId}_${message.correlationId}` });
+          await deps.queue.publish(queue, message, { jobId: jobIdOf(message) });
         }
       }
       await tx.outbox.markPublished(claimedIds, deps.now());
@@ -40,7 +50,6 @@ const MAX_BACKOFF_MS = 30_000;
 const RECONCILE_EVERY_MS = 5 * 60_000;
 const STALLED_AFTER_MS = 15 * 60_000;
 const CLEANUP_EVERY_MS = 60 * 60_000;
-const RETENTION_MS = 7 * 24 * 60 * 60_000;
 
 /** Laço do processo relay: publica o outbox, reconcilia jobs perdidos e limpa linhas antigas. */
 export function startRelay(deps: RelayDeps & { logger: Logger }) {
@@ -61,8 +70,8 @@ export function startRelay(deps: RelayDeps & { logger: Logger }) {
         lastReconcile = nowMs;
       }
       if (nowMs - lastCleanup >= CLEANUP_EVERY_MS) {
-        const removed = await deps.uow.run((tx) => tx.outbox.deletePublishedBefore(new Date(nowMs - RETENTION_MS)));
-        deps.logger.info({ removed }, 'Limpeza do outbox concluída');
+        const removed = await purgeExpired(deps);
+        deps.logger.info({ removed }, 'Limpeza periódica concluída');
         lastCleanup = nowMs;
       }
       const published = await relayOnce(deps);

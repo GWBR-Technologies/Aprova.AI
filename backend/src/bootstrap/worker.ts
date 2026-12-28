@@ -1,24 +1,41 @@
 import { randomUUID } from 'node:crypto';
 
-import { type AiPort, PermanentAiError } from '../application/ports/ai.port.ts';
+import { type AiOutput, type AiPort, PermanentAiError } from '../application/ports/ai.port.ts';
+import type { PushPort } from '../application/ports/push.port.ts';
 import type { QueueName } from '../application/ports/queue.port.ts';
 import { openAiAdapter } from '../infrastructure/ai/openai.ai.adapter.ts';
 import { essayCorrectionPrompts } from '../infrastructure/ai/prompts/essay-correction.prompt.ts';
+import { CURRENT_TRANSCRIPTION_PROMPT, essayTranscriptionPrompts } from '../infrastructure/ai/prompts/essay-transcription.prompt.ts';
+import { unconfiguredAccessRevocation } from '../infrastructure/auth/unconfigured.access-revocation.adapter.ts';
 import { createLogger } from '../infrastructure/observability/logger.ts';
 import { createMetrics, type Metrics, startMetricsServer } from '../infrastructure/observability/metrics.ts';
 import { createDatabase } from '../infrastructure/persistence/database.ts';
 import { aiUsageRepository } from '../infrastructure/persistence/essay.repository.ts';
 import { drizzleUnitOfWork } from '../infrastructure/persistence/unit-of-work.ts';
+import { expoPush } from '../infrastructure/push/expo.push.adapter.ts';
 import { bullmqQueue } from '../infrastructure/queue/bullmq.queue.adapter.ts';
 import { createProducerConnection, createWorkerConnection } from '../infrastructure/queue/connections.ts';
+import { makeAccountDeletionProcessor } from '../workers/account-deletion/account-deletion.worker.ts';
 import { type AiPrices, aiCostUsd, makeEssayCorrectionProcessor } from '../workers/essay-correction/essay-correction.worker.ts';
+import { makeMockExamProcessor } from '../workers/mock-exam-processing/mock-exam-processing.worker.ts';
+import { makeNotificationsProcessor } from '../workers/notifications/notifications.worker.ts';
 import { makeProjectionsProcessor } from '../workers/projections/projections.worker.ts';
 import { intEnv, numberEnv, optionalEnv, requireEnv, requirePositiveInt } from './env.ts';
 import { onShutdown } from './shutdown.ts';
+import { essayImagesFromEnv, storageClientFromEnv } from './storage.ts';
 
 const PROJECTIONS_CONCURRENCY = 5;
+const MOCK_EXAMS_CONCURRENCY = 5;
+const ACCOUNT_DELETIONS_CONCURRENCY = 1;
+// O Expo aceita 600 avisos por segundo por projeto; 100 eventos por segundo deixam folga para quem
+// tem mais de um aparelho. Valores iniciais a calibrar no teste de carga.
+const NOTIFICATIONS_CONCURRENCY = 5;
+const NOTIFICATIONS_PER_MINUTE = 6_000;
+const PUSH_TIMEOUT_MS = 10_000;
 const MAX_INVALID_OUTPUT_ATTEMPTS = 2;
-const ALL_QUEUES: QueueName[] = ['essay-correction', 'mock-exam-processing', 'projections', 'dead-letter'];
+// Proposta a calibrar com folhas reais: acima disso, a folha é tratada como ilegível.
+const MAX_ILLEGIBLE_RATIO = 0.1;
+const ALL_QUEUES: QueueName[] = ['essay-correction', 'mock-exam-processing', 'projections', 'notifications', 'account-deletion', 'dead-letter'];
 
 const logger = createLogger('worker', optionalEnv('LOG_LEVEL'));
 const metrics = createMetrics('worker');
@@ -28,8 +45,39 @@ const producer = createProducerConnection(redisUrl, logger);
 const queue = bullmqQueue({ producer, createWorkerConnection: () => createWorkerConnection(redisUrl, logger), logger });
 const uow = drizzleUnitOfWork(db);
 const now = () => new Date();
+const images = essayImagesFromEnv(storageClientFromEnv(), logger);
 
 queue.port.consume('projections', makeProjectionsProcessor({ uow, logger }), { concurrency: PROJECTIONS_CONCURRENCY });
+queue.port.consume('mock-exam-processing', makeMockExamProcessor({ uow, logger, now, newId: randomUUID }), { concurrency: MOCK_EXAMS_CONCURRENCY });
+
+queue.port.consume(
+  'account-deletion',
+  makeAccountDeletionProcessor({ uow, images, revocation: unconfiguredAccessRevocation(), logger, now, newId: randomUUID }),
+  { concurrency: ACCOUNT_DELETIONS_CONCURRENCY },
+);
+
+/** Conta os avisos por resultado sem mudar o comportamento do adaptador. */
+function meteredPush(push: PushPort, m: Metrics): PushPort {
+  return {
+    async send(tokens, notice) {
+      try {
+        const outcomes = await push.send(tokens, notice);
+        for (const outcome of outcomes) m.pushNotifications.inc({ outcome: outcome.replace('-', '_') });
+        return outcomes;
+      } catch (err) {
+        m.pushNotifications.inc({ outcome: 'failed' }, tokens.length);
+        throw err;
+      }
+    },
+  };
+}
+
+const push = expoPush({ timeoutMs: PUSH_TIMEOUT_MS, accessToken: optionalEnv('EXPO_ACCESS_TOKEN') });
+queue.port.consume(
+  'notifications',
+  makeNotificationsProcessor({ uow, push: meteredPush(push, metrics), logger, now, newId: randomUUID }),
+  { concurrency: NOTIFICATIONS_CONCURRENCY, ratePerMinute: NOTIFICATIONS_PER_MINUTE },
+);
 
 metrics.queueGauges(() => queue.queueStats(ALL_QUEUES, now()));
 // O mês do orçamento segue a cobrança do provedor (UTC), não a janela da cota do aluno. A métrica só
@@ -42,25 +90,27 @@ metrics.aiBudgetGauges(() => aiUsageRepository(db).costSince(startOfUtcMonth()),
 
 /** Conta chamadas, tokens e custo da IA sem mudar o comportamento do adaptador. */
 function metered(ai: AiPort, prices: AiPrices, m: Metrics): AiPort {
+  const count = async (call: Promise<AiOutput>) => {
+    try {
+      const output = await call;
+      m.aiRequests.inc({ outcome: 'success' });
+      m.aiTokens.inc({ kind: 'input' }, output.usage.inputTokens);
+      m.aiTokens.inc({ kind: 'cached_input' }, output.usage.cachedInputTokens);
+      m.aiTokens.inc({ kind: 'output' }, output.usage.outputTokens);
+      m.aiCost.inc(aiCostUsd(output.usage, prices));
+      return output;
+    } catch (err) {
+      m.aiRequests.inc({ outcome: err instanceof PermanentAiError ? 'rejected' : 'failed' });
+      throw err;
+    }
+  };
   return {
-    async correctEssay(input, opts) {
-      try {
-        const correction = await ai.correctEssay(input, opts);
-        m.aiRequests.inc({ outcome: 'success' });
-        m.aiTokens.inc({ kind: 'input' }, correction.usage.inputTokens);
-        m.aiTokens.inc({ kind: 'cached_input' }, correction.usage.cachedInputTokens);
-        m.aiTokens.inc({ kind: 'output' }, correction.usage.outputTokens);
-        m.aiCost.inc(aiCostUsd(correction.usage, prices));
-        return correction;
-      } catch (err) {
-        m.aiRequests.inc({ outcome: err instanceof PermanentAiError ? 'rejected' : 'failed' });
-        throw err;
-      }
-    },
+    transcribeEssay: (input, opts) => count(ai.transcribeEssay(input, opts)),
+    correctEssay: (input, opts) => count(ai.correctEssay(input, opts)),
   };
 }
 
-// A correção depende do prompt e da rubrica do produto. Sem a versão configurada registrada, a fila
+// A versão do prompt só é ativada por configuração, depois da comparação com corretores. Sem ela, a fila
 // não é consumida: as redações aceitas continuam nela, sem se perder, até o Worker poder atendê-las.
 const promptVersion = optionalEnv('AI_PROMPT_VERSION');
 const prompt = promptVersion ? essayCorrectionPrompts[promptVersion] : undefined;
@@ -71,19 +121,26 @@ if (prompt) {
     outputPerM: numberEnv('AI_PRICE_OUTPUT_PER_M') ?? fail('AI_PRICE_OUTPUT_PER_M'),
   };
   const timeoutMs = requirePositiveInt('AI_TIMEOUT_MS');
-  const ai = openAiAdapter({ apiKey: requireEnv('OPENAI_API_KEY'), model: requireEnv('AI_MODEL'), timeoutMs, prompts: essayCorrectionPrompts });
+  const ai = openAiAdapter({ apiKey: requireEnv('OPENAI_API_KEY'), model: requireEnv('AI_MODEL'), timeoutMs, prompts: essayCorrectionPrompts, transcriptionPrompts: essayTranscriptionPrompts });
   queue.port.consume(
     'essay-correction',
     makeEssayCorrectionProcessor({
       uow,
       ai: metered(ai, prices, metrics),
+      images,
       logger,
       now,
       newId: randomUUID,
-      promptVersion: prompt.version,
-      parseResult: (raw) => {
-        const parsed = prompt.resultSchema.safeParse(raw);
-        return parsed.success ? parsed.data : null;
+      correction: {
+        exam: prompt.exam,
+        promptVersion: prompt.version,
+        parse: (raw) => prompt.gradingSchema.safeParse(raw).data ?? null,
+      },
+      transcription: {
+        promptVersion: CURRENT_TRANSCRIPTION_PROMPT.version,
+        parse: (raw) => CURRENT_TRANSCRIPTION_PROMPT.resultSchema.safeParse(raw).data ?? null,
+        maxChars: intEnv('ESSAY_TRANSCRIPT_MAX_CHARS', 10_000),
+        maxIllegibleRatio: MAX_ILLEGIBLE_RATIO,
       },
       prices,
       timeoutMs,
@@ -94,9 +151,6 @@ if (prompt) {
 } else {
   logger.warn({ promptVersion }, 'Prompt de correção não registrado: a fila essay-correction não será consumida');
 }
-
-// A fila mock-exam-processing só ganha consumidor quando as regras de simulado forem definidas
-// pelo produto; até lá os jobs aguardam nela.
 
 const metricsServer = startMetricsServer(
   intEnv('METRICS_PORT', 9464),

@@ -15,6 +15,48 @@
       "when": 1793465989408,
       "tag": "0001_database_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798393579941,
+      "tag": "0002_push_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798393783927,
+      "tag": "0003_study_profile_schedule_focus",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798401143561,
+      "tag": "0004_content_collection",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798401402144,
+      "tag": "0005_essay_photo_and_consents",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798410388534,
+      "tag": "0006_account_deletion",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798413386222,
+      "tag": "0007_content_assets",
+      "breakpoints": true
     }
   ]
 }
