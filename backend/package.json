@@ -19,6 +19,8 @@
     "content:import": "node src/bootstrap/content.ts import",
     "content:review": "node src/bootstrap/content.ts review",
     "content:publish": "node src/bootstrap/content.ts publish",
+    "content:topics": "node src/bootstrap/content.ts topics",
+    "content:pack": "node src/bootstrap/content.ts pack",
     "content:withdraw": "node src/bootstrap/content.ts withdraw",
     "accounts:export-deletions": "node src/bootstrap/account-deletions.ts export",
     "accounts:reapply-deletions": "node src/bootstrap/account-deletions.ts reapply",
