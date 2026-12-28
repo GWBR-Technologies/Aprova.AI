@@ -22,6 +22,7 @@ import { clearExamAssets, useContentAssets } from '@/core/content/assets';
 import { clearAttempt, saveProgress, type MockAttempt, type MockAttemptProgress } from '@/core/storage/mock-attempt';
 import { formatClock } from '@/hooks/use-countdown';
 import { useNow } from '@/hooks/use-now';
+import { useLargeText } from '@/hooks/use-large-text';
 
 import { completeMockExam } from '../commands/complete-mock-exam.command';
 import { blankCount, imageIdsOf, paperTitle } from '../queries/attempt.mapper';
@@ -62,6 +63,7 @@ function Exam({ userId, attempt }: { userId: string; attempt: MockAttempt }) {
   const queryClient = useQueryClient();
   const now = useNow();
   const [overview, setOverview] = useState(false);
+  const large = useLargeText();
   const [finishing, setFinishing] = useState(false);
   const [notSaved, setNotSaved] = useState(false);
   const [notSent, setNotSent] = useState(false);
@@ -160,7 +162,7 @@ function Exam({ userId, attempt }: { userId: string; attempt: MockAttempt }) {
         <Banner tone="warning" message="O tempo da prova acabou. Você ainda pode terminar e finalizar." />
       ) : null}
       <ProgressBar value={answered / total} height={6} label="Questões respondidas" />
-      <View style={styles.summary}>
+      <View style={[styles.summary, large && styles.stacked]}>
         <AppText variant="caption" tone="muted">
           Questão {question.number} · {index + 1} de {total} · {StudyAreaLabels[question.area]}
         </AppText>
@@ -224,6 +226,7 @@ const styles = StyleSheet.create({
   clock: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   tabular: { fontVariant: ['tabular-nums'] },
   summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   cell: {
     minWidth: MinTouchTarget,

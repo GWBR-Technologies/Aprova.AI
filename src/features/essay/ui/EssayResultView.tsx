@@ -10,6 +10,7 @@ import { ProgressBar } from '@/components/ProgressBar';
 import { Ring } from '@/components/Ring';
 import { Flame, TriangleAlert } from '@/components/icons';
 import { Colors, Radius, Spacing } from '@/constants/theme';
+import { useLargeText } from '@/hooks/use-large-text';
 
 import { excerpt } from './essay-excerpt';
 
@@ -38,6 +39,7 @@ export type EssayResultViewProps = {
 };
 
 export function EssayResultView({ result, transcript, themeTitle, chip }: EssayResultViewProps) {
+  const large = useLargeText();
   const nameOf = (id: string | null) => result.criteria.find((criterion) => criterion.id === id)?.name;
   const strongest = nameOf(result.strongestCriterionId);
   const weakest = nameOf(result.weakestCriterionId);
@@ -84,9 +86,9 @@ export function EssayResultView({ result, transcript, themeTitle, chip }: EssayR
       {result.zeroReason ? <Banner tone="warning" message={`Nota zero. ${ZERO_REASONS[result.zeroReason]}`} /> : null}
 
       {strongest || weakest ? (
-        <View style={styles.pair}>
+        <View style={[styles.pair, large && styles.stacked]}>
           {strongest ? (
-            <Card padding={12} style={styles.flex}>
+            <Card padding={12} style={large ? undefined : styles.flex}>
               <Flame size={18} color={Colors.success} strokeWidth={1.8} />
               <AppText variant="label">Ponto forte</AppText>
               <AppText variant="caption" tone="muted">
@@ -95,7 +97,7 @@ export function EssayResultView({ result, transcript, themeTitle, chip }: EssayR
             </Card>
           ) : null}
           {weakest ? (
-            <Card padding={12} style={styles.flex}>
+            <Card padding={12} style={large ? undefined : styles.flex}>
               <TriangleAlert size={18} color={Colors.warning} strokeWidth={1.8} />
               <AppText variant="label">A melhorar</AppText>
               <AppText variant="caption" tone="muted">
@@ -198,6 +200,7 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center' },
   warnings: { marginTop: Spacing.two, marginBottom: 20, gap: Spacing.one },
   pair: { flexDirection: 'row', gap: 10, alignItems: 'stretch', marginTop: Spacing.two },
+  stacked: { flexDirection: 'column' },
   section: { marginTop: 24, marginBottom: 10 },
   list: { gap: 10 },
   criterionHead: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two, marginBottom: 5 },
