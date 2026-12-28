@@ -399,6 +399,21 @@ async function prepareTestAccount() {
 
 // --- App --------------------------------------------------------------------------------------------------------
 
+/**
+ * iPhone com o iOS da mesma linha do Xcode, de preferência um que já esteja aberto. Com dois Xcodes instalados, o Expo
+ * pegaria o último usado, que pode ser do outro, e o build não o aceitaria.
+ */
+function chooseIphone() {
+  const line = read('xcodebuild', ['-version'])?.match(/Xcode (\d+)/)?.[1];
+  const list = read('xcrun', ['simctl', 'list', 'devices', 'available', '-j']);
+  if (!line || !list) return null;
+  const iphones = Object.entries(JSON.parse(list).devices)
+    .filter(([runtime]) => runtime.includes(`.iOS-${line}-`))
+    .flatMap(([, devices]) => devices)
+    .filter(({ name }) => name.startsWith('iPhone'));
+  return (iphones.find(({ state }) => state === 'Booted') ?? iphones.at(-1))?.udid ?? null;
+}
+
 /** O que falta para compilar o app. Não impede o servidor de subir. */
 function appProblems(platform) {
   if (platform === 'android') {
@@ -415,13 +430,13 @@ function appProblems(platform) {
         : 'Falta o Xcode 26.4, 26.5 ou 26.6. Baixe em https://developer.apple.com/download/all e abra uma vez, para ele terminar a instalação.',
     );
   } else {
-const version = Number(xcode[1]) * 100 + Number(xcode[2]);
+    const version = Number(xcode[1]) * 100 + Number(xcode[2]);
     if (version < 2604) problems.push(`Atualize o Xcode: esta versão do app pede a 26.4, e a instalada é a ${xcode[1]}.${xcode[2]}.`);
     // O Expo 57 só abre no iOS 27 com o ciclo de vida por cenas, que o app ainda não liga.
     if (version >= 2700 && !readFileSync(path.join(ROOT, 'app.json'), 'utf8').includes('enableSceneSupport')) {
       problems.push(`O app ainda não abre com o Xcode ${xcode[1]}.${xcode[2]}. Use o 26.4, o 26.5 ou o 26.6, que podem ficar ao lado dele: DEVELOPER_DIR=/Applications/Xcode-26.app/Contents/Developer ${COMMAND}`);
     }
-    if (!read('xcrun', ['simctl', 'list', 'devices', 'available'])?.includes('iPhone')) problems.push('Falta um simulador de iPhone: xcodebuild -downloadPlatform iOS');
+    if (!chooseIphone()) problems.push(`Falta um simulador de iPhone com o iOS ${xcode[1]}: xcodebuild -downloadPlatform iOS`);
   }
   if (!read('pod', ['--version'], { env: { ...process.env, LANG: 'en_US.UTF-8' } })) problems.push('Falta o CocoaPods: brew install cocoapods');
   return problems;
@@ -483,7 +498,8 @@ async function openApp(platform, rebuildNative) {
   if (platform === 'android') {
     for (const port of [PORTS.api, PORTS.login, PORTS.armazenamento, PORTS.empacotador]) run('adb', ['reverse', `tcp:${port}`, `tcp:${port}`], { stdio: 'ignore' });
   }
-  const { status } = spawnSync('npx', ['expo', `run:${platform}`, '--no-bundler'], { cwd: ROOT, env: appEnv(), stdio: 'inherit' });
+  const device = platform === 'ios' ? ['--device', chooseIphone()] : [];
+  const { status } = spawnSync('npx', ['expo', `run:${platform}`, '--no-bundler', ...device], { cwd: ROOT, env: appEnv(), stdio: 'inherit' });
   if (status !== 0) throw new Stop('APP NÃO ABRIU: o build falhou, e o motivo está nas linhas acima. O servidor continua no ar.');
 
   info('App instalado. Esperando a primeira tela.');
