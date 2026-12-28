@@ -1,4 +1,4 @@
-import { isConsentRevoked } from '../../application/consent-versions.ts';
+import { isConsentWithdrawn } from '../../application/consent-versions.ts';
 import { type EssayGrading, gradingResult, isTooShort, rubricFor, tooShortResult } from '../../application/essay-grading.ts';
 import { assessTranscription } from '../../application/essay-transcription.ts';
 import { type AiOutput, type AiPort, type AiUsage, PermanentAiError } from '../../application/ports/ai.port.ts';
@@ -155,9 +155,9 @@ export function makeEssayCorrectionProcessor(deps: Deps): MessageHandler {
   }
 
   /** Logo antes de cada chamada à IA: o aluno pode ter retirado a autorização depois do envio. */
-  async function assertConsentNotRevoked(userId: string) {
+  async function assertStillAuthorized(userId: string) {
     const consent = await deps.uow.run((tx) => tx.consents.latest(userId, 'essay_ai'));
-    if (isConsentRevoked(consent)) throw new ExpectedFailure('CONSENT_REVOKED', 'Autorização da IA revogada');
+    if (isConsentWithdrawn(consent)) throw new ExpectedFailure('CONSENT_REVOKED', 'Autorização da IA revogada');
   }
 
   async function transcribe(delivery: Delivery, essay: EssayRecord): Promise<string> {
@@ -171,7 +171,7 @@ export function makeEssayCorrectionProcessor(deps: Deps): MessageHandler {
     }
 
     const { promptVersion, parse, maxChars, maxIllegibleRatio } = deps.transcription;
-    await assertConsentNotRevoked(essay.userId);
+    await assertStillAuthorized(essay.userId);
     const output = await deps.ai.transcribeEssay({ pages, promptVersion }, { signal: AbortSignal.timeout(deps.timeoutMs) });
 
     const parsed = parse(output.raw);
@@ -246,7 +246,7 @@ export function makeEssayCorrectionProcessor(deps: Deps): MessageHandler {
     }
 
     const { promptVersion, parse } = deps.correction;
-    await assertConsentNotRevoked(essay.userId);
+    await assertStillAuthorized(essay.userId);
     const output = await deps.ai.correctEssay({ essayText, theme, promptVersion }, { signal: AbortSignal.timeout(deps.timeoutMs) });
     const responses = await deps.uow.run((tx) => recordUsage(tx, essay.id, 'correction', delivery, output, promptVersion));
 
