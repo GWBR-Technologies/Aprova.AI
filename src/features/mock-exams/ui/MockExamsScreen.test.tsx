@@ -105,6 +105,15 @@ describe('MockExamsScreen', () => {
     expect(screen.getByText('Algumas provas precisam de internet e estão escondidas.')).toBeOnTheScreen();
   });
 
+  it('sem conexão e com imagem em todas, diz que só começam com internet', async () => {
+    mockOnline = false;
+    answer([{ ...packed, requiresConnection: true }]);
+    await renderScreen();
+
+    expect(await screen.findByText('As provas deste vestibular têm imagens e só começam com internet.')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /Fazer o simulado/ })).not.toBeOnTheScreen();
+  });
+
   it('lista as provas do vestibular do perfil e abre a escolhida', async () => {
     answer([packed]);
     await renderScreen();
