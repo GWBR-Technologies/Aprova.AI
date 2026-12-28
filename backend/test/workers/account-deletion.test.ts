@@ -37,7 +37,7 @@ async function setup(revocation = fakeRevocation()) {
     return store.state.outbox.at(-1)!.message;
   };
   const requestDeletion = async (appleAuthorizationCode?: string) => {
-    await makeRequestAccountDeletionHandler(deps)(userId, deletionCommand(randomUUID(), { appleAuthorizationCode }));
+    await makeRequestAccountDeletionHandler({ ...deps, logger, revocation: null })(userId, deletionCommand(randomUUID(), { appleAuthorizationCode }));
     return store.state.outbox.at(-1)!.message;
   };
   const process = makeAccountDeletionProcessor({ ...deps, revocation: revocation.port });

@@ -87,7 +87,7 @@ Expo Router, com rotas protegidas pela sessão. `src/constants/routes.ts` lista 
 - Logado: cinco abas, na ordem Estudo, Simulados, Início, Redação e Perfil; telas empilhadas de redação (`redacao/nova` para escolher o tema, `redacao/tema/[themeId]` com a proposta, `redacao/foto` e `redacao/[essayId]`), de questões e simulados (`treino`, `simulado/[paperId]`, `simulado/andamento` e `simulado/resultado/[mockExamId]`), de foco (métodos, Pomodoro, configuração, 52/17 e Flowtime) e de perfil de estudo (questionário, objetivo de nota e cronograma); `desempenho`, aberta pelo Início; `fila-revisao`, aberta pelo Estudo e pelo desempenho; `avisos` (lembretes e avisos), aberta por Configurações e pelo cronograma; `relatar`, aberta pelo treino, pela revisão, pelo resultado do simulado e por Configurações; `paywall` (planos), aberta por Configurações e pela redação de quem não é Premium; e `uso-de-ia` e `excluir-conta`, abertas por Configurações.
 - Só em desenvolvimento (`__DEV__`): revisão de conteúdo, resultado de redação, conquistas, compartilhar e os dois assistentes. Essas telas não têm backend nem conteúdo aprovado; no aplicativo publicado a rota não existe. Conquistas e compartilhamento não têm entrada em nenhuma tela, nem em desenvolvimento, enquanto XP e conquistas não tiverem regras.
 
-Onde a produção não tem dados (Início, ou um vestibular sem prova publicada em Estudo e Simulados), aparece o estado vazio ou a entrada é escondida. Os valores de exemplo ficam em `src/mocks/` e só são desenhados em rotas de desenvolvimento ou quando a tela recebe `preview={__DEV__}`.
+Onde a produção não tem dados (um vestibular sem prova publicada em Estudo e Simulados, por exemplo), aparece o estado vazio ou a entrada é escondida. O Início mostra a sequência de dias real e os atalhos para o que já funciona, sem nome, XP ou notas de exemplo; com o ambiente de teste local configurado, a build de desenvolvimento também mostra essa versão. Os valores de exemplo ficam em `src/mocks/` e só são desenhados em rotas de desenvolvimento ou quando a tela recebe `preview={__DEV__}`.
 
 ## 7. Estados Assíncronos da Interface
 
@@ -139,7 +139,8 @@ Os estados de um comando (`queued-locally`, `sending`, `received`, `processing`,
 | Crédito das provas | Não desenha | A licença do Enem (CC BY-ND 3.0) pede o crédito e o link da licença | Treino, revisão, proposta de redação e o começo e o resultado do simulado mostram o crédito, a prova oficial e a licença; durante o simulado, só o crédito com o nome da licença. Sem conexão, os links somem |
 | Figuras das questões | Não desenha | As figuras são recortes da prova, de uma fração de poucos pixels a um gráfico largo | Cada figura aparece no tamanho dela na prova, até a largura da tela, e cresce com a fonte ampliada |
 | Modo offline | Não desenha | O texto das questões fica no app e as imagens vêm pela API | Questão ou prova com imagem não aparece sem conexão, e a tela diz que há itens escondidos |
-| Todas as telas com números | Notas, XP, sequência, desempenho | Sem contrato nem regra pedagógica | Só em desenvolvimento, com dados de `src/mocks/` |
+| Sequência no Início | Dias seguidos e a semana de segunda a domingo | O servidor informa os 7 dias terminados hoje, e um dia conta com 5 questões, 15 min de foco, um simulado corrigido ou uma redação enviada | O cartão mostra os 7 dias terminados hoje, com hoje por último, e a dica do que falta. Sem conexão, soma a última cópia ao que o aparelho ainda não enviou; sem cópia, avisa que aparece com internet |
+| Todas as telas com números | Notas, XP, desempenho | Sem contrato nem regra pedagógica | Só em desenvolvimento, com dados de `src/mocks/` |
 
 ## 10. Biblioteca de componentes
 

@@ -4,16 +4,17 @@ import { z } from 'zod';
 import { Unauthenticated } from '../../../application/errors.ts';
 import type { makeGetTeamFeedbackHandler } from '../../../application/queries/get-team-feedback.handler.ts';
 import { parseInput } from '../../errors.ts';
+import { cursorSchema, instantSchema } from '../../schemas.ts';
 import { feedbackReasonSchema } from '../commands/feedback.commands.ts';
 
 import type { TeamFeedbackRequest } from '@contracts/queries/get-team-feedback.query.ts';
 
 export const teamFeedbackQuery = z.object({
-  since: z.iso.datetime({ offset: true }).optional(),
-  until: z.iso.datetime({ offset: true }).optional(),
+  since: instantSchema.optional(),
+  until: instantSchema.optional(),
   reason: feedbackReasonSchema.optional(),
   questionId: z.uuid().optional(),
-  after: z.string().regex(/^\d{13}_[0-9a-f-]{36}$/).optional(),
+  after: cursorSchema(/^\d{13}_$/).optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
 }) satisfies z.ZodType<TeamFeedbackRequest>;
 

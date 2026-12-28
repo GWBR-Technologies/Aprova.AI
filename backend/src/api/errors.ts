@@ -31,9 +31,18 @@ export class ValidationFailed extends Error {
   }
 }
 
+/** Campos com o caractere nulo, que o Postgres não guarda em texto. */
+const nullCharFields = (value: unknown, path = ''): string[] => {
+  if (typeof value === 'string') return value.includes('\0') ? [path || '(raiz)'] : [];
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.entries(value).flatMap(([key, item]) => nullCharFields(item, path ? `${path}.${key}` : key));
+};
+
 export function parseInput<T>(schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw new ValidationFailed(parsed.error.issues.map((i) => i.path.join('.') || '(raiz)'));
+  const invalid = nullCharFields(parsed.data);
+  if (invalid.length > 0) throw new ValidationFailed(invalid);
   return parsed.data;
 }
 

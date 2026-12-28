@@ -854,7 +854,7 @@ Atualizado em 28/12/2026 (compra do Premium). Verificação: `npm run lint`, `np
 | --- | --- | --- |
 | F0 | Feito | `.gitignore` cobre `.env`; aliases; scripts `lint`, `typecheck` e `test`; dependências de P5, P7 e P8 (sem Sentry, que é P9) |
 | F1 | Feito | `theme.ts` (identidade em `docs/DESIGN.md`), componentes, cliente HTTP com classificação de erro e renovação única, Expo Router |
-| F2 | Código feito, sem verificação | Sessão, refresh rotativo, login Google e Apple. A API de autenticação (B2) está pronta; falta o cliente OAuth do Google para iOS, para configurar o plugin `@react-native-google-signin` com o `iosUrlScheme` e conferir o login em aparelho |
+| F2 | Código feito, sem verificação | Sessão, refresh rotativo, login Google e Apple. A API de autenticação (B2) está pronta. No iOS, o `app.config.js` inclui o plugin do Google a partir de `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`; falta criar o cliente OAuth do iOS e conferir o login em aparelho |
 | F3 | Feito | Outbox em SQLite com testes sobre SQL real (`node:sqlite`). Comandos: `SubmitEssay` (com o envio das páginas), `RecordConsent`, `AnswerQuestion`, `CompleteMockExam`, `UpdateStudyProfile`, `SaveStudySchedule`, `RecordRoutineProgress`, `RegisterPushToken` e `SubmitFeedback` |
 | F4 | Feito para redação, questões, simulados e rotina | `GetEssay`, `GetEssayList` (paginada), `GetEssayThemeList`, `GetEssayTheme`, `GetConsents`, `GetEntitlements`, `GetStudyProfile`, `GetStudySchedule`, `GetFocusSummary`, `GetContentChanges`, `GetContentAsset`, `GetMockExamHistory` e `GetMockExamResult`; assuntos, questões e provas são lidos do acervo local (§18.8); intervalo crescente e parada aos 5 minutos na redação e no simulado. O desempenho lê `GetPerformanceSummary` e a revisão, `GetQuestionProgress` |
 | F5 | Feito para o envio por foto; sem conferência em aparelho | Gate Premium, cota do servidor, escolha do tema, proposta, aceite do uso de IA, envio das páginas pelo outbox, estados do §6.5, rejeições, reenvio e o resultado da correção (nota, competências, ponto forte e a melhorar, comentários, transcrição e motivo da nota zero) |
@@ -862,7 +862,7 @@ Atualizado em 28/12/2026 (compra do Premium). Verificação: `npm run lint`, `np
 | F7 | Parcial | Treino, simulados, desempenho e revisão de erros ligados, sem conferência em aparelho. XP e conquistas continuam sem regra (abaixo) |
 | F8 | Não iniciado | Sem Sentry (P9 não aprovada), sem auditoria com TalkBack e VoiceOver, sem build de loja |
 
-As telas do canvas foram trazidas para o app (tema único, cinco abas, rotas de foco). O que não tem backend nem conteúdo aprovado só existe em desenvolvimento: fila e revisão de conteúdo, resultado de redação, conquistas, compartilhar e assistentes. Conquistas e compartilhamento não têm entrada em nenhuma tela. A tela de planos compra e restaura pela loja quando as chaves do RevenueCat existem (§18.12); sem elas, mostra os preços decididos (R$ 39,99 por mês e R$ 407,90 por ano) com a assinatura desativada. Início, Redação e Perfil mostram estado vazio ou só o que já funciona; Estudo e Simulados mostram o conteúdo publicado ou dizem que não há. Histórico de redações e de simulados, questionário, objetivo de nota, cronograma, tempos do Pomodoro e sessões de foco usam dados do servidor.
+As telas do canvas foram trazidas para o app (tema único, cinco abas, rotas de foco). O que não tem backend nem conteúdo aprovado só existe em desenvolvimento: fila e revisão de conteúdo, resultado de redação, conquistas, compartilhar e assistentes. Conquistas e compartilhamento não têm entrada em nenhuma tela. A tela de planos compra e restaura pela loja quando as chaves do RevenueCat existem (§18.12); sem elas, mostra os preços decididos (R$ 39,99 por mês e R$ 407,90 por ano) com a assinatura desativada. Início, Redação e Perfil mostram só o que já funciona (o Início, com a sequência de dias da §18.15); Estudo e Simulados mostram o conteúdo publicado ou dizem que não há. Histórico de redações e de simulados, questionário, objetivo de nota, cronograma, tempos do Pomodoro e sessões de foco usam dados do servidor.
 
 Os contratos e as rotas usados pelo histórico, perfil, cronograma, foco, registro do aparelho, temas, aceite e envio da foto vêm das branches do Back-End, que entram antes desta; como `SubmitEssay` perdeu o campo `text`, app e backend entram juntos. **Nenhuma chamada foi feita contra a API real**: os testes usam respostas simuladas no formato dos contratos.
 
@@ -911,7 +911,8 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | Contas nas lojas e no RevenueCat: produtos, permissão `premium`, oferta padrão com os planos mensal e anual e as duas chaves públicas | DevOps e Produto | Sem as chaves, a assinatura fica desativada no app |
 | Campo `subscription` em `GetEntitlements` e comando `refresh-entitlements` no servidor | Back-End | Sem o campo, o plano aparece sem a data de renovação nem o aviso de cobrança |
 | Política de privacidade e LGPD | Produto e jurídico | A tela de planos ainda não tem os links de termos e privacidade |
-| Cliente OAuth do Google para iOS, credenciais do Firebase e da Apple, `projectId` do EAS | Produto e DevOps | O plugin do Google Sign-In e o token de push não estão configurados em `app.json` |
+| Clientes OAuth do Google (web e iOS), credenciais do Firebase e da Apple, `projectId` do EAS | Produto e DevOps | Sem `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, o login com Google não funciona no iPhone; o token de push depende do `projectId` |
+| Arte final do ícone e tela de abertura | Design e Produto | O ícone usa o monograma provisório. A tela de abertura própria pede a biblioteca `expo-splash-screen`, ainda não aprovada |
 | `EXPO_PUBLIC_API_URL` de desenvolvimento | DevOps | Sem ela o cliente falha na primeira chamada |
 | Biblioteca de gráficos; Gluestack citado no Design System | Aprovação | App usa `StyleSheet` e gráficos próprios |
 | Variantes de cor `successText`, `warningText` e `errorText`; texto escuro no botão coral | Design | Necessárias para contraste AA (ver `docs/DESIGN.md`) |
@@ -1032,5 +1033,26 @@ Para abrir o app completo num computador, com o servidor local de `infra/dev`. O
 
 - **Login.** Com `__DEV__` e `EXPO_PUBLIC_DEV_LOGIN_URL` apontando para a própria máquina, a tela de login ganha “Entrar como aluno de teste”. O app pede o token ao emissor e usa o login de sempre; o servidor local confere o token.
 - **HTTP.** Só em desenvolvimento, e só para `localhost`, `127.0.0.1` e `10.0.2.2`, a API e a URL de envio das fotos aceitam HTTP. No build publicado, só HTTPS.
-- **Build.** O app tem módulos nativos e não roda no Expo Go: é preciso `npx expo run:ios` (ou `run:android`, com as portas redirecionadas pelo `adb reverse`).
+- **Build.** O app tem módulos nativos e não roda no Expo Go: é preciso `npx expo run:ios` (ou `run:android`, com as portas redirecionadas pelo `adb reverse`). Os scripts `npm run ios` e `npm run android` fazem o mesmo; o build cria as pastas `ios/` e `android/`, que ficam fora do repositório.
+
+### 18.14 Primeiro acesso, login no iOS e ícones
+
+- **Questionário.** Depois de entrar, a conta sem vestibular escolhido vai para o questionário uma vez por aparelho; dá para voltar sem responder. Sem conexão na primeira entrada, não abre.
+- **Google no iOS.** Sem o `GoogleService-Info.plist`, a biblioteca precisa do cliente do iOS e do esquema de retorno, que é o mesmo id ao contrário. Os dois saem de `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, lida no build.
+- **Ícones.** Gerados do monograma, com o “A” na Dancing Script (licença OFL), a cursiva do Android. São arquivos em `assets/`; a fonte não entrou no app.
+
+### 18.15 Sequência de dias
+
+`core/study/streak.ts` lê `GET /v1/me/study-streak`, guarda a resposta no aparelho e soma a ela o que o servidor ainda não sabia, pela mesma regra: dia de estudo é o de 5 questões diferentes respondidas, 15 minutos de foco (`constants/study-day.ts`), um simulado corrigido ou uma redação enviada, no fuso de São Paulo. O foco conta no dia em que a sessão terminou. Entram as respostas dadas depois da leitura e os comandos ainda na fila; o simulado só conta quando o servidor o corrige. Uma questão refeita no mesmo dia, depois da última cópia, pode contar duas vezes até a próxima leitura com conexão. O Início relê a sequência sempre que volta a ficar em foco.
+
+### 18.16 Ensaio do build nativo
+
+Feito em Linux, numa cópia limpa, em 28/12/2026. Xcode, simulador, aparelho e `assembleDebug` ficaram de fora (o SDK do Android não pôde ser baixado).
+
+- **Instalação.** Use `npm ci --legacy-peer-deps`: o lockfile é gerado assim, e sem a opção o `npm ci` recusa. CI, EAS e o workflow de build já a passam; o `README.md` ainda não diz.
+- **Prebuild.** `npx expo prebuild --clean` passa para iOS e Android, com o identificador `com.gwbrtechnologies.aprovaai`, iOS mínimo 16.4 e só a câmera com texto de permissão próprio.
+- **iPhone físico.** O app declara push e Entrar com a Apple, que a Apple não libera para conta gratuita (regra da Apple, não conferida aqui).
+- **Simulador.** Com o direito de Entrar com a Apple, o `expo run:ios` exige certificado de desenvolvimento até no simulador. Com `EXPO_PUBLIC_DEV_LOGIN_URL` apontando para a própria máquina, o `app.config.js` tira esse direito. A build normal o mantém e precisa do certificado no Mac.
+- **Android no tema escuro.** O `userInterfaceStyle` pede `expo-system-ui`, não aprovada; sem ela, janelas do sistema podem aparecer escuras.
+- **iPad.** O `app.json` declara suporte a tablet e o layout só foi validado em 393×852.
 

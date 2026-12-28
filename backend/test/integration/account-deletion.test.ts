@@ -121,7 +121,7 @@ describe.skipIf(!dbUrl)('exclusão de conta com PostgreSQL', () => {
   const storage = memoryEssayImages();
   const apiDeps = () => ({ uow: drizzleUnitOfWork(apiDb), now, newId: randomUUID });
   const request = (user: string, code?: string) =>
-    makeRequestAccountDeletionHandler(apiDeps())(user, deletionCommand(randomUUID(), { appleAuthorizationCode: code }));
+    makeRequestAccountDeletionHandler({ ...apiDeps(), logger: pino({ level: 'silent' }), revocation: null })(user, deletionCommand(randomUUID(), { appleAuthorizationCode: code }));
   const requestedEvent = async (user: string) => {
     const { rows } = await owner.execute<{ envelope: OutboxMessage }>(
       sql`SELECT envelope FROM "write".outbox WHERE event_type = 'AccountDeletionRequested' AND aggregate_id = ${user} ORDER BY id DESC LIMIT 1`,

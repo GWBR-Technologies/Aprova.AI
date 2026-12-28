@@ -69,7 +69,7 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore(), storage =
       saveStudySchedule: makeSaveStudyScheduleHandler(commandDeps),
       submitEssay: makeSubmitEssayHandler({ ...commandDeps, ...essays, maxImageBytes: 100 }),
       registerPushToken: makeRegisterPushTokenHandler(commandDeps),
-      requestAccountDeletion: makeRequestAccountDeletionHandler(commandDeps),
+      requestAccountDeletion: makeRequestAccountDeletionHandler({ ...commandDeps, logger: pino({ level: 'silent' }), revocation: null }),
       recordConsent: makeRecordConsentHandler({ ...commandDeps, versions: { essay_ai: TEST_CONSENT_VERSION } }),
       submitFeedback: makeSubmitFeedbackHandler(commandDeps),
       refreshEntitlements: makeRefreshEntitlementsHandler(commandDeps),
@@ -223,6 +223,12 @@ describe('autenticação', () => {
 });
 
 describe('erros', () => {
+  it.each(['0000-01-01T00:00:00Z', '9999-12-31T23:59:59-23:59'])('recusa a data %s, que o banco não guarda', async (issuedAt) => {
+    const app = await buildServer(deps());
+    const res = await app.inject({ method: 'POST', url: '/v1/commands/refresh-entitlements', headers: auth, payload: { commandId: randomUUID(), issuedAt, payload: {} } });
+    expect(res.json<ApiError>()).toMatchObject({ code: 'VALIDATION_FAILED', details: { fields: ['issuedAt'] } });
+  });
+
   it('responde JSON malformado com VALIDATION_FAILED', async () => {
     const app = await buildServer(deps());
     const res = await app.inject({
@@ -794,6 +800,7 @@ describe('relatos de problemas', () => {
     ['"outro" só com espaços', { ...general, message: '   ' }],
     ['texto com 501 caracteres', { ...general, message: 'a'.repeat(501) }],
     ['texto que o banco não guarda', { ...general, message: 'a\0b' }],
+    ['versão do app que o banco não guarda', { ...general, context: { ...context, appVersion: '1.2\u00000' } }],
     ['relato geral com outro motivo', { ...aboutQuestion, question: null }],
   ])('recusa %s', async (_, payload) => {
     const app = await buildServer(deps());
@@ -862,7 +869,16 @@ describe('relatos de problemas', () => {
       expect(lines.join()).not.toContain('EXEMPLO de relato');
     });
 
-    it.each(['?reason=qualquer', '?limit=201', '?after=x', '?questionId=1', '?since=ontem'])('recusa o filtro %s', async (query) => {
+    it.each([
+      '?reason=qualquer',
+      '?limit=201',
+      '?after=x',
+      `?after=1798460160628_${'-'.repeat(36)}`,
+      '?questionId=1',
+      '?since=ontem',
+      '?since=0000-01-01T00:00:00Z',
+      '?until=9999-12-31T23:59:59-23:59',
+    ])('recusa o filtro %s', async (query) => {
       const app = await buildServer(deps({ team }));
       expect((await read(app, 'Bearer chave-da-equipe', query)).statusCode).toBe(400);
     });

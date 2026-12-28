@@ -61,22 +61,41 @@ export function startRelay(deps: RelayDeps & { logger: Logger; newId: () => stri
   let lastCleanup = 0;
   let running: Promise<void> = Promise.resolve();
 
+  /** A falha de um cuidado periódico fica nele: não pode atrasar a publicação nem os outros. */
+  const attempt = async (name: string, work: () => Promise<void>) => {
+    try {
+      await work();
+    } catch (err) {
+      deps.logger.error({ err, task: name }, 'Falha num cuidado periódico do relay');
+    }
+  };
+
+  const upkeep = async () => {
+    const nowMs = deps.now().getTime();
+    if (nowMs - lastReconcile >= RECONCILE_EVERY_MS) {
+      lastReconcile = nowMs;
+      await attempt('reconcile-outbox', async () => {
+        const requeued = await deps.uow.run((tx) => tx.outbox.requeueStalled(new Date(nowMs - STALLED_AFTER_MS)));
+        if (requeued > 0) deps.logger.warn({ requeued }, 'Eventos republicados pelo reconciliador');
+      });
+      await attempt('reconcile-subscriptions', async () => {
+        const rechecks = await reconcileSubscriptions(deps);
+        if (rechecks > 0) deps.logger.info({ rechecks }, 'Assinaturas a reler no provedor');
+      });
+    }
+    if (nowMs - lastCleanup >= CLEANUP_EVERY_MS) {
+      lastCleanup = nowMs;
+      await attempt('cleanup', async () => {
+        const removed = await purgeExpired(deps);
+        deps.logger.info({ removed }, 'Limpeza periódica concluída');
+      });
+    }
+  };
+
   const tick = async () => {
     let delay = IDLE_INTERVAL_MS;
     try {
-      const nowMs = deps.now().getTime();
-      if (nowMs - lastReconcile >= RECONCILE_EVERY_MS) {
-        const requeued = await deps.uow.run((tx) => tx.outbox.requeueStalled(new Date(nowMs - STALLED_AFTER_MS)));
-        if (requeued > 0) deps.logger.warn({ requeued }, 'Eventos republicados pelo reconciliador');
-        const rechecks = await reconcileSubscriptions(deps);
-        if (rechecks > 0) deps.logger.info({ rechecks }, 'Assinaturas a reler no provedor');
-        lastReconcile = nowMs;
-      }
-      if (nowMs - lastCleanup >= CLEANUP_EVERY_MS) {
-        const removed = await purgeExpired(deps);
-        deps.logger.info({ removed }, 'Limpeza periódica concluída');
-        lastCleanup = nowMs;
-      }
+      await upkeep();
       const published = await relayOnce(deps);
       failures = 0;
       if (published > 0) delay = BUSY_INTERVAL_MS;

@@ -313,7 +313,7 @@ describe.skipIf(!dbUrl || !redisUrl)('papéis de banco: API, relay e Workers com
       await relay();
       await expect(apiUow.run((tx) => tx.outbox.requeueStalled(new Date(Date.now() + 60_000)))).resolves.toBe(10);
 
-      await makeRequestAccountDeletionHandler({ uow: apiUow, now, newId: randomUUID })(userId, command());
+      await makeRequestAccountDeletionHandler({ uow: apiUow, now, newId: randomUUID, logger, revocation: null })(userId, command());
       const [pending] = await admin.select({ envelope: outbox.envelope }).from(outbox).where(eq(outbox.eventType, 'AccountDeletionRequested'));
       const erase = makeAccountDeletionProcessor({
         uow: workerUow, images: memoryEssayImages().images, revocation: unconfiguredAccessRevocation(), subscriptions: provider, logger, now, newId: randomUUID,
