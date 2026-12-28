@@ -67,6 +67,7 @@ describe.skipIf(!dbUrl)('exclusão de conta com PostgreSQL', () => {
   /** Uma linha do aluno em cada tabela que guarda dados dele. */
   async function fill(user: string, id = randomUUID()) {
     await owner.execute(sql`INSERT INTO "write".entitlements (user_id, plan) VALUES (${user}, 'PREMIUM')`);
+    await owner.execute(sql`INSERT INTO "write".feedback (id, user_id, reason, message, screen, content_revision, app_version, platform, os_version, created_at, received_at) VALUES (${id}, ${user}, 'other', 'relato do aluno', 'settings', 0, '1.0.0', 'android', '16', now(), now())`);
     await owner.execute(sql`INSERT INTO "write".subscriptions (user_id, store, purchase_id, period, status, period_ends_at, will_renew, read_at) VALUES (${user}, 'PLAY_STORE', ${id}, 'MONTHLY', 'active', now(), true, now())`);
     await owner.execute(sql`INSERT INTO "write".refresh_tokens (id, user_id, family_id, token_hash, expires_at) VALUES (${id}, ${user}, ${id}, sha256(${id}::text::bytea), now() + interval '1 day')`);
     await owner.execute(sql`INSERT INTO "write".command_log (user_id, command_id, command_type, payload_hash, response) VALUES (${user}, ${id}, 'SubmitEssay', ''::bytea, '{}')`);
@@ -276,8 +277,8 @@ describe.skipIf(!dbUrl)('exclusão de conta com PostgreSQL', () => {
     await owner.execute(sql`UPDATE "write".outbox SET published_at = ${days(8)} WHERE event_type = 'EssaySubmitted'`);
 
     const purge = () => purgeExpired({ uow: drizzleUnitOfWork(apiDb), now });
-    expect(await purge()).toEqual({ outbox: 1, sessions: 2, commands: 1, processedEvents: 1 });
-    expect(await purge()).toEqual({ outbox: 0, sessions: 0, commands: 0, processedEvents: 0 });
+    expect(await purge()).toEqual({ outbox: 1, sessions: 2, commands: 1, processedEvents: 1, feedback: 0 });
+    expect(await purge()).toEqual({ outbox: 0, sessions: 0, commands: 0, processedEvents: 0, feedback: 0 });
     expect(await rowsMentioning(recent)).toMatchObject({ 'write.command_log': 1, 'write.processed_events': 1, 'write.outbox': 1, 'write.refresh_tokens': 1 });
   });
 });

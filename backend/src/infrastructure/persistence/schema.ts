@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   bigserial,
   boolean,
   check,
@@ -24,9 +25,11 @@ import { essayThemes } from './schema-content.ts';
 
 import type { CommandAccepted } from '@contracts/commands/command-envelope.ts';
 import type { CompleteMockExamPayload } from '@contracts/commands/complete-mock-exam.command.ts';
+import type { FeedbackReason, FeedbackScreen } from '@contracts/commands/submit-feedback.command.ts';
 import type { ConsentPurpose } from '@contracts/commands/record-consent.command.ts';
 import type { Plan, SubscriptionPeriod, SubscriptionStore } from '@contracts/queries/get-entitlements.query.ts';
 import type { EssayResult } from '@contracts/queries/essay-result.ts';
+import type { OptionId } from '@contracts/queries/get-exam-paper-questions.query.ts';
 import type { EssayFailureCode, EssayStatus } from '@contracts/queries/get-essay.query.ts';
 import type { MockExamResult, MockExamStatus } from '@contracts/queries/get-mock-exam-result.query.ts';
 
@@ -149,6 +152,34 @@ export const consents = write.table(
   (t) => [
     check('consents_purpose_check', sql`${t.purpose} IN ('essay_ai')`),
     index('consents_user_purpose').on(t.userId, t.purpose, t.id.desc()),
+  ],
+);
+
+// Relatos dos alunos para a equipe. Sem chave para a questão: o relato vale mesmo se ela sair do acervo.
+export const feedback = write.table(
+  'feedback',
+  {
+    id: uuid('id').primaryKey(), // commandId do envio
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    reason: text('reason').$type<FeedbackReason>().notNull(),
+    message: text('message'),
+    questionId: uuid('question_id'), // nulo: relato geral
+    answerKeyVersion: integer('answer_key_version'),
+    selectedOption: text('selected_option').$type<OptionId>(),
+    screen: text('screen').$type<FeedbackScreen>().notNull(),
+    contentRevision: bigint('content_revision', { mode: 'number' }).notNull(),
+    appVersion: text('app_version').notNull(),
+    platform: text('platform').$type<'ios' | 'android'>().notNull(),
+    osVersion: text('os_version').notNull(),
+    createdAt: timestamptz('created_at').notNull(), // hora do aparelho
+    receivedAt: timestamptz('received_at').notNull(),
+  },
+  (t) => [
+    check('feedback_reason_check', sql`${t.reason} IN ('answer_key', 'text', 'image', 'subject', 'other')`),
+    index('feedback_received').on(t.receivedAt, t.id),
+    index('feedback_user').on(t.userId, t.receivedAt),
   ],
 );
 
