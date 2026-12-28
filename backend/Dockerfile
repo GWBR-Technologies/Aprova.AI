@@ -17,5 +17,8 @@ COPY migrations ./migrations
 # SHA do commit, exposto no corpo do /readyz (campo version); o fluxo de promoção compara com o SHA promovido.
 ARG GIT_SHA
 ENV GIT_SHA=$GIT_SHA
+# Cache das imagens das provas (volume content_cache do compose.yml). O volume novo herda o dono desta pasta, e o
+# processo roda como node.
+RUN install -d -o node -g node /var/cache/aprova/content
 USER node
 CMD ["node", "src/bootstrap/api.ts"]

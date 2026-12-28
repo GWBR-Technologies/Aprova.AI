@@ -39,6 +39,7 @@
 - [Obter o projeto](#obter-o-projeto)
 - [Configuração de ambiente](#configuração-de-ambiente)
 - [Instalação e primeira execução](#instalação-e-primeira-execução)
+- [Backend local](#backend-local)
 - [Comandos de desenvolvimento](#comandos-de-desenvolvimento)
 - [Estrutura de arquivos](#estrutura-de-arquivos)
 - [Boas práticas para colaboração](#boas-práticas-para-colaboração)
@@ -87,14 +88,17 @@ A camada de DevOps (`infra/`, `.github/`, `backend/Dockerfile` e `eas.json`) est
 | `.claude/` e `.agents/` | Regras e workflows para assistência ao desenvolvimento |
 
 O aplicativo está configurado com orientação em retrato e interface clara.
-A configuração de iOS permite uso em tablets. A base atual ainda não inclui
-navegação entre telas, serviços de backend ou persistência de dados.
+A configuração de iOS permite uso em tablets. O app já tem navegação com
+Expo Router (`src/app/`), cliente HTTP (`src/core/api/`) e outbox local em
+SQLite (`src/core/outbox/`). O backend existe em `backend/` e persiste em
+PostgreSQL, com Redis e BullMQ para as filas. O que está implementado em cada
+camada está descrito em [Estado atual e limites conhecidos](#estado-atual-e-limites-conhecidos).
 
 ## Pré-requisitos
 
 - Git para clonar o repositório;
 - Node.js 24.x, a partir de 24.3.0, dentro da faixa aceita pelo React Native
-  declarado no `package-lock.json`;
+  declarado no `package-lock.json` (o backend exige `>=24`, em `backend/package.json`);
 - npm para instalar as dependências e executar os scripts;
 - para Android, um emulador configurado no Android Studio ou dispositivo
   compatível com o fluxo de desenvolvimento Expo;
@@ -124,9 +128,14 @@ cd Aprova.AI
 
 ## Configuração de ambiente
 
-A aplicação atual não exige variáveis de ambiente, chaves de API ou banco de
-dados. As configurações do Expo ficam em `app.json`, e os scripts e as
-dependências ficam em `package.json`.
+O aplicativo lê duas variáveis públicas, `EXPO_PUBLIC_API_URL` e
+`EXPO_PUBLIC_GOOGLE_CLIENT_ID`, definidas em `.env.example`. Como toda
+variável `EXPO_PUBLIC_*` é embutida no bundle, elas nunca recebem segredos.
+Chaves de IA, senhas de banco e segredos de token ficam só no servidor. As
+variáveis do backend e da infraestrutura estão em
+[`docs/VARIAVEIS-DE-AMBIENTE.md`](docs/VARIAVEIS-DE-AMBIENTE.md). As
+configurações do Expo ficam em `app.json`, e os scripts e as dependências
+ficam em `package.json`.
 
 ## Instalação e primeira execução
 
@@ -138,8 +147,9 @@ npm ci
 
 O ponto de entrada é o `expo-router/entry`, declarado em `main` no
 `package.json`; as rotas ficam em `src/app/`. Copie `.env.example` para
-`.env.local` e preencha `EXPO_PUBLIC_API_URL` (HTTPS) e, para o login com
-Google, `EXPO_PUBLIC_GOOGLE_CLIENT_ID`. Inicie o servidor de desenvolvimento:
+`.env.local` e preencha `EXPO_PUBLIC_API_URL` (HTTPS, exigido por
+`src/core/api/client.ts`) e, para o login com Google,
+`EXPO_PUBLIC_GOOGLE_CLIENT_ID`. Inicie o servidor de desenvolvimento:
 
 ```bash
 npm run start
@@ -157,6 +167,34 @@ Cada comando inicia o Expo para a plataforma escolhida; execute apenas o
 correspondente ao destino que deseja usar. A versão web também depende da
 preparação descrita em [Estado atual e limites conhecidos](#estado-atual-e-limites-conhecidos).
 
+## Backend local
+
+O backend tem `package.json` e `package-lock.json` próprios, em `backend/`.
+Para rodar a API e os Workers na sua máquina, use PostgreSQL e Redis do
+Compose de desenvolvimento, que sobe só essas duas dependências em `127.0.0.1`:
+
+```bash
+docker compose -f infra/compose.dev.yml up -d
+cd backend
+npm ci
+```
+
+Defina as variáveis do backend no shell antes dos comandos abaixo. Os nomes e
+o que é obrigatório estão em [`docs/VARIAVEIS-DE-AMBIENTE.md`](docs/VARIAVEIS-DE-AMBIENTE.md).
+Os valores são seus; não os versione.
+
+```bash
+npm run db:migrate          # aplica as migrações em migrations/ (usa DATABASE_URL)
+npm run dev:api             # API com recarga automática (porta PORT, padrão 3000)
+npm run start:worker        # Worker de correção e projeções, em outro terminal
+npm run start:relay         # relay do outbox, em outro terminal
+```
+
+O Worker não consome a fila de correção sem `AI_PROMPT_VERSION` registrada.
+Hoje o registro de prompts em `backend/src/infrastructure/ai/prompts/` está
+vazio, então a fila fica sem consumidor. Detalhes, testes e estrutura estão em
+[`backend/README.md`](backend/README.md).
+
 ## Comandos de desenvolvimento
 
 | Comando | Objetivo |
@@ -170,9 +208,14 @@ preparação descrita em [Estado atual e limites conhecidos](#estado-atual-e-lim
 | `npm run typecheck` | Verificar os tipos (`tsc --noEmit`) |
 | `npm test` | Executar os testes (`jest-expo` e Testing Library) |
 
-Não há script de build de produção: ele nasce com o `eas.json` (DevOps).
-O login nativo, o SQLite e o push exigem um build de desenvolvimento
-(`developmentClient`); não funcionam no Expo Go.
+O build de produção não tem script no `package.json`: ele é feito pelos perfis
+do `eas.json` (`development`, `preview` e `production`), mantidos pela
+equipe de DevOps. O perfil `development` usa `developmentClient`. Login nativo, SQLite, push e
+câmera exigem esse build, não o Expo Go (fonte: `docs/Claude.md`, linha 77).
+
+Os comandos do backend (`npm run typecheck`, `npm run lint`, `npm test`,
+`npm run db:generate` e `npm run db:migrate`) rodam dentro de `backend/`.
+Veja [`backend/README.md`](backend/README.md).
 
 ## Estrutura de arquivos
 
@@ -232,9 +275,13 @@ Aprova.AI/
 
 ## Estado atual e limites conhecidos
 
-- **Funcionalidades:** login (Google e Apple), redação ponta a ponta com plano
-  Premium e cota, captura local da foto da folha (o envio da foto aguarda o
-  contrato), outbox local, consulta periódica e aviso por push. Questões,
+- **Funcionalidades:** login (Google e Apple), redação com plano Premium e
+  cota, outbox local, consulta periódica e aviso por push. O app já envia
+  redação digitada (`EssayComposerScreen`). Por decisão do produto em
+  27/12/2026, a redação será só por foto, com 5 correções por mês. A captura
+  local da foto da folha existe (`PhotoCapture`), mas o envio da foto ainda
+  aguarda o contrato e a API. Até a configuração de produção ser ajustada, a
+  API usa o padrão 4 do código. Questões,
   rotina, simulados e desempenho não têm tela: faltam os contratos do produto
   (`docs/IMPLEMENTACAO-FRONTEND.md`, seção 17).
 - **Suporte web:** existe o script `web`, mas `react-dom` e
@@ -259,6 +306,8 @@ Aprova.AI/
 - [Implementação Front-End](docs/IMPLEMENTACAO-FRONTEND.md) ([PDF](docs/IMPLEMENTACAO-FRONTEND.pdf))
 - [Implementação Back-End](docs/IMPLEMENTACAO-BACKEND.md) ([PDF](docs/IMPLEMENTACAO-BACKEND.pdf))
 - [Implementação DevOps](docs/IMPLEMENTACAO-DEVOPS.md) ([PDF](docs/IMPLEMENTACAO-DEVOPS.pdf))
+- [Backend: scripts, testes e estrutura](backend/README.md)
+- [Variáveis de ambiente](docs/VARIAVEIS-DE-AMBIENTE.md)
 - [Instruções compartilhadas do projeto](docs/AGENTS.md)
 - [Guia operacional para Claude](docs/Claude.md)
 - [Guia do Codex](docs/Codex.md)
