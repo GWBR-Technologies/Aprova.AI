@@ -345,7 +345,7 @@ backend/
 ├── eslint.config.js        # typescript-eslint + regras de importação entre camadas (§4.1)
 ├── drizzle.config.ts
 ├── migrations/             # 0000_initial_schema.sql (§5) e 0001_database_roles.sql (§16)
-├── test/                   # api/, application/, infrastructure/, workers/, integration/, support/
+├── test/                   # api/, application/, infrastructure/, workers/, integration/, support/, fake-ai/ (§17.1)
 └── src/
     ├── domain/
     │   └── essay/          # quota-period.ts (função pura) e seu teste
@@ -1119,6 +1119,7 @@ Fica em `infrastructure/ai/openai.ai.adapter.ts`. Regras:
 - Tempo limite por chamada em `AI_TIMEOUT_MS`, mais um `AbortSignal` do Worker.
 - Traduza erros: tempo limite, `429` e `5xx` viram `TransientAiError`; rejeição de conteúdo e erro `4xx` de requisição viram `PermanentAiError`.
 - A chave `OPENAI_API_KEY` existe só no servidor, fora do repositório e dos logs.
+- O endereço do provedor é fixo no código e sempre informado ao SDK. Sem isso, o SDK leria `OPENAI_BASE_URL` do ambiente e mandaria as redações para lá. A única troca possível é pelo servidor simulado (§17.1).
 - O adaptador **não** loga o texto, as fotos nem a resposta bruta.
 - Envie só as fotos, o texto da redação, o tema e os critérios: nada de `userId`, e-mail ou metadados do aluno (minimização, LGPD).
 
@@ -1422,6 +1423,53 @@ Executor proposto: Vitest (P7). Os testes de integração leem `TEST_DATABASE_UR
 
 Toda nova fronteira (comando, consulta, evento, saída da IA) é testada em sucesso, entrada inválida, ausência e falha. O teste de carga (B7) é descrito no guia de DevOps; o backend fornece os cenários: rajada de comandos (latência do `202`), drenagem de fila com IA falsa de latência fixa e concorrência de cota. As metas iniciais (por exemplo, `p95` do `202` abaixo de 300 ms) são propostas a confirmar com a equipe.
 
+### 17.1 IA simulada
+
+`backend/test/fake-ai/` tem um servidor local que imita a parte da API Responses usada pelo adaptador. Com ele, o fluxo inteiro roda sem chave e sem custo. As transcrições e as notas são inventadas, e os textos dizem que são simulados.
+
+```bash
+npm run ai:fake   # http://127.0.0.1:4010/v1; a porta muda com FAKE_AI_PORT
+```
+
+O Worker usa o servidor com estas variáveis:
+
+```bash
+NODE_ENV=development
+AI_FAKE_URL=http://127.0.0.1:4010/v1
+AI_PROMPT_VERSION=enem-v1
+AI_MODEL=ia-simulada
+```
+
+`AI_TIMEOUT_MS` e os três preços continuam obrigatórios. O consumo informado é zero, então o custo registrado também é.
+
+**Trava contra o uso em produção.** Com `AI_FAKE_URL`, o Worker só sobe se todas estas condições valerem. Em produção, nenhuma das três primeiras vale:
+
+- `NODE_ENV` é `development` ou `test`. A imagem de produção define `production`.
+- `OPENAI_API_KEY` não está no ambiente. O arquivo do Worker em produção a traz.
+- O banco é local (`localhost`, `127.0.0.1` ou `::1`), para uma nota inventada não chegar a um aluno.
+- O servidor simulado também é local.
+
+O servidor fica fora de `src/`, então não entra na imagem, e só escuta em `127.0.0.1`. Um túnel que exponha o banco de produção em `localhost` passa pela verificação do banco: não rode o Worker com um túnel desses aberto.
+
+**Cenários.** Sem configuração, toda chamada dá certo. `PUT /scenario` troca o comportamento e zera a contagem; `GET /scenario` mostra o cenário e quantas chamadas chegaram em cada passo.
+
+```bash
+curl -X PUT http://127.0.0.1:4010/scenario -d '{"transcription":{"outcome":"server-error","times":2}}'
+```
+
+| `outcome` | Passo | O que o aluno recebe |
+| --- | --- | --- |
+| `ok` | Os dois | Dez linhas por página; nota 640 |
+| `unreadable`, `illegible` | Transcrição | `IMAGE_UNREADABLE` |
+| `empty` | Transcrição | `NO_ESSAY_TEXT` |
+| `short` | Transcrição | Nota zero, `TOO_SHORT` |
+| `zero` | Correção | Nota zero, `OFF_TOPIC` |
+| `refusal`, `invalid` | Os dois | `AI_INVALID_OUTPUT`, depois de duas respostas |
+| `bad-request` | Os dois | `AI_REJECTED` |
+| `bad-key`, `rate-limit`, `server-error` | Os dois | Nova tentativa; `PROCESSING_FAILED` se todas falharem |
+
+`delayMs` atrasa a resposta: acima de `AI_TIMEOUT_MS`, o Worker desiste e tenta de novo. `times` limita o cenário às primeiras chamadas, e depois o servidor volta ao normal. O cenário vale para o servidor inteiro, então não misture testes simultâneos.
+
 ## 18. Variáveis de ambiente
 
 Somente nomes: valores nunca entram no repositório, nos logs nem nesta documentação.
@@ -1434,6 +1482,7 @@ Somente nomes: valores nunca entram no repositório, nos logs nem nesta document
 | `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` | Tokens de acesso | Segredo com pelo menos 32 bytes |
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_ID` | Validação do `idToken` | Valores públicos |
 | `OPENAI_API_KEY` | IA | **Segredo**; só no servidor e apenas no ambiente do Worker |
+| `AI_FAKE_URL` | IA simulada (§17.1) | Só em desenvolvimento e testes; o Worker não sobe com ela em produção. `FAKE_AI_PORT` muda a porta do servidor simulado |
 | `AI_MODEL`, `AI_TIMEOUT_MS` | IA | Modelo confirmado na documentação da API; `AI_TIMEOUT_MS` deve ficar abaixo do `stop_grace_period` do Worker (150 s), com folga para gravar o resultado. Vale para cada chamada, e cada redação faz duas: até 60000 cabe a redação inteira |
 | `AI_PRICE_INPUT_PER_M`, `AI_PRICE_CACHED_INPUT_PER_M`, `AI_PRICE_OUTPUT_PER_M` | Cálculo de custo | 1,00 / 0,05 / 5,00 em 30/10/2026 |
 | `AI_MONTHLY_BUDGET_USD` | Orçamento mensal da IA | Opcional; hoje só alimenta `ai_monthly_budget_usd` (o freio depende de aprovação) |
@@ -1726,6 +1775,12 @@ Validação em `backend/`, com PostgreSQL 18, Redis 8.2 e um servidor MinIO loca
 - As imagens dos testes são inventadas.
 
 Sem verificação na Oracle: as permissões das duas credenciais e a leitura e a gravação com a API compatível dela. Antes da primeira publicação com imagem, repita `test/integration/content-images.test.ts` contra ela, com uma credencial só de teste. A suíte cria o próprio bucket e não o apaga.
+
+### 21.11 IA simulada (28/12/2026)
+
+O servidor simulado e a trava contra o uso em produção estão no §17.1. Não há biblioteca nova, contrato novo nem migração. A API, o relay e o Worker rodaram juntos contra ele, com PostgreSQL 18, Redis 8.2 e um servidor MinIO locais, em seis cenários: correção normal, erro `500` seguido de sucesso, demora seguida de sucesso, folha ilegível, texto curto e recusa da IA.
+
+A simulação confere o fluxo e o formato, nunca a qualidade da correção. A chamada real à IA continua sem verificação.
 
 ### 21.12 Desempenho e revisão de erros (28/12/2026)
 
