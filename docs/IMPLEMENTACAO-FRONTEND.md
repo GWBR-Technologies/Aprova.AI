@@ -854,7 +854,7 @@ Atualizado em 28/12/2026 (compra do Premium). Verificação: `npm run lint`, `np
 | --- | --- | --- |
 | F0 | Feito | `.gitignore` cobre `.env`; aliases; scripts `lint`, `typecheck` e `test`; dependências de P5, P7 e P8 (sem Sentry, que é P9) |
 | F1 | Feito | `theme.ts` (identidade em `docs/DESIGN.md`), componentes, cliente HTTP com classificação de erro e renovação única, Expo Router |
-| F2 | Código feito, sem verificação | Sessão, refresh rotativo, login Google e Apple. A API de autenticação (B2) está pronta; falta o cliente OAuth do Google para iOS, para configurar o plugin `@react-native-google-signin` com o `iosUrlScheme` e conferir o login em aparelho |
+| F2 | Código feito, sem verificação | Sessão, refresh rotativo, login Google e Apple. A API de autenticação (B2) está pronta. No iOS, o `app.config.js` inclui o plugin do Google a partir de `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`; falta criar o cliente OAuth do iOS e conferir o login em aparelho |
 | F3 | Feito | Outbox em SQLite com testes sobre SQL real (`node:sqlite`). Comandos: `SubmitEssay` (com o envio das páginas), `RecordConsent`, `AnswerQuestion`, `CompleteMockExam`, `UpdateStudyProfile`, `SaveStudySchedule`, `RecordRoutineProgress`, `RegisterPushToken` e `SubmitFeedback` |
 | F4 | Feito para redação, questões, simulados e rotina | `GetEssay`, `GetEssayList` (paginada), `GetEssayThemeList`, `GetEssayTheme`, `GetConsents`, `GetEntitlements`, `GetStudyProfile`, `GetStudySchedule`, `GetFocusSummary`, `GetContentChanges`, `GetContentAsset`, `GetMockExamHistory` e `GetMockExamResult`; assuntos, questões e provas são lidos do acervo local (§18.8); intervalo crescente e parada aos 5 minutos na redação e no simulado. O desempenho lê `GetPerformanceSummary` e a revisão, `GetQuestionProgress` |
 | F5 | Feito para o envio por foto; sem conferência em aparelho | Gate Premium, cota do servidor, escolha do tema, proposta, aceite do uso de IA, envio das páginas pelo outbox, estados do §6.5, rejeições, reenvio e o resultado da correção (nota, competências, ponto forte e a melhorar, comentários, transcrição e motivo da nota zero) |
@@ -911,7 +911,8 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | Contas nas lojas e no RevenueCat: produtos, permissão `premium`, oferta padrão com os planos mensal e anual e as duas chaves públicas | DevOps e Produto | Sem as chaves, a assinatura fica desativada no app |
 | Campo `subscription` em `GetEntitlements` e comando `refresh-entitlements` no servidor | Back-End | Sem o campo, o plano aparece sem a data de renovação nem o aviso de cobrança |
 | Política de privacidade e LGPD | Produto e jurídico | A tela de planos ainda não tem os links de termos e privacidade |
-| Cliente OAuth do Google para iOS, credenciais do Firebase e da Apple, `projectId` do EAS | Produto e DevOps | O plugin do Google Sign-In e o token de push não estão configurados em `app.json` |
+| Clientes OAuth do Google (web e iOS), credenciais do Firebase e da Apple, `projectId` do EAS | Produto e DevOps | Sem `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, o login com Google não funciona no iPhone; o token de push depende do `projectId` |
+| Arte final do ícone e tela de abertura | Design e Produto | O ícone usa o monograma provisório. A tela de abertura própria pede a biblioteca `expo-splash-screen`, ainda não aprovada |
 | `EXPO_PUBLIC_API_URL` de desenvolvimento | DevOps | Sem ela o cliente falha na primeira chamada |
 | Biblioteca de gráficos; Gluestack citado no Design System | Aprovação | App usa `StyleSheet` e gráficos próprios |
 | Variantes de cor `successText`, `warningText` e `errorText`; texto escuro no botão coral | Design | Necessárias para contraste AA (ver `docs/DESIGN.md`) |
@@ -1033,4 +1034,10 @@ Para abrir o app completo num computador, com o servidor local de `infra/dev`. O
 - **Login.** Com `__DEV__` e `EXPO_PUBLIC_DEV_LOGIN_URL` apontando para a própria máquina, a tela de login ganha “Entrar como aluno de teste”. O app pede o token ao emissor e usa o login de sempre; o servidor local confere o token.
 - **HTTP.** Só em desenvolvimento, e só para `localhost`, `127.0.0.1` e `10.0.2.2`, a API e a URL de envio das fotos aceitam HTTP. No build publicado, só HTTPS.
 - **Build.** O app tem módulos nativos e não roda no Expo Go: é preciso `npx expo run:ios` (ou `run:android`, com as portas redirecionadas pelo `adb reverse`).
+
+### 18.14 Primeiro acesso, login no iOS e ícones
+
+- **Questionário.** Depois de entrar, a conta sem vestibular escolhido vai para o questionário uma vez por aparelho; dá para voltar sem responder. Sem conexão na primeira entrada, não abre.
+- **Google no iOS.** Sem o `GoogleService-Info.plist`, a biblioteca precisa do cliente do iOS e do esquema de retorno, que é o mesmo id ao contrário. Os dois saem de `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, lida no build.
+- **Ícones.** Gerados do monograma, com o “A” na Dancing Script (licença OFL), a cursiva do Android. São arquivos em `assets/`; a fonte não entrou no app.
 
