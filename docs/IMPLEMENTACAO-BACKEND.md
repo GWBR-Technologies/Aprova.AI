@@ -2064,3 +2064,7 @@ ALTER TABLE "write"."essays" DROP COLUMN "submitted_at";
 DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1798482079889;
 COMMIT;
 ```
+
+### 21.20 Ambiente local completo (28/12/2026)
+
+`./infra/dev/app.sh` sobe o backend inteiro numa máquina de desenvolvimento, com as provas do Enem, a IA simulada (§21.11), um armazenamento de teste e um emissor de login de teste, e abre o app no simulador. O passo a passo está em [`infra/dev/README.md`](../infra/dev/README.md). Nada muda em `backend/src`: a API confere o token de teste pelo mesmo caminho do de verdade, e só o endereço das chaves públicas é trocado, por um arquivo que fica fora da imagem de produção e recusa rodar nela.
