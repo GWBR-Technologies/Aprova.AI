@@ -3,9 +3,10 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
+import { DeveloperCredit, Wordmark } from '@/components/Brand';
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
-import { Colors, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { session } from '@/core/api/http';
 import {
   getAppleIdToken,
@@ -54,14 +55,13 @@ export function LoginScreen() {
   return (
     <Screen>
       <View style={styles.brand}>
-        <AppText variant="title" accessibilityLabel="Aprova ponto Ai">
-          <AppText variant="title" tone="primary">Aprova</AppText>
-          <AppText variant="title" style={styles.accentWord}>.Ai</AppText>
-        </AppText>
+        <Wordmark />
       </View>
 
-      <AppText variant="section">Bem-vindo</AppText>
-      <AppText tone="muted">Continue de onde parou nos seus estudos para o vestibular.</AppText>
+      <View>
+        <AppText variant="section">Bem-vindo</AppText>
+        <AppText tone="muted">Continue de onde parou nos seus estudos para o vestibular.</AppText>
+      </View>
 
       {expired ? <Banner tone="warning" announce message="Sua sessão terminou. Entre de novo para continuar." /> : null}
       {error ? <Banner tone="error" announce message={error} /> : null}
@@ -69,7 +69,7 @@ export function LoginScreen() {
       <View style={styles.actions}>
         <Button
           label="Continuar com Google"
-          variant="primary"
+          variant="accent"
           loading={pending === 'google'}
           disabled={pending !== null && pending !== 'google'}
           onPress={() => void signIn('google')}
@@ -84,14 +84,17 @@ export function LoginScreen() {
           />
         ) : null}
       </View>
+
+      {/* Termos de uso e política de privacidade entram aqui quando existirem (LGPD em aberto). */}
+      <View style={styles.credit}>
+        <DeveloperCredit />
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  brand: { marginTop: Spacing.five, marginBottom: Spacing.three },
-  // O "Ai" é texto grande (28 px, negrito): o coral escuro passa em 3:1 sobre a superfície;
-  // o coral base (#FF6B4D) não passa.
-  accentWord: { color: Colors.accentPressed },
+  brand: { marginTop: Spacing.five, marginBottom: Spacing.three, alignItems: 'center' },
   actions: { gap: Spacing.two },
+  credit: { marginTop: Spacing.four },
 });

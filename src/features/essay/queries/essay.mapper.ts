@@ -28,24 +28,39 @@ export function toEssayAccess(view: EntitlementsView): EssayAccess {
   };
 }
 
-export type EssayFailureReason = ErrorCode | 'CORRECTION_FAILED' | 'UNKNOWN';
+/** Motivos que o próprio app dá quando desiste de enviar (ver `core/outbox/essay-submission`). */
+const LOCAL_CODES = ['PHOTO_MISSING', 'ESSAY_DAILY_LIMIT', 'ESSAY_FAILED_LIMIT'] as const;
+/** Falhas da correção em que só outra foto resolve. */
+const PHOTO_FAILURES = ['IMAGE_UNREADABLE', 'NO_ESSAY_TEXT'] as const;
+
+export type EssayFailureReason =
+  | ErrorCode
+  | (typeof LOCAL_CODES)[number]
+  | (typeof PHOTO_FAILURES)[number]
+  | 'CORRECTION_FAILED'
+  | 'UNKNOWN';
+
+/** Por que o envio ainda está na fila: nunca tentou, sem rede, ou o serviço recusou por ora. */
+export type QueueReason = 'waiting' | 'offline' | 'unavailable';
 
 /** Estado único de tela, combinando outbox e consulta (§6.5 do guia). */
 export type EssayScreenState =
   | { kind: 'loading' }
   | { kind: 'not-found' }
-  | { kind: 'queued-locally' }
+  | { kind: 'queued-locally'; reason: QueueReason }
   | { kind: 'sending' }
   | { kind: 'received' }
   | { kind: 'processing'; stalled: boolean }
   | { kind: 'completed'; result: Record<string, unknown> | null; asOf: string }
-  | { kind: 'failed'; reason: EssayFailureReason };
+  | { kind: 'failed'; reason: EssayFailureReason; themeId: string | null };
 
 const KNOWN_CODES: readonly ErrorCode[] = [
   'VALIDATION_FAILED',
   'UNAUTHENTICATED',
   'PREMIUM_REQUIRED',
+  'CONSENT_REQUIRED',
   'ESSAY_QUOTA_EXCEEDED',
+  'ESSAY_PAGES_MISSING',
   'NOT_FOUND',
   'COMMAND_ID_CONFLICT',
   'RATE_LIMITED',
@@ -54,8 +69,11 @@ const KNOWN_CODES: readonly ErrorCode[] = [
 ];
 
 function toReason(code: string | null): EssayFailureReason {
-  return KNOWN_CODES.find((known) => known === code) ?? 'UNKNOWN';
+  return [...KNOWN_CODES, ...LOCAL_CODES].find((known) => known === code) ?? 'UNKNOWN';
 }
+
+const toQueueReason = (code: string | null): QueueReason =>
+  code === null ? 'waiting' : code === 'NETWORK' ? 'offline' : 'unavailable';
 
 export type EssayStateInput = {
   /** Linha do outbox para este recurso, quando existe neste aparelho. */
@@ -68,15 +86,18 @@ export type EssayStateInput = {
 
 export function deriveEssayScreenState({ outbox, view, pollingStopped }: EssayStateInput): EssayScreenState {
   if (view?.status === 'completed') return { kind: 'completed', result: view.result, asOf: view.asOf };
-  if (view?.status === 'failed') return { kind: 'failed', reason: 'CORRECTION_FAILED' };
+  if (view?.status === 'failed') {
+    const reason = PHOTO_FAILURES.find((code) => code === view.failure?.code) ?? 'CORRECTION_FAILED';
+    return { kind: 'failed', reason, themeId: view.themeId };
+  }
   if (view?.status === 'processing') return { kind: 'processing', stalled: pollingStopped };
 
   if (outbox) {
     switch (outbox.state) {
       case 'failed':
-        return { kind: 'failed', reason: toReason(outbox.lastErrorCode) };
+        return { kind: 'failed', reason: toReason(outbox.lastErrorCode), themeId: null };
       case 'queued-locally':
-        return { kind: 'queued-locally' };
+        return { kind: 'queued-locally', reason: toQueueReason(outbox.lastErrorCode) };
       case 'sending':
         return { kind: 'sending' };
       case 'received':
