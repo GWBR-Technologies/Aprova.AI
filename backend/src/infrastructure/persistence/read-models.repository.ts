@@ -57,6 +57,13 @@ export function readStore(db: Executor): ReadStore {
       return row ?? null;
     },
 
+    async essays(userId, page) {
+      const filter = page.before
+        ? and(eq(essayView.userId, userId), lt(essayView.createdAt, page.before))
+        : eq(essayView.userId, userId);
+      return db.select().from(essayView).where(filter).orderBy(desc(essayView.createdAt)).limit(page.limit);
+    },
+
     async performanceSummary(userId) {
       const [row] = await db
         .select({ data: performanceSummary.data, asOf: performanceSummary.asOf })

@@ -19,7 +19,10 @@ const loginSchema = z.object({
   idToken: z.string().min(1).max(8192),
 }) satisfies z.ZodType<LoginRequest>;
 
-const refreshTokenSchema = z.object({ refreshToken: z.string().min(1).max(256) }) satisfies z.ZodType<RefreshRequest & LogoutRequest>;
+const refreshSchema = z.object({ refreshToken: z.string().min(1).max(256) }) satisfies z.ZodType<RefreshRequest>;
+
+// O formato do pushToken não é conferido: um valor desconhecido não remove nada e não pode impedir a saída.
+const logoutSchema = refreshSchema.extend({ pushToken: z.string().max(256).optional() }) satisfies z.ZodType<LogoutRequest>;
 
 // Limite mais restrito que o global, por IP; valor inicial a calibrar no teste de carga.
 const authRateLimit = { rateLimit: { max: 20, timeWindow: '1 minute' } };
@@ -28,10 +31,10 @@ const authRateLimit = { rateLimit: { max: 20, timeWindow: '1 minute' } };
 export function registerAuthRoutes(app: FastifyInstance, handlers: AuthHandlers) {
   app.post('/login', { config: authRateLimit }, (request) => handlers.login(parseInput(loginSchema, request.body)));
 
-  app.post('/refresh', { config: authRateLimit }, (request) => handlers.refresh(parseInput(refreshTokenSchema, request.body)));
+  app.post('/refresh', { config: authRateLimit }, (request) => handlers.refresh(parseInput(refreshSchema, request.body)));
 
   app.post('/logout', { config: authRateLimit }, async (request, reply) => {
-    await handlers.logout(parseInput(refreshTokenSchema, request.body));
+    await handlers.logout(parseInput(logoutSchema, request.body));
     return reply.status(204).send();
   });
 }

@@ -191,7 +191,19 @@ export const aiUsage = write.table('ai_usage', {
   createdAt: timestamptz('created_at').notNull().defaultNow(),
 });
 
-// write.push_tokens só nasce com a aprovação da proposta P4.
+// O token é a chave: um aparelho avisa só a última conta que entrou nele.
+export const pushTokens = write.table(
+  'push_tokens',
+  {
+    token: text('token').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+    updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('push_tokens_user').on(t.userId)],
+);
 
 export const essayView = read.table(
   'essay_view',

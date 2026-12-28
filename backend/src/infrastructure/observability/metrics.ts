@@ -41,6 +41,12 @@ export function createMetrics(service: string) {
       help: 'Custo acumulado estimado da IA em dólares',
       registers,
     }),
+    pushNotifications: new Counter({
+      name: 'push_notifications_total',
+      help: 'Avisos por push por aparelho e resultado',
+      labelNames: ['outcome'],
+      registers,
+    }),
     deadLetter: new Counter({
       name: 'dead_letter_total',
       help: 'Mensagens publicadas na fila dead-letter pelo relay',

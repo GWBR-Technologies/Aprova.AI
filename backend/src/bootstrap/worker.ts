@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { type AiPort, PermanentAiError } from '../application/ports/ai.port.ts';
+import type { PushPort } from '../application/ports/push.port.ts';
 import type { QueueName } from '../application/ports/queue.port.ts';
 import { openAiAdapter } from '../infrastructure/ai/openai.ai.adapter.ts';
 import { essayCorrectionPrompts } from '../infrastructure/ai/prompts/essay-correction.prompt.ts';
@@ -9,16 +10,23 @@ import { createMetrics, type Metrics, startMetricsServer } from '../infrastructu
 import { createDatabase } from '../infrastructure/persistence/database.ts';
 import { aiUsageRepository } from '../infrastructure/persistence/essay.repository.ts';
 import { drizzleUnitOfWork } from '../infrastructure/persistence/unit-of-work.ts';
+import { expoPush } from '../infrastructure/push/expo.push.adapter.ts';
 import { bullmqQueue } from '../infrastructure/queue/bullmq.queue.adapter.ts';
 import { createProducerConnection, createWorkerConnection } from '../infrastructure/queue/connections.ts';
 import { type AiPrices, aiCostUsd, makeEssayCorrectionProcessor } from '../workers/essay-correction/essay-correction.worker.ts';
+import { makeNotificationsProcessor } from '../workers/notifications/notifications.worker.ts';
 import { makeProjectionsProcessor } from '../workers/projections/projections.worker.ts';
 import { intEnv, numberEnv, optionalEnv, requireEnv, requirePositiveInt } from './env.ts';
 import { onShutdown } from './shutdown.ts';
 
 const PROJECTIONS_CONCURRENCY = 5;
+// O Expo aceita 600 avisos por segundo por projeto; 100 eventos por segundo deixam folga para quem
+// tem mais de um aparelho. Valores iniciais a calibrar no teste de carga.
+const NOTIFICATIONS_CONCURRENCY = 5;
+const NOTIFICATIONS_PER_MINUTE = 6_000;
+const PUSH_TIMEOUT_MS = 10_000;
 const MAX_INVALID_OUTPUT_ATTEMPTS = 2;
-const ALL_QUEUES: QueueName[] = ['essay-correction', 'mock-exam-processing', 'projections', 'dead-letter'];
+const ALL_QUEUES: QueueName[] = ['essay-correction', 'mock-exam-processing', 'projections', 'notifications', 'dead-letter'];
 
 const logger = createLogger('worker', optionalEnv('LOG_LEVEL'));
 const metrics = createMetrics('worker');
@@ -30,6 +38,29 @@ const uow = drizzleUnitOfWork(db);
 const now = () => new Date();
 
 queue.port.consume('projections', makeProjectionsProcessor({ uow, logger }), { concurrency: PROJECTIONS_CONCURRENCY });
+
+/** Conta os avisos por resultado sem mudar o comportamento do adaptador. */
+function meteredPush(push: PushPort, m: Metrics): PushPort {
+  return {
+    async send(tokens, notice) {
+      try {
+        const outcomes = await push.send(tokens, notice);
+        for (const outcome of outcomes) m.pushNotifications.inc({ outcome: outcome.replace('-', '_') });
+        return outcomes;
+      } catch (err) {
+        m.pushNotifications.inc({ outcome: 'failed' }, tokens.length);
+        throw err;
+      }
+    },
+  };
+}
+
+const push = expoPush({ timeoutMs: PUSH_TIMEOUT_MS, accessToken: optionalEnv('EXPO_ACCESS_TOKEN') });
+queue.port.consume(
+  'notifications',
+  makeNotificationsProcessor({ uow, push: meteredPush(push, metrics), logger, now, newId: randomUUID }),
+  { concurrency: NOTIFICATIONS_CONCURRENCY, ratePerMinute: NOTIFICATIONS_PER_MINUTE },
+);
 
 metrics.queueGauges(() => queue.queueStats(ALL_QUEUES, now()));
 // O mês do orçamento segue a cobrança do provedor (UTC), não a janela da cota do aluno. A métrica só

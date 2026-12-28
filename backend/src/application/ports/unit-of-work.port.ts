@@ -4,6 +4,7 @@ import type { EntitlementPort } from './entitlement.port.ts';
 import type { AiUsageRepository, EssayQuotaRepository, EssayRepository } from './essay-store.port.ts';
 import type { OutboxRepository } from './outbox.port.ts';
 import type { ProcessedEventsRepository } from './processed-events.port.ts';
+import type { PushTokenRepository } from './push-token.port.ts';
 import type { ReadModelWriter } from './read-models.port.ts';
 import type { MockExamRepository, QuestionAnswerRepository, RoutineProgressRepository } from './study-records.port.ts';
 
@@ -21,6 +22,7 @@ export type Tx = {
   mockExams: MockExamRepository;
   users: UserRepository;
   refreshTokens: RefreshTokenRepository;
+  pushTokens: PushTokenRepository;
   readModels: ReadModelWriter;
 };
 
