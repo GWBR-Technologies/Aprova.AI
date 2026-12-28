@@ -1,7 +1,7 @@
 import type { OutboxMessage } from '../messages.ts';
 
-// Filas do §6 da arquitetura. `notifications` só entra quando a proposta P4 for aprovada.
-export type QueueName = 'essay-correction' | 'mock-exam-processing' | 'projections' | 'dead-letter';
+// Filas do §6 da arquitetura.
+export type QueueName = 'essay-correction' | 'mock-exam-processing' | 'projections' | 'notifications' | 'account-deletion' | 'dead-letter';
 
 export type Delivery = {
   jobId: string;

@@ -1,7 +1,11 @@
 import * as SQLite from 'expo-sqlite';
 
+import type { CommandEnvelope } from '@contracts/commands/command-envelope';
+
+import { sendEssay, type EssayDraft } from './essay-submission';
 import { createOutbox, type OutboxDb } from './outbox';
 import { apiPost } from '../api/http';
+import { localFileSize, postUploadForm } from '../api/upload';
 
 let database: Promise<SQLite.SQLiteDatabase> | null = null;
 function open() {
@@ -22,7 +26,10 @@ const lazyDb: OutboxDb = {
 
 const outbox = createOutbox({
   db: lazyDb,
-  send: (route, envelope) => apiPost(`/v1/commands/${route}`, envelope),
+  send: (route, envelope) =>
+    route === 'submit-essay'
+      ? sendEssay(envelope as CommandEnvelope<EssayDraft>, { post: apiPost, fileSize: localFileSize, upload: postUploadForm })
+      : apiPost(`/v1/commands/${route}`, envelope),
 });
 
 export const enqueueCommand = outbox.enqueue;
@@ -32,6 +39,7 @@ export const getOutboxRow = outbox.get;
 export const getOutboxRowByResource = outbox.getByResourceId;
 export const listOutbox = outbox.list;
 export const countPendingCommands = outbox.countPending;
+export const holdCommands = outbox.hold;
 export const discardCommand = outbox.discard;
 export const discardAllCommands = outbox.discardAll;
 export const purgeReceivedCommands = outbox.purgeReceived;

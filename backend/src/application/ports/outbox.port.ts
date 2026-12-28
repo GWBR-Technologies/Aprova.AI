@@ -8,7 +8,7 @@ export interface OutboxRepository {
   claimPending(limit: number): Promise<PendingOutboxRow[]>;
   markPublished(ids: number[], at: Date): Promise<void>;
   recordFailure(ids: number[], error: string): Promise<void>;
-  /** Devolve à publicação os eventos cujo agregado continua em processamento (§8.4 do guia). */
+  /** Devolve à publicação os eventos cujo agregado continua em processamento ou em exclusão (§8.4 do guia). */
   requeueStalled(publishedBefore: Date): Promise<number>;
   deletePublishedBefore(before: Date): Promise<number>;
 }

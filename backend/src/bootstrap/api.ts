@@ -7,29 +7,56 @@ import { makeLoginHandler } from '../application/auth/login.handler.ts';
 import { makeLogoutHandler } from '../application/auth/logout.handler.ts';
 import { makeRefreshHandler } from '../application/auth/refresh.handler.ts';
 import { makeAnswerQuestionHandler } from '../application/commands/answer-question.handler.ts';
+import { makeCreateEssayUploadHandler } from '../application/commands/create-essay-upload.handler.ts';
 import { makeCompleteMockExamHandler } from '../application/commands/complete-mock-exam.handler.ts';
 import { makeRecordRoutineProgressHandler } from '../application/commands/record-routine-progress.handler.ts';
+import { makeRecordConsentHandler } from '../application/commands/record-consent.handler.ts';
+import { makeRegisterPushTokenHandler } from '../application/commands/register-push-token.handler.ts';
+import { makeRequestAccountDeletionHandler } from '../application/commands/request-account-deletion.handler.ts';
+import { makeSaveStudyScheduleHandler } from '../application/commands/save-study-schedule.handler.ts';
 import { makeSubmitEssayHandler } from '../application/commands/submit-essay.handler.ts';
+import { makeUpdateStudyProfileHandler } from '../application/commands/update-study-profile.handler.ts';
+import { CONSENT_VERSIONS } from '../application/consent-versions.ts';
 import { EssayQuotaExceeded, PremiumRequired } from '../application/errors.ts';
+import { makeGetConsentsHandler } from '../application/queries/get-consents.handler.ts';
 import { makeGetEntitlementsHandler } from '../application/queries/get-entitlements.handler.ts';
+import { makeGetEssayThemeListHandler } from '../application/queries/get-essay-theme-list.handler.ts';
+import { makeGetEssayThemeHandler } from '../application/queries/get-essay-theme.handler.ts';
 import { makeGetEssayHandler } from '../application/queries/get-essay.handler.ts';
+import { makeGetEssayListHandler } from '../application/queries/get-essay-list.handler.ts';
+import { makeGetExamPaperListHandler } from '../application/queries/get-exam-paper-list.handler.ts';
+import { makeGetExamPaperQuestionsHandler } from '../application/queries/get-exam-paper-questions.handler.ts';
+import { makeGetFocusSummaryHandler } from '../application/queries/get-focus-summary.handler.ts';
 import { makeGetMockExamHistoryHandler } from '../application/queries/get-mock-exam-history.handler.ts';
 import { makeGetMockExamResultHandler } from '../application/queries/get-mock-exam-result.handler.ts';
 import { makeGetPerformanceSummaryHandler } from '../application/queries/get-performance-summary.handler.ts';
+import { makeGetPracticeQuestionsHandler } from '../application/queries/get-practice-questions.handler.ts';
+import { makeGetStudyProfileHandler } from '../application/queries/get-study-profile.handler.ts';
+import { makeGetStudyScheduleHandler } from '../application/queries/get-study-schedule.handler.ts';
+import { makeGetTopicListHandler } from '../application/queries/get-topic-list.handler.ts';
+import { localDay } from '../domain/study/local-day.ts';
 import { jwtAccessTokens } from '../infrastructure/auth/jwt.access-token.adapter.ts';
 import { oidcIdentityProvider } from '../infrastructure/auth/oidc.identity-provider.adapter.ts';
 import { createLogger } from '../infrastructure/observability/logger.ts';
 import { createMetrics, startMetricsServer } from '../infrastructure/observability/metrics.ts';
+import { contentReadStore } from '../infrastructure/persistence/content-read-models.repository.ts';
+import { consentRepository } from '../infrastructure/persistence/consent.repository.ts';
 import { createDatabase } from '../infrastructure/persistence/database.ts';
 import { entitlementRepository } from '../infrastructure/persistence/entitlement.repository.ts';
 import { readStore } from '../infrastructure/persistence/read-models.repository.ts';
+import { studyReadStore } from '../infrastructure/persistence/study-read-models.repository.ts';
 import { drizzleUnitOfWork } from '../infrastructure/persistence/unit-of-work.ts';
+import { unconfiguredEssayImages } from '../infrastructure/storage/unconfigured.essay-image.adapter.ts';
 import { createProducerConnection } from '../infrastructure/queue/connections.ts';
-import { intEnv, optionalEnv, requireEnv, requirePositiveInt } from './env.ts';
+import { intEnv, optionalEnv, requireEnv } from './env.ts';
 import { onShutdown } from './shutdown.ts';
 
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+// O envio do app vai direto ao armazenamento: por aqui só passam comandos e pedidos em JSON.
+const BODY_LIMIT_BYTES = 64 * 1024;
+// Tempo para o app enviar uma página com a autorização recebida; vencida, ele pede outra.
+const ESSAY_UPLOAD_TTL_MS = 10 * 60 * 1000;
 
 const logger = createLogger('api', optionalEnv('LOG_LEVEL'));
 const metrics = createMetrics('api');
@@ -38,10 +65,19 @@ const db = createDatabase(requireEnv('DATABASE_URL'));
 const redis = createProducerConnection(requireEnv('REDIS_URL'), logger);
 const uow = drizzleUnitOfWork(db);
 const reads = readStore(db);
+const studyReads = studyReadStore(db);
+const contentReads = contentReadStore(db);
 const now = () => new Date();
 
-const essayMaxChars = requirePositiveInt('ESSAY_MAX_CHARS');
-const monthlyLimit = intEnv('ESSAY_MONTHLY_LIMIT', 4);
+const monthlyLimit = intEnv('ESSAY_MONTHLY_LIMIT', 5);
+const essayRules = {
+  monthlyLimit,
+  dailyLimit: intEnv('ESSAY_DAILY_SUBMISSIONS', 10),
+  monthlyFailedLimit: intEnv('ESSAY_MONTHLY_FAILED_LIMIT', 10),
+  consentVersion: CONSENT_VERSIONS.essay_ai,
+};
+const maxImageBytes = intEnv('ESSAY_IMAGE_MAX_BYTES', 8 * 1024 * 1024);
+const images = unconfiguredEssayImages();
 const accessTokens = jwtAccessTokens({
   secret: requireEnv('JWT_SECRET'),
   issuer: requireEnv('JWT_ISSUER'),
@@ -55,13 +91,12 @@ const identity = oidcIdentityProvider({
 
 const commandDeps = { uow, now, newId: randomUUID };
 const authDeps = { uow, accessTokens, now, refreshTtlMs: REFRESH_TOKEN_TTL_MS };
-const submitEssay = makeSubmitEssayHandler({ ...commandDeps, monthlyLimit });
+const submitEssay = makeSubmitEssayHandler({ ...commandDeps, images, rules: essayRules, maxImageBytes });
 
 const app = await buildServer({
   logger,
-  // O maior corpo é o da redação: até 4 bytes por caractere em UTF-8, mais o envelope.
-  bodyLimitBytes: essayMaxChars * 4 + 16 * 1024,
-  essayMaxChars,
+  bodyLimitBytes: BODY_LIMIT_BYTES,
+  essayLimits: { maxPages: intEnv('ESSAY_MAX_PAGES', 4), maxImageBytes },
   // Versão publicada no /readyz, para a promoção confirmar o que está no ar.
   version: optionalEnv('GIT_SHA') ?? null,
   verifyAccessToken: (token) => accessTokens.verify(token),
@@ -75,10 +110,16 @@ const app = await buildServer({
     refresh: makeRefreshHandler(authDeps),
     logout: makeLogoutHandler({ uow, now }),
   },
+  createEssayUpload: makeCreateEssayUploadHandler({ uow, images, now, rules: essayRules, ttlMs: ESSAY_UPLOAD_TTL_MS }),
   commands: {
     answerQuestion: makeAnswerQuestionHandler(commandDeps),
     recordRoutineProgress: makeRecordRoutineProgressHandler(commandDeps),
     completeMockExam: makeCompleteMockExamHandler(commandDeps),
+    updateStudyProfile: makeUpdateStudyProfileHandler(commandDeps),
+    saveStudySchedule: makeSaveStudyScheduleHandler(commandDeps),
+    registerPushToken: makeRegisterPushTokenHandler(commandDeps),
+    requestAccountDeletion: makeRequestAccountDeletionHandler(commandDeps),
+    recordConsent: makeRecordConsentHandler({ uow, now, versions: CONSENT_VERSIONS }),
     submitEssay: async (userId, cmd) => {
       try {
         return await submitEssay(userId, cmd);
@@ -90,11 +131,22 @@ const app = await buildServer({
     },
   },
   queries: {
+    getConsents: makeGetConsentsHandler({ consents: consentRepository(db), now, versions: CONSENT_VERSIONS }),
     getEntitlements: makeGetEntitlementsHandler({ entitlements: entitlementRepository(db), now, monthlyLimit }),
     getEssay: makeGetEssayHandler({ reads }),
+    getEssayList: makeGetEssayListHandler({ reads, now }),
     getPerformanceSummary: makeGetPerformanceSummaryHandler({ reads }),
     getMockExamHistory: makeGetMockExamHistoryHandler({ reads, now }),
     getMockExamResult: makeGetMockExamResultHandler({ reads }),
+    getStudyProfile: makeGetStudyProfileHandler({ reads: studyReads, now }),
+    getStudySchedule: makeGetStudyScheduleHandler({ reads: studyReads, now }),
+    getFocusSummary: makeGetFocusSummaryHandler({ reads: studyReads, now, dayOf: localDay }),
+    getEssayThemeList: makeGetEssayThemeListHandler({ reads: contentReads, now }),
+    getEssayTheme: makeGetEssayThemeHandler({ reads: contentReads }),
+    getExamPaperList: makeGetExamPaperListHandler({ reads: contentReads, now }),
+    getExamPaperQuestions: makeGetExamPaperQuestionsHandler({ reads: contentReads }),
+    getPracticeQuestions: makeGetPracticeQuestionsHandler({ reads: contentReads, now }),
+    getTopicList: makeGetTopicListHandler({ reads: contentReads, now }),
   },
 });
 

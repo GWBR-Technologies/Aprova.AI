@@ -2,7 +2,10 @@ export type ErrorCode =
   | 'VALIDATION_FAILED'
   | 'UNAUTHENTICATED'
   | 'PREMIUM_REQUIRED'
+  | 'ACCOUNT_DELETING' // login ou renovação de uma conta cuja exclusão ainda não terminou
+  | 'CONSENT_REQUIRED'
   | 'ESSAY_QUOTA_EXCEEDED'
+  | 'ESSAY_PAGES_MISSING'
   | 'NOT_FOUND'
   | 'COMMAND_ID_CONFLICT'
   | 'RATE_LIMITED'
@@ -21,3 +24,13 @@ export type EssayQuotaExceededDetails = {
   used: number;
   resetsAt: string; // ISO 8601 em UTC
 };
+
+/** O app reenvia as páginas indicadas e envia um comando novo. */
+export type EssayPagesMissingDetails = {
+  missingPages: number[];
+};
+
+/** Acompanha RATE_LIMITED quando o motivo é um limite de envios de redação, e não de requisições. */
+export type EssaySubmissionLimitDetails =
+  | { dailyLimit: number } // envios nas últimas 24 horas
+  | { failedLimit: number; resetsAt: string }; // envios do mês que não gastaram a cota; ISO 8601 em UTC
