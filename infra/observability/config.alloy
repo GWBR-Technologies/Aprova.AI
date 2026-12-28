@@ -56,42 +56,28 @@ prometheus.scrape "host_redis_postgres" {
 
 // ---------- Logs ----------
 
-// Lê os arquivos de log do driver json-file (somente leitura); não usa o socket do Docker. Cada linha traz,
-// em attrs, o rótulo com.docker.compose.service configurado no Compose e no daemon.json.
-local.file_match "containers" {
-  path_targets = [{"__path__" = "/var/lib/docker/containers/*/*-json.log"}]
+// Lê o journal do host, onde o Docker grava os logs (driver journald). Só entram as linhas que têm o rótulo
+// com.docker.compose.service; o restante do journal (sistema, SSH) não é enviado.
+loki.relabel "journal" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__journal_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__journal_com_docker_compose_service"]
+    regex         = ""
+    action        = "drop"
+  }
 }
 
-loki.source.file "containers" {
-  targets    = local.file_match.containers.targets
-  forward_to = [loki.process.docker_json.receiver]
-}
-
-loki.process "docker_json" {
-  forward_to = [loki.write.grafana_cloud.receiver]
-
-  stage.json {
-    expressions = {
-      output  = "log",
-      service = "attrs.\"com.docker.compose.service\"",
-    }
-  }
-
-  stage.labels {
-    values = {
-      service = "",
-    }
-  }
-
-  stage.static_labels {
-    values = {
-      env = "production",
-    }
-  }
-
-  stage.output {
-    source = "output"
-  }
+loki.source.journal "containers" {
+  path          = "/var/log/journal"
+  relabel_rules = loki.relabel.journal.rules
+  labels        = { env = "production" }
+  forward_to    = [loki.write.grafana_cloud.receiver]
 }
 
 loki.write "grafana_cloud" {

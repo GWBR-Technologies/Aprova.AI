@@ -4,6 +4,7 @@ import {
   boolean,
   check,
   date,
+  index,
   integer,
   jsonb,
   primaryKey,
@@ -113,6 +114,7 @@ export const focusSessions = write.table(
   (t) => [
     check('focus_sessions_method_check', sql`${t.method} IN ('pomodoro', '52-17', 'flowtime')`),
     check('focus_sessions_seconds_check', sql`${t.focusSeconds} > 0 AND ${t.breakSeconds} >= 0`),
+    index('focus_sessions_user').on(t.userId),
   ],
 );
 
@@ -144,4 +146,19 @@ export const focusDaily = read.table(
     asOf: timestamptz('as_of').notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.day, t.method] })],
+);
+
+// O que o aluno fez em cada dia, refeito a partir do write store (§11.1 do guia). A sequência sai daqui.
+export const studyDaily = read.table(
+  'study_daily',
+  {
+    userId: uuid('user_id').notNull(),
+    day: date('day', { mode: 'string' }).notNull(), // em America/Sao_Paulo
+    questions: integer('questions').notNull(), // diferentes
+    focusSeconds: bigint('focus_seconds', { mode: 'number' }).notNull(),
+    mockExams: integer('mock_exams').notNull(),
+    essays: integer('essays').notNull(),
+    asOf: timestamptz('as_of').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day] })],
 );

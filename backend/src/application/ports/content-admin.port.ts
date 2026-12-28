@@ -88,7 +88,11 @@ type Saved = { id: string; aggregateVersion: number };
 export type PaperToPublish = Omit<ExamPaperRecord, 'id' | 'status' | 'aggregateVersion'> & { booklet: string; retrievedAt: Date };
 export type QuestionToPublish = DraftQuestion & { answerKey: DraftAnswerKey; topicId: string | null };
 
+export type StudyTopic = { subject: string; name: string };
+
 export interface ContentLibrary {
+  /** Devolve quantos ainda não existiam. */
+  addTopics(topics: StudyTopic[]): Promise<number>;
   topicId(subject: string, name: string): Promise<string | null>;
   /** Caderno da prova que já existe com a mesma identidade. */
   bookletOf(paper: ExamPaperDraft): Promise<string | null>;
