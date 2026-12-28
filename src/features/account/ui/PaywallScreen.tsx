@@ -282,9 +282,10 @@ function Current({ subscription }: { subscription: SubscriptionView | null }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  hero: { backgroundColor: Colors.primary, paddingHorizontal: 24, paddingTop: 14, paddingBottom: 26, alignItems: 'center', gap: 8 },
+  hero: { backgroundColor: Colors.primary, paddingHorizontal: 24, paddingTop: 20, paddingBottom: 22, alignItems: 'center', gap: 8 },
   heroInline: { marginHorizontal: -ScreenPadding, marginBottom: Spacing.four },
-  close: { alignSelf: 'flex-end' },
+  // Sobre o topo, para não empurrar o preço e a renovação para baixo dos botões.
+  close: { position: 'absolute', top: 14, right: 24, zIndex: 1 },
   heroTitle: { fontSize: 22, lineHeight: 28, marginTop: 6 },
   content: { paddingTop: 0 },
   benefits: { gap: 14, marginBottom: 22, marginTop: Spacing.two },

@@ -131,7 +131,7 @@ describe('AccountScreen', () => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
     await renderAccount();
 
-    expect(screen.getByText('Assinatura mensal: termina em 15/01.')).toBeOnTheScreen();
+    expect(screen.getByText('Assinatura mensal: termina em 15/01/2027.')).toBeOnTheScreen();
     expect(screen.getByText(/não conseguiu cobrar a sua assinatura/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Gerenciar assinatura' }));
     expect(open).toHaveBeenCalledWith('https://apps.apple.com/account/subscriptions');

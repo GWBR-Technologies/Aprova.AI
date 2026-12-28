@@ -192,7 +192,7 @@ describe('PaywallScreen', () => {
     mockApiGet.mockResolvedValue(premium);
     await renderScreen();
 
-    expect(await screen.findByText('Você já é Premium. Assinatura anual: renova em 28/12.')).toBeOnTheScreen();
+    expect(await screen.findByText('Você já é Premium. Assinatura anual: renova em 28/12/2027.')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Assinar agora' })).not.toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Gerenciar assinatura' }));
     expect(mockManage).toHaveBeenCalledWith('PLAY_STORE');
