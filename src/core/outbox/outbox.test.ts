@@ -156,6 +156,22 @@ describe('createOutbox', () => {
     expect(stateOf(db, 'a1')).toMatchObject({ state: 'queued-locally', attempts: 0 });
   });
 
+  it('o pedido de leitura da assinatura parado pelo limite não segura as respostas, nem conta como pendência', async () => {
+    const { outbox, db, advance } = setup(async (route, command) => {
+      if (route === 'refresh-entitlements') throw new ApiRequestError({ kind: 'http', status: 429 });
+      return accepted(command.commandId);
+    });
+    await outbox.enqueue({ userId: 'u1', route: 'refresh-entitlements', command: envelope('s1') });
+    await outbox.flush('u1');
+    advance(1);
+    await outbox.enqueue({ userId: 'u1', route: 'answer-question', command: envelope('q1') });
+    await outbox.flush('u1');
+
+    expect(stateOf(db, 'q1')).toMatchObject({ state: 'received' });
+    expect(stateOf(db, 's1')).toMatchObject({ state: 'queued-locally' });
+    expect(await outbox.countPending('u1')).toBe(0);
+  });
+
   it('um relato parado pelo limite diário não segura as respostas do aluno', async () => {
     const calls: string[] = [];
     const { outbox, db, advance } = setup(async (route, command) => {

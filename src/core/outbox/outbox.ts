@@ -51,20 +51,21 @@ const BASE_DELAY_MS = 2_000;
 const MAX_DELAY_MS = 5 * 60_000;
 const JITTER_RATIO = 0.2;
 const RECEIVED_RETENTION_MS = 7 * 24 * 60 * 60_000;
-/** Comando técnico: não é trabalho do aluno e não entra no aviso de envios pendentes. */
-const SILENT_ROUTE = 'register-push-token';
+/** Comandos técnicos: não são trabalho do aluno e não entram no aviso de envios pendentes. */
+const SILENT_ROUTES = ['register-push-token', 'refresh-entitlements'] as const;
 /** A recusa de uma redação fica na lista até o aluno ver; as demais recusas não têm o que ele fazer. */
 const KEPT_FAILURE_ROUTE = 'submit-essay';
 
-type Lane = 'essay' | 'general' | 'feedback';
+type Lane = 'essay' | 'general' | 'feedback' | 'billing';
 /**
  * Cada fila sai em ordem, e uma fila parada não segura a outra: o envio de fotos pode ficar
  * indisponível por muito tempo. O aceite do uso de IA anda junto da redação, porque precisa chegar antes.
- * O relato tem fila própria: passado o limite diário, ele espera sem segurar as respostas do aluno.
+ * O relato e a leitura da assinatura têm filas próprias: passado o limite deles, esperam sem segurar
+ * as respostas do aluno.
  */
 const ESSAY_ROUTES = new Set(['record-consent', KEPT_FAILURE_ROUTE]);
-const laneOf = (route: string): Lane =>
-  ESSAY_ROUTES.has(route) ? 'essay' : route === 'submit-feedback' ? 'feedback' : 'general';
+const OWN_LANES: Partial<Record<string, Lane>> = { 'submit-feedback': 'feedback', 'refresh-entitlements': 'billing' };
+const laneOf = (route: string): Lane => (ESSAY_ROUTES.has(route) ? 'essay' : (OWN_LANES[route] ?? 'general'));
 
 /** `min(2^attempts × 2 s, 5 min)` mais até 20% de sorteio, para não sincronizar aparelhos. */
 export function backoffDelayMs(attempts: number, random: () => number = Math.random): number {
@@ -351,9 +352,9 @@ export function createOutbox(config: OutboxConfig) {
     async countPending(userId: string): Promise<number> {
       await init();
       const row = await db.getFirstAsync<{ total: number }>(
-        `SELECT COUNT(*) AS total FROM outbox WHERE user_id = ? AND route <> ?
+        `SELECT COUNT(*) AS total FROM outbox WHERE user_id = ? AND route NOT IN (?, ?)
          AND (state IN ('queued-locally', 'sending') OR (state = 'failed' AND route = ?))`,
-        [userId, SILENT_ROUTE, KEPT_FAILURE_ROUTE],
+        [userId, ...SILENT_ROUTES, KEPT_FAILURE_ROUTE],
       );
       return row?.total ?? 0;
     },
