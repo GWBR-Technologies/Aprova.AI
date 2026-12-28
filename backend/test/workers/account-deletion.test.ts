@@ -150,6 +150,32 @@ describe('Worker account-deletion', () => {
     expect(store.state.aiUsage.map((u) => u.essayId)).toEqual([null, null]);
   });
 
+  it('uma redação na fila de uma conta em exclusão não é enviada à IA', async () => {
+    const { store, storage, deps, submitEssay, requestDeletion } = await setup();
+    const submitted = await submitEssay();
+    await requestDeletion();
+    let calls = 0;
+    const called = async (): Promise<never> => {
+      calls += 1;
+      throw new Error('A IA não deveria ser chamada');
+    };
+    const correct = makeEssayCorrectionProcessor({
+      ...deps,
+      ai: { transcribeEssay: called, correctEssay: called },
+      correction: testCorrection,
+      transcription: testTranscription,
+      prices: { inputPerM: 1, cachedInputPerM: 1, outputPerM: 1 },
+      timeoutMs: 1_000,
+      maxInvalidOutputAttempts: 2,
+    });
+
+    await correct(deliveryOf(submitted));
+
+    expect(calls).toBe(0);
+    expect(store.state.essays.get(submitted.aggregateId)).toMatchObject({ status: 'failed', failureCode: 'CONSENT_REVOKED', text: null });
+    expect(storage.objects.size).toBe(0);
+  });
+
   it('AccountDeleted apaga a projeção que uma tarefa atrasada tenha regravado', async () => {
     const { store, userId, submitEssay, requestDeletion, process } = await setup();
     const submitted = await submitEssay();
