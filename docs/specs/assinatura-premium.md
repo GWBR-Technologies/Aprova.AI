@@ -84,11 +84,11 @@ Aprovados em 28/12/2026. As regras de §4.2 a §4.4 continuam **[padrão]**.
 | --- | --- |
 | Ativa ou renovada | `PREMIUM` até o fim do período. |
 | Cancelada (renovação desligada) | `PREMIUM` até o fim do período já pago. |
-| Falha de cobrança, em carência | `PREMIUM` até o fim da carência. Ligar a carência nas duas lojas; a Apple oferece 3, 16 ou 28 dias, e a proposta é 16. |
+| Falha de cobrança, em carência | `PREMIUM` até o fim da carência. Ligar a carência nas duas lojas; a Apple oferece 3, 16 ou 28 dias, e a proposta é 16. Como o provedor não informa quando ela termina, cada leitura libera 24 horas, renovadas pela conciliação (§6). |
 | Falha de cobrança, depois da carência (retenção) | `FREE`; volta se o pagamento for recuperado. |
 | Pendente (pagamento ainda não confirmado) ou pausada | `FREE`. |
 | Expirada | `FREE`. |
-| Reembolsada ou revogada | `FREE` imediatamente. |
+| Reembolsada ou revogada | `FREE` imediatamente. O provedor não tem situação própria de reembolso: a assinatura chega sem acesso. |
 
 Uma redação já aceita é concluída mesmo que o plano caia no meio.
 
@@ -156,9 +156,11 @@ sequenceDiagram
 | `POST /v1/webhooks/billing` | Público, autenticado pelo cabeçalho secreto configurado no provedor. Grava o identificador do aviso (único) e a mensagem de saída na mesma transação e responde `200`. Não confia no conteúdo do aviso. |
 | `RefreshEntitlements` | `POST /v1/commands/refresh-entitlements`, sem payload, com `commandId`; `202`. Usado depois de comprar ou restaurar, com limite de frequência (**[padrão]**: 10 por hora por conta, `429` `RATE_LIMITED`). |
 | `SubscriptionSyncRequested` | Evento para a fila nova `billing`. O Worker lê o estado atual no provedor, então a ordem dos avisos não importa. Só grava se a leitura for mais nova que a registrada. |
-| Conciliação | Tarefa periódica que repete a consulta para assinaturas perto de vencer ou recém-vencidas. O provedor tenta reentregar o aviso [por cerca de 80 minutos](https://www.revenuecat.com/docs/integrations/webhooks) e desiste. |
+| Conciliação | Tarefa periódica que repete a consulta para assinaturas perto de vencer, recém-vencidas ou em carência, estas em intervalo menor que 24 horas. O provedor tenta reentregar o aviso [por cerca de 80 minutos](https://www.revenuecat.com/docs/integrations/webhooks) e desiste. |
 | `GetEntitlements` | Continua lendo pela `EntitlementPort` e ganha o campo `subscription`. |
 | Porta nova | `SubscriptionProviderPort` (`getSubscriber`, `deleteSubscriber`), para o provedor ser trocável. |
+
+Na [API v2 do RevenueCat](https://www.revenuecat.com/docs/api-v2/subscription), conferida em 28/12/2026, quem diz se há acesso é o campo `gives_access`, e não o nome da situação. A assinatura não traz o fim da carência nem uma situação de reembolso (§4.2).
 
 ```ts
 // Acréscimo a EntitlementsView

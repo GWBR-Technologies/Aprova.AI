@@ -155,7 +155,7 @@ Consequências:
 
 ### 4.4 Exclusão pela web
 
-A loja do Google pede uma página fora do app. Como não há e-mail guardado, a pessoa se identifica entrando com o mesmo Google ou Apple. `[PRECISA ESCLARECER: se a página terá login ou um canal de atendimento, e quem a hospeda]`
+A loja do Google pede uma página fora do app. Como não há e-mail guardado, a pessoa se identifica entrando com o mesmo Google ou Apple. **[padrão]:** esse login nunca cria conta. O app e a página usam a mesma rota; a página envia `createIfMissing: false` e, sem conta para aquele login, recebe `404` `ACCOUNT_NOT_FOUND`. `[PRECISA ESCLARECER: se a página terá login ou um canal de atendimento, e quem a hospeda]`
 
 ## 5. Retenção: opções
 
