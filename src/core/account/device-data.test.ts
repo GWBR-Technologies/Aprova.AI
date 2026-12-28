@@ -11,6 +11,8 @@ const mockSaveTimerAlert = jest.fn(async (_userId: string, _enabled: boolean) =>
 const mockDisconnectStore = jest.fn();
 
 jest.mock('@/core/billing/store', () => ({ disconnectStore: () => mockDisconnectStore() }));
+const mockForgetOnboarding = jest.fn(async (_userId: string) => undefined);
+jest.mock('@/core/storage/first-access', () => ({ forgetOnboardingOffer: (userId: string) => mockForgetOnboarding(userId) }));
 
 jest.mock('@/core/reminders/notifications', () => ({ cancelLocalNotifications: () => mockCancelNotifications() }));
 jest.mock('@/core/reminders/timer-alert', () => ({
@@ -42,5 +44,6 @@ describe('wipeDeviceData', () => {
     expect(mockSaveTimerAlert).toHaveBeenCalledWith('u1', false);
     expect(mockForgetGoogle).toHaveBeenCalled();
     expect(mockDisconnectStore).toHaveBeenCalled();
+    expect(mockForgetOnboarding).toHaveBeenCalledWith('u1');
   });
 });
