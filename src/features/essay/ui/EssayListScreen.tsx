@@ -1,11 +1,15 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
+import { Card } from '@/components/Card';
+import { EmptyState } from '@/components/EmptyState';
 import { Screen } from '@/components/Screen';
-import { Colors, MinTouchTarget, Radius, Spacing } from '@/constants/theme';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { ChevronRight, FileText, Plus } from '@/components/icons';
+import { Colors, Spacing } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
 import { listOutbox } from '@/core/outbox/instance';
 import type { OutboxRow } from '@/core/outbox/outbox';
@@ -13,10 +17,14 @@ import { formatDayMonth } from '@/hooks/format-day-month';
 
 import { useEssayScreenState } from '../queries/use-essay.query';
 import { stateMessage, failureCopy } from './essay-messages';
+import { EssayEvolutionPreview } from './EssayEvolutionPreview';
 
 export type EssayListScreenProps = {
   onNewEssay: () => void;
   onOpenEssay: (essayId: string) => void;
+  /** Acrescenta a evolução das notas com dados de exemplo (só em desenvolvimento). */
+  preview?: boolean;
+  onOpenResultPreview?: () => void;
 };
 
 export function EssayListScreen(props: EssayListScreenProps) {
@@ -25,7 +33,7 @@ export function EssayListScreen(props: EssayListScreenProps) {
   return <List userId={session.userId} {...props} />;
 }
 
-function List({ userId, onNewEssay, onOpenEssay }: EssayListScreenProps & { userId: string }) {
+function List({ userId, onNewEssay, onOpenEssay, preview = false, onOpenResultPreview }: EssayListScreenProps & { userId: string }) {
   const [rows, setRows] = useState<OutboxRow[] | null>(null);
 
   // O acompanhamento vem do outbox deste aparelho: a consulta `GetEssayList` ainda é só
@@ -43,17 +51,29 @@ function List({ userId, onNewEssay, onOpenEssay }: EssayListScreenProps & { user
   );
 
   return (
-    <Screen footer={<Button label="Nova redação" variant="accent" onPress={onNewEssay} />}>
-      <AppText variant="title">Redação</AppText>
+    <Screen
+      header={
+        <ScreenHeader
+          title="Redação"
+          icon={FileText}
+          leading="none"
+          right={<Button size="sm" variant="accent" icon={Plus} label="Nova" accessibilityLabel="Nova redação" onPress={onNewEssay} />}
+        />
+      }
+    >
       {rows === null ? null : rows.length === 0 ? (
-        <AppText tone="muted">Você ainda não enviou redações neste aparelho.</AppText>
+        <EmptyState icon={FileText} title="Nenhuma redação por aqui" message="Você ainda não enviou redações neste aparelho.">
+          <Button label="Enviar primeira redação" variant="accent" onPress={onNewEssay} />
+        </EmptyState>
       ) : (
         <View style={styles.list}>
+          <AppText variant="subsection">Suas redações</AppText>
           {rows.map((row) => (
             <EssayListItem key={row.commandId} userId={userId} row={row} onOpen={onOpenEssay} />
           ))}
         </View>
       )}
+      {preview && onOpenResultPreview ? <EssayEvolutionPreview onOpenResult={onOpenResultPreview} /> : null}
     </Screen>
   );
 }
@@ -65,28 +85,22 @@ function EssayListItem({ userId, row, onOpen }: { userId: string; row: OutboxRow
   const date = formatDayMonth(new Date(row.createdAt).toISOString());
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Redação de ${date}. ${label}`}
-      onPress={() => onOpen(essayId)}
-      style={({ pressed }) => [styles.item, pressed && styles.pressed]}
-    >
-      <AppText variant="bodyStrong">Redação de {date}</AppText>
-      <AppText tone="muted">{label}</AppText>
-    </Pressable>
+    <Card onPress={() => onOpen(essayId)} accessibilityLabel={`Redação de ${date}. ${label}`}>
+      <View style={styles.row}>
+        <View style={styles.text}>
+          <AppText variant="bodyStrong">Redação de {date}</AppText>
+          <AppText variant="caption" tone="muted">
+            {label}
+          </AppText>
+        </View>
+        <ChevronRight size={16} color={Colors.inkMuted} />
+      </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
   list: { gap: Spacing.two },
-  item: {
-    minHeight: MinTouchTarget,
-    padding: Spacing.three,
-    gap: Spacing.one,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.surfaceRaised,
-  },
-  pressed: { backgroundColor: Colors.primaryTint },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  text: { flex: 1, gap: Spacing.one },
 });

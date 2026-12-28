@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
-import { AppText } from '@/components/AppText';
 import { Screen } from '@/components/Screen';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { useSessionState } from '@/core/api/use-session';
 import { discardCommand } from '@/core/outbox/instance';
 
@@ -40,8 +40,7 @@ function Status({ userId, essayId, onEditAndResend, onClose }: EssayStatusScreen
   const quota = access.data?.kind === 'premium' ? access.data.quota : null;
 
   return (
-    <Screen>
-      <AppText variant="title">Sua redação</AppText>
+    <Screen header={<ScreenHeader title="Sua redação" onBack={onClose} />}>
       <EssayStatusCard
         state={state}
         quota={quota}

@@ -1,13 +1,24 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
+
+import type { EntitlementsView } from '@contracts/queries/get-entitlements.query';
 
 import { AccountScreen } from './AccountScreen';
 
 const mockSignOut = jest.fn(async () => undefined);
 const mockCountPending = jest.fn<Promise<number>, [string]>();
 const mockDiscardAll = jest.fn(async (_userId: string) => undefined);
+const mockApiGet = jest.fn<Promise<unknown>, [string]>();
+const mockPush = jest.fn();
 
-jest.mock('@/core/api/http', () => ({ session: { signOut: () => mockSignOut() } }));
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: mockPush, back: jest.fn(), replace: jest.fn(), canGoBack: () => true }),
+}));
+jest.mock('@/core/api/http', () => ({
+  session: { signOut: () => mockSignOut() },
+  apiGet: (path: string) => mockApiGet(path),
+}));
 jest.mock('@/core/api/use-session', () => ({
   useSessionState: () => ({ status: 'signedIn', userId: 'user-1' }),
 }));
@@ -17,21 +28,89 @@ jest.mock('@/core/outbox/instance', () => ({
 }));
 jest.mock('@/hooks/use-is-online', () => ({ useIsOnline: () => true }));
 
+const premium: EntitlementsView = {
+  plan: 'PREMIUM',
+  asOf: '2026-10-31T12:00:00Z',
+  essayQuota: { limit: 4, used: 1, resetsAt: '2026-11-01T03:00:00Z' },
+};
+const free: EntitlementsView = { plan: 'FREE', asOf: '2026-10-31T12:00:00Z', essayQuota: null };
+
+let client: QueryClient;
+
+async function renderAccount(preview = false, waitForPlan = true) {
+  // gcTime 0 evita temporizadores abertos depois do teste.
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  await render(
+    <QueryClientProvider client={client}>
+      <AccountScreen preview={preview} />
+    </QueryClientProvider>,
+  );
+  // Espera a consulta do plano para o estado não mudar depois do teste.
+  if (waitForPlan) await screen.findByText(/^Plano /);
+}
+
 beforeEach(() => {
   mockSignOut.mockClear();
   mockCountPending.mockReset();
   mockDiscardAll.mockClear();
+  mockPush.mockClear();
+  mockApiGet.mockReset();
+  mockApiGet.mockResolvedValue(premium);
 });
 
 afterEach(() => {
+  client.clear();
   jest.restoreAllMocks();
 });
 
 describe('AccountScreen', () => {
+  it('mostra o plano e a cota que o servidor informou', async () => {
+    await renderAccount();
+
+    expect(screen.getByText('Plano Premium')).toBeOnTheScreen();
+    expect(screen.getByText(/1 de 4 usadas\. Renova em 01\/11/)).toBeOnTheScreen();
+    expect(mockApiGet).toHaveBeenCalledWith('/v1/me/entitlements');
+  });
+
+  it('no plano gratuito não promete redações ilimitadas nem oferece planos fora da prévia', async () => {
+    mockApiGet.mockResolvedValue(free);
+    await renderAccount();
+
+    expect(screen.getByText('Plano gratuito')).toBeOnTheScreen();
+    expect(screen.queryByText(/ilimitad/i)).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Ver planos' })).not.toBeOnTheScreen();
+  });
+
+  it('oferece nova tentativa quando o plano não carrega', async () => {
+    mockApiGet.mockRejectedValueOnce(new Error('rede'));
+    await renderAccount(false, false);
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Tentar de novo' }));
+
+    expect(await screen.findByText('Plano Premium')).toBeOnTheScreen();
+  });
+
+  it('fora da prévia não mostra dados de exemplo nem entradas sem backend', async () => {
+    await renderAccount(false);
+
+    expect(screen.getByRole('button', { name: 'Métodos de foco' })).toBeOnTheScreen();
+    expect(screen.queryByText('Objetivo de nota')).not.toBeOnTheScreen();
+    expect(screen.queryByText('Cronograma de estudo')).not.toBeOnTheScreen();
+    expect(screen.queryByText(/Ana Souza|750 pontos/)).not.toBeOnTheScreen();
+  });
+
+  it('na prévia abre as telas com dados de exemplo', async () => {
+    await renderAccount(true);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Cronograma de estudo' }));
+
+    expect(mockPush).toHaveBeenCalledWith('/cronograma');
+  });
+
   it('sai direto quando não há envios pendentes', async () => {
     mockCountPending.mockResolvedValue(0);
     const alert = jest.spyOn(Alert, 'alert');
-    await render(<AccountScreen />);
+    await renderAccount();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Sair da conta' }));
 
@@ -43,7 +122,7 @@ describe('AccountScreen', () => {
   it('exige confirmação explícita antes de descartar envios pendentes ao sair', async () => {
     mockCountPending.mockResolvedValue(2);
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-    await render(<AccountScreen />);
+    await renderAccount();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Sair da conta' }));
 
@@ -63,7 +142,7 @@ describe('AccountScreen', () => {
   it('mostra erro com ação de tentar de novo quando a saída falha', async () => {
     mockCountPending.mockResolvedValue(0);
     mockSignOut.mockRejectedValueOnce(new Error('falha'));
-    await render(<AccountScreen />);
+    await renderAccount();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Sair da conta' }));
 

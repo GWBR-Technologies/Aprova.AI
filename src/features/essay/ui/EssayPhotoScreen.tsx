@@ -4,7 +4,10 @@ import { Image, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
+import { EmptyState } from '@/components/EmptyState';
 import { Screen } from '@/components/Screen';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { Camera, FileText } from '@/components/icons';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 
 import { PhotoCapture, type CapturedPhoto } from './PhotoCapture';
@@ -39,6 +42,7 @@ export function EssayPhotoScreen({ onClose }: { onClose: () => void }) {
 
   return (
     <Screen
+      header={<ScreenHeader title="Foto da redação" onBack={onClose} />}
       footer={
         <Button
           label="Enviar para correção"
@@ -49,18 +53,16 @@ export function EssayPhotoScreen({ onClose }: { onClose: () => void }) {
         />
       }
     >
-      <AppText variant="title">Foto da redação</AppText>
-
       <Banner tone="info" message={SEND_UNAVAILABLE} />
 
       {pages.length === 0 ? (
-        <View style={styles.empty}>
-          <AppText variant="bodyStrong">Nenhuma foto ainda</AppText>
-          <AppText tone="muted">
-            Fotografe a folha inteira, com boa luz e sem sombras, para a correção funcionar bem.
-          </AppText>
-          <Button label="Tirar foto da redação" onPress={() => setCapturing('new')} />
-        </View>
+        <EmptyState
+          icon={FileText}
+          title="Nenhuma foto ainda"
+          message="Fotografe a folha inteira, com boa luz e sem sombras, para a correção funcionar bem."
+        >
+          <Button label="Tirar foto da redação" icon={Camera} onPress={() => setCapturing('new')} />
+        </EmptyState>
       ) : (
         <>
           {pages.map((page, index) => (
@@ -95,21 +97,11 @@ export function EssayPhotoScreen({ onClose }: { onClose: () => void }) {
       <AppText variant="caption" tone="muted">
         A correção é feita por IA e traz uma nota estimada. Não substitui a nota oficial da prova.
       </AppText>
-      <Button label="Voltar" variant="outline" onPress={onClose} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  empty: {
-    gap: Spacing.two,
-    padding: Spacing.four,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: Colors.border,
-    borderRadius: Radius.lg,
-    backgroundColor: Colors.surfaceRaised,
-  },
   page: { gap: Spacing.two },
   image: {
     width: '100%',

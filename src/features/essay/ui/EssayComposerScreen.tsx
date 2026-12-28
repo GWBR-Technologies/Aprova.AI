@@ -8,6 +8,8 @@ import { AppText } from '@/components/AppText';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { Camera } from '@/components/icons';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { useSessionState } from '@/core/api/use-session';
 import { discardCommand, getOutboxRow } from '@/core/outbox/instance';
@@ -58,9 +60,11 @@ function Composer({ userId, retryCommandId, onSubmitted, onOpenPhoto }: EssayCom
     };
   }, [retryCommandId]);
 
+  const header = <ScreenHeader title="Nova redação" leading="close" />;
+
   if (access.isPending) {
     return (
-      <Screen>
+      <Screen header={header}>
         <ActivityIndicator accessibilityLabel="Carregando seu plano" />
         <AppText tone="muted">Carregando seu plano…</AppText>
       </Screen>
@@ -69,7 +73,7 @@ function Composer({ userId, retryCommandId, onSubmitted, onOpenPhoto }: EssayCom
 
   if (access.isError) {
     return (
-      <Screen>
+      <Screen header={header}>
         <Banner tone="error" announce message="Não foi possível carregar seu plano. Verifique a conexão e tente de novo.">
           <Button label="Tentar de novo" variant="outline" onPress={() => void access.refetch()} />
         </Banner>
@@ -79,8 +83,7 @@ function Composer({ userId, retryCommandId, onSubmitted, onOpenPhoto }: EssayCom
 
   if (access.data.kind === 'locked') {
     return (
-      <Screen>
-        <AppText variant="title">Nova redação</AppText>
+      <Screen header={header}>
         <PremiumGate />
       </Screen>
     );
@@ -111,6 +114,7 @@ function Composer({ userId, retryCommandId, onSubmitted, onOpenPhoto }: EssayCom
 
   return (
     <Screen
+      header={header}
       footer={
         <Button
           label="Enviar para correção"
@@ -122,7 +126,6 @@ function Composer({ userId, retryCommandId, onSubmitted, onOpenPhoto }: EssayCom
         />
       }
     >
-      <AppText variant="title">Nova redação</AppText>
       <AppText tone="muted">
         {exhausted
           ? `Você usou as ${quota.limit} correções deste mês. Renova em ${formatDayMonth(quota.resetsAt)}.`
@@ -149,7 +152,7 @@ function Composer({ userId, retryCommandId, onSubmitted, onOpenPhoto }: EssayCom
           {text.length} caracteres
         </AppText>
       </View>
-      {onOpenPhoto ? <Button label="Fotografar a folha" variant="outline" onPress={onOpenPhoto} /> : null}
+      {onOpenPhoto ? <Button label="Fotografar a folha" variant="outline" icon={Camera} onPress={onOpenPhoto} /> : null}
       <AppText variant="caption" tone="muted">
         A correção é feita por IA e traz uma nota estimada. Não substitui a nota oficial da prova.
       </AppText>
