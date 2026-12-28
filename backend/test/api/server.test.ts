@@ -79,7 +79,7 @@ function deps(overrides: Partial<ApiDeps> = {}, store = memoryStore(), storage =
       logout: async () => undefined,
     },
     queries: {
-      getEntitlements: async () => ({ plan: 'FREE', essayQuota: null, asOf: '2026-10-31T12:00:00.000Z' }),
+      getEntitlements: async () => ({ plan: 'FREE', essayQuota: null, subscription: null, asOf: '2026-10-31T12:00:00.000Z' }),
       getConsents: makeGetConsentsHandler({ consents: store.consents, now: () => new Date(), versions: { essay_ai: TEST_CONSENT_VERSION } }),
       getEssay: makeGetEssayHandler({ reads: store.reads }),
       getEssayList: makeGetEssayListHandler({ reads: store.reads, now: () => new Date() }),

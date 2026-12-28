@@ -50,6 +50,7 @@ import { entitlementRepository } from '../infrastructure/persistence/entitlement
 import { performanceReadStore } from '../infrastructure/persistence/performance.repository.ts';
 import { questionProgressReadStore } from '../infrastructure/persistence/question-progress.repository.ts';
 import { readStore } from '../infrastructure/persistence/read-models.repository.ts';
+import { subscriptionRepository } from '../infrastructure/persistence/subscription.repository.ts';
 import { studyReadStore } from '../infrastructure/persistence/study-read-models.repository.ts';
 import { drizzleUnitOfWork } from '../infrastructure/persistence/unit-of-work.ts';
 import { createProducerConnection } from '../infrastructure/queue/connections.ts';
@@ -139,7 +140,7 @@ const app = await buildServer({
   },
   queries: {
     getConsents: makeGetConsentsHandler({ consents: consentRepository(db), now, versions: CONSENT_VERSIONS }),
-    getEntitlements: makeGetEntitlementsHandler({ entitlements: entitlementRepository(db), now, monthlyLimit }),
+    getEntitlements: makeGetEntitlementsHandler({ entitlements: entitlementRepository(db), subscriptions: subscriptionRepository(db), now, monthlyLimit }),
     getEssay: makeGetEssayHandler({ reads }),
     getEssayList: makeGetEssayListHandler({ reads, now }),
     getPerformanceSummary: makeGetPerformanceSummaryHandler({ reads: performanceReadStore(db), now, dayOf: localDay }),

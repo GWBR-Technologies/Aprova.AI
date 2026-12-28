@@ -22,6 +22,7 @@ import { aiUsageRepository } from '../../src/infrastructure/persistence/essay.re
 import { outboxPendingStats } from '../../src/infrastructure/persistence/outbox.repository.ts';
 import { readStore } from '../../src/infrastructure/persistence/read-models.repository.ts';
 import { answerKeys, examPapers, questions } from '../../src/infrastructure/persistence/schema-content.ts';
+import { subscriptionRepository } from '../../src/infrastructure/persistence/subscription.repository.ts';
 import { drizzleUnitOfWork } from '../../src/infrastructure/persistence/unit-of-work.ts';
 import { bullmqQueue } from '../../src/infrastructure/queue/bullmq.queue.adapter.ts';
 import { createProducerConnection, createWorkerConnection } from '../../src/infrastructure/queue/connections.ts';
@@ -225,7 +226,7 @@ describe.skipIf(!dbUrl || !redisUrl)('papéis de banco: API, relay e Workers com
     await expect.poll(() => apiUow.run((tx) => tx.pushTokens.listByUser(userId))).toEqual([]);
 
     // Exceção do §14: GetEntitlements lê o write store com o papel da API.
-    const view = await makeGetEntitlementsHandler({ entitlements: entitlementRepository(apiDb), now, monthlyLimit: 5 })(userId);
+    const view = await makeGetEntitlementsHandler({ entitlements: entitlementRepository(apiDb), subscriptions: subscriptionRepository(apiDb), now, monthlyLimit: 5 })(userId);
     expect(view.essayQuota?.used).toBe(1);
 
     // Manutenção do relay e métricas: reconciliador, limpeza do outbox, outbox pendente e custo da IA.
