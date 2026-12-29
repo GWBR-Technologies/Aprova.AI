@@ -848,6 +848,8 @@ O plano Free tem 15 builds Android e 15 iOS por mês, em fila de baixa prioridad
 
 O fluxo `.github/workflows/mobile-build.yml` enfileira builds manualmente ou ao criar uma etiqueta `v*` (§21.2).
 
+Os três perfis fixam a imagem do iPhone em `macos-tahoe-26.5-xcode-26.6` (Xcode 26.6), a que o EAS indica para o SDK 57. Sem a imagem no arquivo, o EAS escolhe sozinho, e a escolha pode mudar de um build para outro. Com um Xcode anterior ao 27, o `app.config.js` deixa o projeto iOS sem o ciclo de vida por cenas. Para passar ao Xcode 27, troque a imagem nos três perfis e confirme a abertura num aparelho com iOS 27.
+
 ### 12.2 Credenciais
 
 - **Android:** o EAS gera e guarda a chave de assinatura. Para o push, é preciso um projeto no Firebase (gratuito †) e a configuração do FCM no EAS. Guarde o arquivo `google-services.json` fora do repositório se ele contiver chaves que não devem ser públicas; confirme na documentação o que pode ser versionado.

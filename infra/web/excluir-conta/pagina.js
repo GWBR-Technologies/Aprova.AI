@@ -6,7 +6,7 @@ const elemento = (id) => document.getElementById(id);
 
 const MENSAGENS = {
   pedida: 'Sua conta está sendo excluída. Você não precisa fazer mais nada.',
-  'sem-conta': 'Não há conta do Aprova.Ai com este login. Se você usa o app, entre com a outra opção ou com outra conta.',
+  'sem-conta': 'Não há conta do Aprova.AI com este login. Se você usa o app, entre com a outra opção ou com outra conta.',
   'em-andamento': 'A exclusão desta conta já está em andamento. Você não precisa fazer mais nada.',
   expirado: 'O login expirou. Entre de novo.',
   'muitas-tentativas': 'Muitas tentativas. Aguarde um minuto e entre de novo.',

@@ -5,17 +5,20 @@
       "developmentClient": true,
       "distribution": "internal",
       "environment": "development",
-      "env": { "NPM_CONFIG_LEGACY_PEER_DEPS": "true" }
+      "env": { "NPM_CONFIG_LEGACY_PEER_DEPS": "true" },
+      "ios": { "image": "macos-tahoe-26.5-xcode-26.6" }
     },
     "preview": {
       "distribution": "internal",
       "environment": "preview",
-      "env": { "NPM_CONFIG_LEGACY_PEER_DEPS": "true" }
+      "env": { "NPM_CONFIG_LEGACY_PEER_DEPS": "true" },
+      "ios": { "image": "macos-tahoe-26.5-xcode-26.6" }
     },
     "production": {
       "autoIncrement": true,
       "environment": "production",
-      "env": { "NPM_CONFIG_LEGACY_PEER_DEPS": "true" }
+      "env": { "NPM_CONFIG_LEGACY_PEER_DEPS": "true" },
+      "ios": { "image": "macos-tahoe-26.5-xcode-26.6" }
     }
   },
   "submit": { "production": {} }

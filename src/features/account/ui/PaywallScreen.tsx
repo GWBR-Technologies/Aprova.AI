@@ -90,7 +90,7 @@ function Paywall({ userId }: { userId: string }) {
       </View>
       <Monogram size={56} />
       <AppText variant="screenTitle" color={Colors.onPrimary} align="center" style={styles.heroTitle}>
-        Aprova.Ai Premium
+        Aprova.AI Premium
       </AppText>
       <AppText color={Colors.onPrimaryMuted} align="center">
         Correção de redação por inteligência artificial

@@ -88,8 +88,7 @@ export const MaxContentWidth = 640;
 
 // Poppins nos títulos e Inter no corpo (Design System). Cada peso é uma família própria, porque no
 // Android `fontWeight` não troca o arquivo de uma fonte carregada pelo app. Os arquivos são
-// carregados em `constants/fonts.ts`; `script` é a cursiva do sistema usada no monograma até a
-// logo ser vetorizada.
+// carregados em `constants/fonts.ts`.
 export const Fonts = {
   headingSemiBold: 'Poppins_600SemiBold',
   headingBold: 'Poppins_700Bold',
@@ -97,7 +96,6 @@ export const Fonts = {
   medium: 'Inter_500Medium',
   semiBold: 'Inter_600SemiBold',
   bold: 'Inter_700Bold',
-  script: Platform.select({ ios: 'Snell Roundhand', default: 'cursive' }),
 } as const;
 
 // A entrelinha da Poppins é de pelo menos 1,25 do corpo, para não cortar o acento das maiúsculas.

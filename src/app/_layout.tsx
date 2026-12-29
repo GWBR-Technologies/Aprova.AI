@@ -25,6 +25,7 @@ import { FirstAccess } from '@/features/account/events/FirstAccess';
 import { handleEssayNotice } from '@/features/essay/events/essay-events';
 import { ReminderSync } from '@/features/routine/events/ReminderSync';
 import { FocusSettingsProvider } from '@/hooks/use-focus-settings';
+import { useHideSplashWhen } from '@/hooks/use-splash-screen';
 
 export default function RootLayout() {
   const state = useSessionState();
@@ -32,6 +33,8 @@ export default function RootLayout() {
   const signedOut = state.status === 'signedOut';
   const router = useRouter();
   const [fontsLoaded, fontError] = useFonts(FontAssets);
+  const ready = state.status !== 'loading' && Boolean(fontsLoaded || fontError);
+  useHideSplashWhen(ready);
 
   useEffect(() => {
     session.onAccountDeleted(wipeDeviceData);
@@ -82,7 +85,7 @@ export default function RootLayout() {
 
   // A sessão é restaurada do SecureStore sem rede e as fontes vêm do próprio app; até lá não há o
   // que mostrar. Se uma fonte falhar, o app abre com a do sistema em vez de travar.
-  if (state.status === 'loading' || (!fontsLoaded && !fontError)) return null;
+  if (!ready) return null;
 
   return (
     <QueryClientProvider client={queryClient}>

@@ -907,12 +907,10 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | Regras de XP e conquistas | Produto | As telas de conquistas e compartilhamento ficam sem entrada até existirem regras |
 | Publicação de provas e direito de uso | Produto e DevOps | O pacote vai dentro do app: só entra conteúdo com licença confirmada. Sem pacote, Estudo e Simulados ficam vazios até a primeira sincronização |
 | Regras do modo offline e do acervo | Produto | Marcadas como proposta na spec: diferenças ao conectar, simulado começado continua sem rede, resultado do simulado só pelo servidor |
-| Logo final | Design | O monograma usa a cursiva do sistema |
 | Contas nas lojas e no RevenueCat: produtos, permissão `premium`, oferta padrão com os planos mensal e anual e as duas chaves públicas | DevOps e Produto | Sem as chaves, a assinatura fica desativada no app |
 | Campo `subscription` em `GetEntitlements` e comando `refresh-entitlements` no servidor | Back-End | Sem o campo, o plano aparece sem a data de renovação nem o aviso de cobrança |
 | Política de privacidade e LGPD | Produto e jurídico | A tela de planos ainda não tem os links de termos e privacidade |
 | Clientes OAuth do Google (web e iOS), credenciais do Firebase e da Apple, `projectId` do EAS | Produto e DevOps | Sem `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, o login com Google não funciona no iPhone; o token de push depende do `projectId` |
-| Arte final do ícone e tela de abertura | Design e Produto | O ícone usa o monograma provisório. A tela de abertura própria pede a biblioteca `expo-splash-screen`, ainda não aprovada |
 | `EXPO_PUBLIC_API_URL` de desenvolvimento | DevOps | Sem ela o cliente falha na primeira chamada |
 | Biblioteca de gráficos; Gluestack citado no Design System | Aprovação | App usa `StyleSheet` e gráficos próprios |
 | Variantes de cor `successText`, `warningText` e `errorText`; texto escuro no botão coral | Design | Necessárias para contraste AA (ver `docs/DESIGN.md`) |
@@ -926,6 +924,8 @@ Para as telas do canvas entraram `lucide-react-native`, `react-native-svg` e `re
 Aprovadas em 27/12/2026: `expo-font`, `@expo-google-fonts/poppins`, `@expo-google-fonts/inter` (fontes, licença OFL) e `expo-speech` (leitura em voz alta com a voz do aparelho).
 
 Aprovada em 28/12/2026: `react-native-purchases` 11.1.1 (SDK do RevenueCat, licença MIT), para comprar e restaurar o Premium. A série 12 exige o React Native 0.88, e o app está na 0.86. Só essa biblioteca foi aprovada; as telas prontas do `react-native-purchases-ui` não são usadas.
+
+Aprovada em 28/12/2026: `expo-build-properties` 57.0.24 (plugin oficial do Expo, só de configuração), para ligar o ciclo de vida por cenas no iOS (§18.17).
 
 ### 18.5 Limitações conhecidas
 
@@ -1039,7 +1039,7 @@ Para abrir o app completo num computador, com o servidor local de `infra/dev`. O
 
 - **Questionário.** Depois de entrar, a conta sem vestibular escolhido vai para o questionário uma vez por aparelho; dá para voltar sem responder. Sem conexão na primeira entrada, não abre.
 - **Google no iOS.** Sem o `GoogleService-Info.plist`, a biblioteca precisa do cliente do iOS e do esquema de retorno, que é o mesmo id ao contrário. Os dois saem de `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, lida no build.
-- **Ícones.** Gerados do monograma, com o “A” na Dancing Script (licença OFL), a cursiva do Android. São arquivos em `assets/`; a fonte não entrou no app.
+- **Ícones.** Exportados dos traços de `src/components/brand-mark.ts` (ver §18.18 e o `docs/DESIGN.md`).
 
 ### 18.15 Sequência de dias
 
@@ -1055,4 +1055,20 @@ Feito em Linux, numa cópia limpa, em 28/12/2026. Xcode, simulador, aparelho e `
 - **Simulador.** Com o direito de Entrar com a Apple, o `expo run:ios` exige certificado de desenvolvimento até no simulador. Com `EXPO_PUBLIC_DEV_LOGIN_URL` apontando para a própria máquina, o `app.config.js` tira esse direito. A build normal o mantém e precisa do certificado no Mac.
 - **Android no tema escuro.** O `userInterfaceStyle` pede `expo-system-ui`, não aprovada; sem ela, janelas do sistema podem aparecer escuras.
 - **iPad.** O `app.json` declara suporte a tablet e o layout só foi validado em 393×852.
+
+### 18.17 Xcode 27
+
+O app compilado com o Xcode 27 só abre direito no iOS 27 com o ciclo de vida por cenas ([expo/fyi](https://github.com/expo/fyi/blob/main/ios-scene-lifecycle.md)). O `app.json` liga `ios.enableSceneSupport`, e o `app.config.js` desliga quando o `xcodebuild` da máquina é anterior ao 27.
+
+- **Xcode 26.** O projeto iOS continua como antes: a única diferença no que o prebuild gera são três chaves do `Podfile.properties.json` com o valor que já era o padrão.
+- **Troca de Xcode.** A pasta `ios/` gerada com um não serve para o outro: refaça com `npx expo prebuild --clean`.
+- **Conferido em Linux**, com um `xcodebuild` falso: o projeto gerado nos dois casos e o Android sem diferença. **Só um Mac confirma** a compilação, a abertura no iOS 27 e os links e avisos sob cenas.
+- **Xcode 27.2.** O `npx expo run:ios` pode parar em "Device Hub or Simulator is installed but is identified as 'com.apple.dt.Xcode'" ([expo/expo#52721](https://github.com/expo/expo/issues/52721)). O `@expo/cli` 57.0.35, o mais novo do SDK 57 em 28/12/2026, ainda tem o mesmo código. O Expo não foi atualizado por isso.
+
+### 18.18 Ícone, abertura e nome no aparelho
+
+- **Biblioteca.** `expo-splash-screen` 57.0.9, aprovada em 28/12/2026. Essa versão usa o `@expo/config-plugins` que já estava no lockfile; correções mais novas do SDK 57 trocariam essa dependência.
+- **Ícone.** A marca escolhida em 28/12/2026 (o “A” com o visto do corretor) está no iOS, nas três camadas do Android, no favicon, na abertura e no `Monogram`. A arte do Android foi medida para caber no círculo de segurança.
+- **Nome.** O aparelho mostra “Aprova.AI”, e o projeto iOS gerado passa a ser `ios/AprovaAI`. Quem já tinha as pastas `ios/` ou `android/` refaz com `--refazer-nativo` ou `npx expo prebuild --clean`.
+- **Conferido em Linux**, com o prebuild dos dois sistemas: o nome, o identificador sem mudança, a tela `SplashScreen` no iOS e a cor e a imagem no Android. **Só um aparelho confirma** como o ícone e a abertura aparecem.
 
