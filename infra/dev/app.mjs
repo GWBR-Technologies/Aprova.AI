@@ -436,8 +436,14 @@ function appProblems(platform) {
 /** A pasta nativa é gerada uma vez e não acompanha o app.json: antiga, deixaria módulos novos de fora. */
 function prepareNativeFolder(platform, rebuild) {
   const hash = createHash('sha256');
-  const plugins = path.join(ROOT, 'infra', 'expo');
-  const sources = ['app.json', 'package-lock.json', ...(existsSync(path.join(ROOT, 'app.config.js')) ? ['app.config.js'] : []), ...(existsSync(plugins) ? readdirSync(plugins).sort().map((file) => path.join('infra', 'expo', file)) : [])];
+  const filesIn = (folder) => {
+    const dir = path.join(ROOT, folder);
+    if (!existsSync(dir)) return [];
+    const files = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile());
+    return files.map(({ name }) => path.join(folder, name)).sort();
+  };
+  // O ícone e a tela de abertura também entram no projeto nativo.
+  const sources = ['app.json', 'app.config.js', 'package-lock.json', ...filesIn('infra/expo'), ...filesIn('assets')].filter((file) => existsSync(path.join(ROOT, file)));
   for (const file of sources) hash.update(readFileSync(path.join(ROOT, file)));
   // O projeto do iPhone sai diferente no Xcode 26 e no 27.
   if (platform === 'ios') hash.update(String(xcodeVersion()?.major));
