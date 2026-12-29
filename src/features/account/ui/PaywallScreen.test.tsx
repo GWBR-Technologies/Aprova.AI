@@ -222,7 +222,7 @@ describe('PaywallScreen', () => {
     await renderScreen();
 
     expect(await screen.findByRole('button', { name: 'Assinar agora' })).toBeOnTheScreen();
-    expect(screen.getAllByText('Aprova.Ai Premium')).toHaveLength(1);
+    expect(screen.getAllByText('Aprova.AI Premium')).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'Assinar agora' })).toHaveLength(1);
   });
 

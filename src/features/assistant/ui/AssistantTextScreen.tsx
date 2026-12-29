@@ -47,7 +47,7 @@ export function AssistantTextScreen() {
           <Monogram size={34} />
           <View style={styles.flex}>
             <AppText variant="bodyStrong" accessibilityRole="header">
-              Assistente Aprova.Ai
+              Assistente Aprova.AI
             </AppText>
             <AppText variant="tiny" tone="muted">
               Sobre: Funções do 1º grau
