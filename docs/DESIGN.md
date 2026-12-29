@@ -51,7 +51,7 @@ Cores por vestibular (`Vestibulares`): Enem `#1351B4`, Unicamp `#E2231A` e “Ou
 
 ## 4. Tipografia
 
-Poppins nos títulos e Inter no corpo, como no Design System (instalação aprovada em 27/12/2026). Os arquivos são carregados em `src/constants/fonts.ts`, um módulo por peso, e o app só abre depois deles; se uma fonte falhar, abre com a do sistema. Cada peso é uma família própria em `Fonts`: não use `fontWeight`, porque no Android ele não troca o arquivo de uma fonte carregada pelo app. `Fonts.script` é a cursiva do sistema, usada só no monograma até a logo ser vetorizada.
+Poppins nos títulos e Inter no corpo, como no Design System (instalação aprovada em 27/12/2026). Os arquivos são carregados em `src/constants/fonts.ts`, um módulo por peso, e o app só abre depois deles; se uma fonte falhar, abre com a do sistema. Cada peso é uma família própria em `Fonts`: não use `fontWeight`, porque no Android ele não troca o arquivo de uma fonte carregada pelo app.
 
 `display`, `number` e `timer` usam Inter, e não Poppins: a Poppins não tem algarismos de largura fixa, e o cronômetro mudaria de largura a cada segundo. Nos títulos em Poppins a entrelinha é de pelo menos 1,25 do corpo, para não cortar o acento das maiúsculas (coberto por teste); quem mudar `fontSize` num título precisa mudar `lineHeight` junto.
 
@@ -74,10 +74,12 @@ Variantes de `Typography` (tamanho/peso): `title` 28/700 (entrelinha 36), `secti
 | `ListenButton` | Ouvir e parar, com a voz do aparelho em português (`useReadAloud` e `expo-speech`); uma leitura por vez, interrompida ao sair da tela |
 | `ContentBlocks` | Enunciado, alternativas, explicação e textos de apoio: texto corrido e imagens do servidor, com a descrição como nome acessível e no lugar da imagem que não puder ser baixada |
 | `QuestionOptions` | Alternativas de uma questão, como grupo de opções. Depois de confirmada, certo e errado aparecem com ícone e texto, além da cor |
-| `Brand` | Monograma, wordmark e crédito da GWBR Technologies |
+| `Brand` | Monograma (a marca em vetor), wordmark e crédito da GWBR Technologies |
 | `TabBar` | Cinco destinos, com o Início no centro e elevado |
 
 Ícones: `lucide-react-native`, sempre importados de `src/components/icons.ts`, que traz um módulo por ícone (o índice da biblioteca leva todos para o app, e o lint recusa esse import). Não use outra família nem emoji no lugar de ícone.
+
+**A marca.** Um “A” próprio, de perna esquerda fina e direita grossa, cruzado pelo visto do corretor em coral (`accent`), sobre `Colors.primary`. Os traços estão em `src/components/brand-mark.ts`, num quadro de 1024: o `Monogram` os desenha com `react-native-svg`, e os PNG de `assets/` são exportações deles. No Android o desenho entra a 68% e recentrado, para caber no círculo de segurança de 66 dp; no monocromático, a folga em volta do visto é um furo no “A”. O PNG do iOS não tem transparência.
 
 **Abertura e nome no aparelho.** Sob o ícone, o app se chama “Aprova.AI” (`name` no `app.json`; `slug`, `scheme` e identificador não mudam). A abertura é nativa (`expo-splash-screen`): a marca, em `assets/splash-icon.png`, sobre `Colors.primary`, e só some quando a sessão e as fontes estão prontas (`use-splash-screen`). No Android 12 em diante o sistema recorta a imagem num círculo, então o desenho fica dentro dele. Em tudo o que o aluno vê, a grafia é “Aprova.AI” (o logotipo do Design System escreve “Ai”), e o leitor de tela diz “Aprova ponto A I”.
 
