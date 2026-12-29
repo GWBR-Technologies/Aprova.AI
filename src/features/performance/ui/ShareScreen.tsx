@@ -28,9 +28,9 @@ export function ShareScreen() {
   const [modelo, setModelo] = useState<Modelo>('sequencia');
 
   const mensagem: Record<Modelo, string> = {
-    sequencia: `Estou há ${usuario.streakDias} dias seguidos estudando para o Enem no Aprova.Ai.`,
-    progresso: `Estou com ${acertoRecente}% de acerto nas minhas últimas questões no Aprova.Ai.`,
-    redacao: `Tirei ${resultadoRedacao.nota} na minha última redação estilo Enem no Aprova.Ai (nota estimada por IA).`,
+    sequencia: `Estou há ${usuario.streakDias} dias seguidos estudando para o Enem no Aprova.AI.`,
+    progresso: `Estou com ${acertoRecente}% de acerto nas minhas últimas questões no Aprova.AI.`,
+    redacao: `Tirei ${resultadoRedacao.nota} na minha última redação estilo Enem no Aprova.AI (nota estimada por IA).`,
   };
 
   const enviar = () => Share.share({ message: mensagem[modelo] });
@@ -44,7 +44,7 @@ export function ShareScreen() {
         <View style={styles.brand}>
           <Monogram size={26} />
           <AppText variant="label" color={Colors.onPrimary}>
-            Aprova.Ai
+            Aprova.AI
           </AppText>
         </View>
 

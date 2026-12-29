@@ -35,7 +35,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "O Aprova.Ai usa a câmera para fotografar a folha da sua redação.",
+          "cameraPermission": "O Aprova.AI usa a câmera para fotografar a folha da sua redação.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": false

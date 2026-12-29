@@ -20,13 +20,13 @@ export function Monogram({ size = 56 }: { size?: number }) {
 
 export function Wordmark({ size = 56 }: { size?: number }) {
   return (
-    <View style={styles.wordmark} accessible accessibilityRole="header" accessibilityLabel="Aprova ponto Ai">
+    <View style={styles.wordmark} accessible accessibilityRole="header" accessibilityLabel="Aprova ponto A I">
       <Monogram size={size} />
       <AppText variant="section" color={Colors.primary} accessibilityRole="text">
         Aprova
-        {/* O "Ai" é texto grande e negrito: o coral escuro passa em 3:1; o coral base não. */}
+        {/* O "AI" é texto grande e negrito: o coral escuro passa em 3:1; o coral base não. */}
         <AppText variant="section" color={Colors.accentPressed} accessibilityRole="text">
-          .Ai
+          .AI
         </AppText>
       </AppText>
     </View>
