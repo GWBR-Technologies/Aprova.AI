@@ -912,7 +912,7 @@ Diferenças em relação ao esboço do guia: o outbox é uma fábrica testável 
 | Campo `subscription` em `GetEntitlements` e comando `refresh-entitlements` no servidor | Back-End | Sem o campo, o plano aparece sem a data de renovação nem o aviso de cobrança |
 | Política de privacidade e LGPD | Produto e jurídico | A tela de planos ainda não tem os links de termos e privacidade |
 | Clientes OAuth do Google (web e iOS), credenciais do Firebase e da Apple, `projectId` do EAS | Produto e DevOps | Sem `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, o login com Google não funciona no iPhone; o token de push depende do `projectId` |
-| Arte final do ícone e tela de abertura | Design e Produto | O ícone usa o monograma provisório. A tela de abertura própria pede a biblioteca `expo-splash-screen`, ainda não aprovada |
+| Arte final do ícone | Design e Produto | A abertura já usa a marca nova proposta; os ícones ainda usam o monograma provisório, até a escolha |
 | `EXPO_PUBLIC_API_URL` de desenvolvimento | DevOps | Sem ela o cliente falha na primeira chamada |
 | Biblioteca de gráficos; Gluestack citado no Design System | Aprovação | App usa `StyleSheet` e gráficos próprios |
 | Variantes de cor `successText`, `warningText` e `errorText`; texto escuro no botão coral | Design | Necessárias para contraste AA (ver `docs/DESIGN.md`) |
@@ -1066,4 +1066,10 @@ O app compilado com o Xcode 27 só abre direito no iOS 27 com o ciclo de vida po
 - **Troca de Xcode.** A pasta `ios/` gerada com um não serve para o outro: refaça com `npx expo prebuild --clean`.
 - **Conferido em Linux**, com um `xcodebuild` falso: o projeto gerado nos dois casos e o Android sem diferença. **Só um Mac confirma** a compilação, a abertura no iOS 27 e os links e avisos sob cenas.
 - **Xcode 27.2.** O `npx expo run:ios` pode parar em "Device Hub or Simulator is installed but is identified as 'com.apple.dt.Xcode'" ([expo/expo#52721](https://github.com/expo/expo/issues/52721)). O `@expo/cli` 57.0.35, o mais novo do SDK 57 em 28/12/2026, ainda tem o mesmo código. O Expo não foi atualizado por isso.
+
+### 18.18 Abertura e nome no aparelho
+
+- **Biblioteca.** `expo-splash-screen` 57.0.9, aprovada em 28/12/2026. Essa versão usa o `@expo/config-plugins` que já estava no lockfile; correções mais novas do SDK 57 trocariam essa dependência.
+- **Nome.** O aparelho mostra “Aprova.AI”, e o projeto iOS gerado passa a ser `ios/AprovaAI`. Quem já tinha as pastas `ios/` ou `android/` refaz com `--refazer-nativo` ou `npx expo prebuild --clean`.
+- **Conferido em Linux**, com o prebuild dos dois sistemas: o nome, o identificador sem mudança, a tela `SplashScreen` no iOS e a cor e a imagem no Android. **Só um aparelho confirma** como a abertura aparece.
 

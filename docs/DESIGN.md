@@ -79,6 +79,8 @@ Variantes de `Typography` (tamanho/peso): `title` 28/700 (entrelinha 36), `secti
 
 Ícones: `lucide-react-native`, sempre importados de `src/components/icons.ts`, que traz um módulo por ícone (o índice da biblioteca leva todos para o app, e o lint recusa esse import). Não use outra família nem emoji no lugar de ícone.
 
+**Abertura e nome no aparelho.** Sob o ícone, o app se chama “Aprova.AI” (`name` no `app.json`; `slug`, `scheme` e identificador não mudam). A abertura é nativa (`expo-splash-screen`): a marca, em `assets/splash-icon.png`, sobre `Colors.primary`, e só some quando a sessão e as fontes estão prontas (`use-splash-screen`). No Android 12 em diante o sistema recorta a imagem num círculo, então o desenho fica dentro dele.
+
 ## 6. Navegação
 
 Expo Router, com rotas protegidas pela sessão. `src/constants/routes.ts` lista cada rota e o teste confere que todo arquivo de `src/app` está registrado uma vez.
