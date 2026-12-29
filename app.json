@@ -29,6 +29,7 @@
       "expo-router",
       ["expo-build-properties", { "ios": { "enableSceneSupport": true } }],
       "expo-sqlite",
+      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 200, "backgroundColor": "#123C52" }],
       ["expo-secure-store", { "faceIDPermission": false }],
       "./infra/expo/launch-mode",
       [
