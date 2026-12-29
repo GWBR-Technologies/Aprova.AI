@@ -71,7 +71,7 @@ Terminal fechado, até o `parar`. Rodar o comando de novo reinicia o servidor co
 | `não subiu. Fim do registro dele` | O motivo está nas linhas abaixo da mensagem; o registro inteiro está em `infra/dev/.local/registros/` |
 | `O Expo ainda não reconhece o simulador` | Use o Xcode 26, ao lado do 27, como a mensagem mostra |
 | `a pasta ios/ não corresponde a esta versão do app` | `./infra/dev/app.sh --refazer-nativo` |
-| `APP NÃO ABRIU: ele foi instalado, mas não carregou` | Toque no ícone do aprovaAi no simulador. Se o iPhone perguntar se pode abrir, toque em Abrir |
+| `APP NÃO ABRIU: ele foi instalado, mas não carregou` | Toque no ícone do app no simulador. Se o iPhone perguntar se pode abrir, toque em Abrir |
 | `APP NÃO ABRIU: o build falhou` | O servidor continua no ar. Copie as últimas linhas do erro; quase sempre é o Xcode ou o CocoaPods |
 | O macOS pergunta se o `node` aceita conexões | Tanto faz: o simulador funciona com "Negar" |
 | O app pede login de novo depois do `limpar` | É o esperado: a conta antiga foi apagada. Entre outra vez |

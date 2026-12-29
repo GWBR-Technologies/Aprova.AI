@@ -499,7 +499,7 @@ async function openApp(platform, rebuildNative) {
   // O build termina antes de o app pedir o código: só o pedido prova que ele abriu.
   await waitFor('empacotador', logHas('empacotador', 'Bundled'), 180).catch(() => {
     throw new Stop(
-      `APP NÃO ABRIU: ele foi instalado, mas não carregou. No simulador, toque no ícone do aprovaAi; se aparecer uma pergunta, toque em Abrir.
+      `APP NÃO ABRIU: ele foi instalado, mas não carregou. No simulador, toque no ícone do app; se aparecer uma pergunta, toque em Abrir.
    Fim do registro do empacotador (${path.join(LOGS, 'empacotador.log')}):\n\n${lastLines('empacotador')}`,
     );
   });
